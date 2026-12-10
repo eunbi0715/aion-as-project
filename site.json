@@ -1,0 +1,9 @@
+{
+  "id": "ah-project05",
+  "no": "05",
+  "prefix": "ahp05_",
+  "title": "AS 접수 · 처리 관리",
+  "desc": "고객 요청을 접수부터 완료까지 한 곳에 적고, 처리 기한과 주간 리포트, AS 대장 형식 내보내기까지 이어 줍니다.",
+  "domain": "ah-project05.dreamitbiz.com",
+  "robots": "none"
+}

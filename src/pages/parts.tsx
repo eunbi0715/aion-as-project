@@ -1,0 +1,124 @@
+// 여러 화면이 함께 쓰는 조각 — 상태 · 기한 표시, 고르는 칸, 접수 칸 묶음.
+import { useState } from 'react';
+import { save } from '../lib/store';
+import { equipsFor } from '../domain/master';
+import { Badge, Field, Notice } from '../shell/ui';
+import { LEDGER_DELAY, STATUS_LABEL, TYPES, URGENCY_LABEL, isYmd, joinEquip, ledgerVals, slaFor, slaOf, splitEquip, urgency, type Data, type Equip, type Settings, type Status, type Ticket, type Urgency } from '../domain/as';
+
+/** 자료를 저장하지 못했을 때 화면 맨 위에 알린다(저장 공간이 찬 경우) */
+export function SaveAlert({ on }: { on: boolean }) {
+  if (!on) return null;
+  return <Notice tone="bad"><strong>방금 바꾼 내용을 이 브라우저에 저장하지 못했습니다.</strong> 저장 공간이 가득 찼습니다. 이 창을 닫기 전에 「설정 · 자료」에서 「자료 내보내기 (JSON)」로 받아 두고, 「대장 내보내기」 아래 「연도별 보관 · 덜어 내기」로 오래된 끝난 건을 덜어 낸 뒤 다시 저장해 주세요.</Notice>;
+}
+
+/** 옛 대장에서 가져온 끝난 건 — 대장에 적혀 있던 값을 그대로 쓰고 있다는 표시 */
+export const isLedgerKept = (t: Ticket) => t.ledgerFixed && isYmd(t.doneDate);
+export const KeptBadge = ({ t }: { t: Ticket }) => (isLedgerKept(t) ? <Badge tone="blue">대장 값 유지</Badge> : null);
+
+const ST_TONE: Record<Status, 'mute' | 'blue' | 'warn' | 'ok'> = { received: 'mute', assigned: 'blue', working: 'blue', waiting: 'warn', held: 'warn', done: 'ok' };
+const UR_TONE: Record<Urgency, 'mute' | 'bad' | 'warn' | 'ok'> = { done: 'mute', paused: 'mute', late: 'bad', soon: 'warn', ok: 'ok' };
+
+export const StatusBadge = ({ s }: { s: Status }) => <Badge tone={ST_TONE[s]}>{STATUS_LABEL[s]}</Badge>;
+
+export const delayTone = (d: string): 'ok' | 'warn' | 'bad' | 'mute' => (d === LEDGER_DELAY.ok ? 'ok' : d === LEDGER_DELAY.partial ? 'warn' : d === LEDGER_DELAY.full ? 'bad' : 'mute');
+
+/** 진행 중이면 목표 기한 표시(앱 안의 값), 끝났으면 대장의 지연여부 */
+export function DueBadge({ t, s, asOf }: { t: Ticket; s: Settings; asOf: string }) {
+  if (t.status === 'done') {
+    const d = ledgerVals(t, s).delay;
+    return <Badge tone={delayTone(d)}>{d || '-'}</Badge>;
+  }
+  const u = urgency(t, s, asOf);
+  return <Badge tone={UR_TONE[u]}>{URGENCY_LABEL[u]}</Badge>;
+}
+
+/** 「3일 가운데 2일 씀」 */
+export function slaLine(t: Ticket, s: Settings, asOf: string): string {
+  const r = slaOf(t, s, asOf);
+  return `${r.sla}일 가운데 ${r.net}일${r.over ? ` (${r.over}일 넘김)` : ''}`;
+}
+
+/** 요청 목록의 그 건으로 간다 */
+export function openTicket(id: string) {
+  save('sel', id);
+  location.hash = '/list';
+  window.scrollTo(0, 0);
+}
+
+export function Sel({ value, onChange, options, empty = '고르기', label }: { value: string; onChange: (v: string) => void; options: string[]; empty?: string; label?: string }) {
+  const list = value && !options.includes(value) ? [value, ...options] : options;   // 기준에 없는 옛 값도 잃지 않는다
+  return (
+    <select className="input" value={value} aria-label={label} onChange={(e) => onChange(e.target.value)}>
+      <option value="">{empty}</option>
+      {list.map((o) => <option key={o} value={o}>{o}{o === value && !options.includes(o) ? ' (기준에 없음)' : ''}</option>)}
+    </select>
+  );
+}
+
+/** 접수 때 적는 칸 — 「접수」와 요청 상세가 같은 묶음을 쓴다. 고객사 · 장비는 기준 정보에서 고른다. */
+export function IntakeFields({ t, set, data }: { t: Ticket; set: (p: Partial<Ticket>) => void; data: Data }) {
+  const m = data.master;
+  const eq = (k: 'hw' | 'sw') => equipsFor(m, t.customer, k);
+  const people = m.people.map((p) => p.name);
+  return (
+    <>
+      <div className="form">
+        <Field label="접수일 *"><input className="input" type="date" value={t.date} onChange={(e) => set({ date: e.target.value })} /></Field>
+        <Field label="고객사 *"><Sel label="고객사" value={t.customer} options={m.customers.map((c) => c.name)} onChange={(v) => set({ customer: v, hw: '', sw: '' })} /></Field>
+        <Field label="요청자 *"><input className="input" value={t.requester} placeholder="부서 · 직함" onChange={(e) => set({ requester: e.target.value })} /></Field>
+        <Field label="요청 경로"><Sel label="요청 경로" value={t.channel} options={m.channels} onChange={(v) => set({ channel: v })} /></Field>
+        <Field label="요청유형 *"><Sel label="요청유형" value={t.type} options={TYPES} onChange={(v) => set({ type: v })} /></Field>
+        <Field label="우선순위"><Sel label="우선순위" value={t.priority} options={data.settings.priorities.map((p) => p.name)} onChange={(v) => set({ priority: v, sla: v ? slaFor(data.settings, v) : t.sla })} /></Field>
+        <Field label="목표 기한(일)" hint="우선순위를 고르면 채워집니다"><input className="input input--num" inputMode="numeric" value={String(t.sla)} aria-label="목표 기한(일)" onChange={(e) => { const n = Number(e.target.value || 0); if (Number.isFinite(n) && n >= 0) set({ sla: Math.floor(n) }); }} /></Field>
+        <Field label="구분" hint="시스템 종류"><Sel label="구분" value={t.kind} options={m.kinds} onChange={(v) => set({ kind: v })} /></Field>
+        <Field label="위치"><input className="input" value={t.location} onChange={(e) => set({ location: e.target.value })} /></Field>
+        <Field label="상세위치"><input className="input" value={t.detail} onChange={(e) => set({ detail: e.target.value })} /></Field>
+        <Field label="접수자 *"><Sel label="접수자" value={t.receiver} options={people} onChange={(v) => set({ receiver: v, ...(t.transferer ? {} : { transferer: v }) })} /></Field>
+        <Field label="이관자 *" hint="접수한 요청을 처리 담당 부서로 넘긴(배정한) 사람"><Sel label="이관자" value={t.transferer} options={people} onChange={(v) => set({ transferer: v })} /></Field>
+      </div>
+      <HwPick t={t} set={set} options={eq('hw')} />
+      <EquipPick kind="sw" t={t} set={set} options={eq('sw')} />
+      <Field label="요청내용 *"><textarea className="input area" rows={3} value={t.content} aria-label="요청내용" onChange={(e) => set({ content: e.target.value })} /></Field>
+    </>
+  );
+}
+
+/** H/W 는 여러 대를 고를 수 있다 — 기준 정보의 장비에서 고르고, 목록에 없으면 직접 쓴다. 대장에는 쉼표로 이어 한 칸에 나간다. */
+export const HwPick = (p: { t: Ticket; set: (p: Partial<Ticket>) => void; options: Equip[] }) => <EquipPick kind="hw" {...p} />;
+
+const PICK_TEXT = {
+  hw: { label: 'H/W', hint: '여러 대면 모두 고릅니다. 대장에는 쉼표로 이어 한 칸에 나갑니다.', none: '이 고객사에 올려 둔 H/W 가 없습니다. 아래에 직접 쓰거나 「기준 정보」에 올려 주세요.', ph: '목록에 없는 장비는 직접 씁니다 (여러 대면 쉼표로)', picked: (n: number) => `고른 장비 ${n}대` },
+  sw: { label: 'S/W', hint: '함께 들어가는 S/W 를 모두 고릅니다. 대장에는 쉼표로 이어 한 칸에 나갑니다.', none: '이 고객사에 올려 둔 S/W 가 없습니다. 「기준 정보」에 이름과 버전을 함께 적은 값(예: 좌석예약 관리자 웹 2.1)으로 올려 두면 여기서 고릅니다.', ph: '목록에 없는 S/W 는 직접 씁니다 (이름과 버전을 함께, 여러 개면 쉼표로)', picked: (n: number) => `고른 S/W ${n}개` },
+};
+
+/** 장비 고르기(H/W · S/W 공통, 4차부터 S/W 도 여러 개). 기준 정보에서 고르고, 목록에 없으면 직접 쓴다. */
+export function EquipPick({ kind, t, set, options }: { kind: 'hw' | 'sw'; t: Ticket; set: (p: Partial<Ticket>) => void; options: Equip[] }) {
+  const [txt, setTxt] = useState('');
+  const T = PICK_TEXT[kind];
+  const picked = splitEquip(t[kind]);
+  const known = options.map((e) => e.name);
+  const all = [...known, ...picked.filter((p) => !known.includes(p))];
+  const toggle = (name: string, on: boolean) => {
+    const e = options.find((x) => x.name === name);
+    // 첫 H/W 를 고를 때만 위치를 채운다(적어 둔 위치는 건드리지 않는다). S/W 는 위치를 채우지 않는다.
+    const place = kind === 'hw' && on && e ? { ...(!t.location ? { location: e.location } : {}), ...(!t.detail ? { detail: e.detail } : {}) } : {};
+    set({ [kind]: joinEquip(on ? [...picked, name] : picked.filter((x) => x !== name)), ...place });
+  };
+  const add = () => { const names = splitEquip(txt); if (names.length) set({ [kind]: joinEquip([...picked, ...names]) }); setTxt(''); };
+  return (
+    <div className="field" data-field={kind}>
+      <span className="field__label">{T.label} <span className="hint">{T.hint}</span></span>
+      <div className="row" role="group" aria-label={T.label}>
+        {all.map((name) => (
+          <label key={name} className="checkline"><input type="checkbox" checked={picked.includes(name)} onChange={(e) => toggle(name, e.target.checked)} />{name}{known.includes(name) ? '' : ' (기준에 없음)'}</label>
+        ))}
+        {all.length === 0 && <span className="hint">{t.customer ? T.none : `고객사를 먼저 고르면 그 고객사의 ${T.label} 가 보입니다.`}</span>}
+      </div>
+      <div className="row">
+        <input className="input" style={{ flex: 1, minWidth: 160 }} value={txt} aria-label={`${T.label} 직접 쓰기`} placeholder={T.ph} onChange={(e) => setTxt(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } }} />
+        <button type="button" className="btn btn--sm" disabled={!txt.trim()} onClick={add}>{T.label} 더하기</button>
+      </div>
+      {picked.length > 0 && <span className="field__hint">{T.picked(picked.length)}: {picked.join(', ')}</span>}
+    </div>
+  );
+}

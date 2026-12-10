@@ -1,0 +1,163 @@
+// 저장된 옛 판 자료를 지금 판으로 옮긴다. 원칙: 이미 적혀 있는 값은 지우지 않고, 없는 칸만 채운다.
+// 값의 뜻이 바뀐 것(우선순위 「높음」, 옛 지연 값, 옛 대장에서 가져온 건의 「SLA(일)」)만 규칙으로 옮기고, 무엇을 옮겼는지 글로 돌려준다.
+import { DATA_V, LEDGER_HEADERS, LEDGER_HEADERS_V3, DEFAULT_CHANNELS, DEFAULT_DEPTS, DEFAULT_KINDS, DEFAULT_KPI, DEFAULT_METHODS, LEDGER_DELAY, blankTicket, isYmd, ledgerVals, networkDays, slaFor, type Archive, type Data, type Named, type Pruned, type Settings, type Ticket } from './as';
+
+export type Migrated = { data: Data; notes: string[]; changed: boolean };
+
+/** 1차에서 쓰던 우선순위 가운데 2차에 없는 것 → 어디로 옮길지 */
+export const OLD_PRIORITY: Record<string, string> = { 높음: '긴급' };
+/** 1차 앱이 내보내던 지연 값 가운데 대장에 없는 것 */
+export const OLD_DELAY: Record<string, string> = { 지연: LEDGER_DELAY.full };
+const IMPORTED = '옛 대장에서 가져옴';
+
+/** 우선순위 「높음」처럼 없어진 값을 지금 값으로. 옮길 곳이 우선순위 목록에 없으면 그대로 둔다. */
+export function mapPriority(name: string, s: Pick<Settings, 'priorities'>): string {
+  const to = OLD_PRIORITY[name];
+  return to && s.priorities.some((p) => p.name === to) ? to : name;
+}
+
+const isObj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x);
+const strs = (x: unknown): string[] => (Array.isArray(x) ? x.filter((v): v is string => typeof v === 'string') : []);
+/** 처음 값을 앞에 두고, 이미 쓰던 값 가운데 겹치지 않는 것을 뒤에 남긴다 */
+const merge = (defaults: string[], have: string[]) => [...defaults, ...have.filter((v) => !defaults.includes(v))];
+
+/** 이 앱의 자료가 맞는지(모양만 본다) */
+export function looksLikeData(raw: unknown): boolean {
+  if (!isObj(raw) || !Array.isArray(raw.tickets) || !isObj(raw.master) || !isObj(raw.settings)) return false;
+  return Array.isArray(raw.master.customers) && Array.isArray(raw.master.equips) && Array.isArray(raw.settings.priorities);
+}
+
+/**
+ * 옛 판 자료를 지금 판으로 옮긴다. 지금 판이면 그대로 돌려준다(여러 번 불러도 같다).
+ * 1차 → 2차 → 3차 → 4차 순서로 한 판씩 옮긴다. on = 옮긴 날(이력에 적는 날짜)
+ */
+export function migrate(raw: unknown, on: string): Migrated {
+  if (!looksLikeData(raw)) throw new Error('이 앱의 자료가 아닙니다');
+  let data = raw as Data & { v?: number };
+  const from = data.v ?? 1;
+  if (from >= DATA_V) return { data, notes: [], changed: false };
+  const notes: string[] = [];
+  if (from < 2) data = toV2(data, on, notes);
+  if (from < 3) data = toV3(data, notes);
+  if (from < 4) data = toV4(data, notes);
+  return { data, notes, changed: true };
+}
+
+/** 1차 → 2차: 대장에 나가는 값을 엑셀 대장 방식으로, 우선순위를 두 가지로 */
+function toV2(old: Data & { v?: number }, on: string, notes: string[]): Data {
+
+  // ── 설정 ──
+  const os = old.settings as Settings & Record<string, unknown>;
+  const hadHigh = os.priorities.some((p) => p.name in OLD_PRIORITY);
+  const canMap = Object.entries(OLD_PRIORITY).every(([from, to]) => !os.priorities.some((p) => p.name === from) || os.priorities.some((p) => p.name === to));
+  const priorities = canMap ? os.priorities.filter((p) => !(p.name in OLD_PRIORITY)) : os.priorities;
+  const headers = strs(os.headers).length === 26 ? strs(os.headers).map((h, i) => (i === 2 && h === '요청자' ? '요청자*' : h)) : os.headers;
+  const settings: Settings = {
+    ...os, priorities, headers,
+    holidays: strs(os.holidays),
+    soon: typeof os.soon === 'number' ? os.soon : 1,
+    asOf: typeof os.asOf === 'string' ? os.asOf : '',
+    ledgerHolidays: typeof os.ledgerHolidays === 'boolean' ? os.ledgerHolidays : false,
+    ledgerExtra: typeof os.ledgerExtra === 'boolean' ? os.ledgerExtra : false,
+    kpi: { ...DEFAULT_KPI, ...(isObj(os.kpi) ? (os.kpi as Partial<typeof DEFAULT_KPI>) : {}) },
+  };
+  if (hadHigh && canMap) notes.push('우선순위를 「긴급」 · 「일반」 두 가지로 줄였습니다(「높음」은 목록에서 뺐습니다).');
+  if (hadHigh && !canMap) notes.push('우선순위 「높음」을 옮길 「긴급」이 목록에 없어 그대로 두었습니다. 「설정 · 자료」에서 정리해 주세요.');
+
+  // ── 요청 ──
+  const moved: string[] = [];
+  const reSla: string[] = [];
+  const delayMapped: string[] = [];
+  const tickets: Ticket[] = old.tickets.map((x) => {
+    const o = x as Ticket & Record<string, unknown>;
+    const t: Ticket = { ...blankTicket(''), ...o, coDepts: strs(o.coDepts), waits: Array.isArray(o.waits) ? o.waits : [], holds: Array.isArray(o.holds) ? o.holds : [], logs: Array.isArray(o.logs) ? [...o.logs] : [] };
+    // 우선순위 — 목표 기한(일)은 그 건에 적혀 있던 값을 그대로 둔다(기한을 조용히 당기지 않는다)
+    const pri = mapPriority(t.priority, settings);
+    if (pri !== t.priority) {
+      t.logs.push({ at: on, text: `우선순위 「${t.priority}」 → 「${pri}」 (우선순위를 두 가지로 줄이며 옮김, 목표 기한 ${t.sla}일은 그대로)` });
+      t.priority = pri;
+      moved.push(t.no || t.id);
+    }
+    // 1차에서 옛 대장을 가져온 건 — 대장의 「SLA(일)」(실제 소요일)을 목표 기한 칸에 넣어 두었다
+    const imported = t.logs.some((l) => l.text === IMPORTED);
+    if (imported) {
+      const done = t.status === 'done' && isYmd(t.doneDate);
+      const was = t.sla;
+      if (done && networkDays(t.startDate, t.doneDate) == null && was > 0) {
+        t.daysFixed = was;   // 날짜로 다시 셀 수 없는 건만 옛 값을 실제 소요일로 옮긴다
+        t.logs.push({ at: on, text: `옛 대장의 「SLA(일)」 ${was} 을(를) 실제 소요일로 옮겼습니다(처리시작일이 없어 다시 셀 수 없음 — 확인 필요)` });
+      }
+      t.ledgerFixed = done && (!!t.delayFixed || t.daysFixed != null || !!t.customerOk || !!t.fit);
+      t.sla = slaFor(settings, t.priority);
+      if (was !== t.sla) reSla.push(t.no || t.id);
+    }
+    if (t.delayFixed in OLD_DELAY) { t.delayFixed = OLD_DELAY[t.delayFixed]; delayMapped.push(t.no || t.id); }
+    return t;
+  });
+  if (moved.length) notes.push(`우선순위가 「높음」이던 ${moved.length}건을 「긴급」으로 옮겼습니다: ${moved.join(', ')}. 목표 기한(일)은 건마다 적혀 있던 값 그대로입니다. 「일반」이 맞는 건은 요청 상세에서 고쳐 주세요.`);
+  if (reSla.length) notes.push(`옛 대장에서 가져온 ${reSla.length}건은 대장의 「SLA(일)」(실제 소요일)이 목표 기한 칸에 들어가 있어, 목표 기한을 우선순위 기준으로 다시 넣었습니다: ${reSla.join(', ')}.`);
+  if (delayMapped.length) notes.push(`지연여부가 「지연」으로 적혀 있던 ${delayMapped.length}건을 대장의 값 「완전지연」으로 옮겼습니다: ${delayMapped.join(', ')}.`);
+
+  // ── 기준 정보 — 대장에서 쓰는 값을 더한다(쓰던 값은 지우지 않는다) ──
+  const om = old.master;
+  const depts: Named[] = [...om.depts];
+  let n = 0;
+  for (const name of DEFAULT_DEPTS) if (!depts.some((d) => d.name === name || d.aliases.includes(name))) depts.push({ id: `dv2_${++n}`, name, aliases: [] });
+  const master = { ...om, depts, people: Array.isArray(om.people) ? om.people : [], channels: merge(DEFAULT_CHANNELS, strs(om.channels)), kinds: merge(DEFAULT_KINDS, strs(om.kinds)), methods: strs(om.methods) };
+  notes.push('「기준 정보」에 대장에서 쓰는 값을 더했습니다 — 구분(시스템 종류 7가지), 요청 경로(전화 · 문자 · 메일 · 현장접수 · 기타), 처리담당부서 7곳. 쓰던 값은 지우지 않았으니 필요 없는 것은 「기준 정보」에서 지워 주세요.');
+  notes.push('대장에 나가는 값이 엑셀 대장 방식으로 바뀌었습니다 — 「SLA(일)」은 실제 소요일, 「지연여부」 · 「고객확인」 · 「적합성」은 자동 판정입니다. 자세한 것은 「사용 안내」에 있습니다.');
+
+  return { ...old, v: 2, tickets, master, settings };
+}
+
+/**
+ * 2차 → 3차: 요청자가 답한 것만 옮긴다. 요청 기록은 한 칸도 고치지 않는다.
+ * - 「처리방법」 고르는 값에 대장의 네 가지(방문 · 원격 · 유선 · 메일회신)가 없으면 더한다.
+ * - 처리시작일이 빈 끝난 건은 접수일부터 세므로 「SLA(일)」이 새로 채워진다 — 어느 건인지 알린다.
+ */
+function toV3(old: Data, notes: string[]): Data {
+  const have = strs(old.master.methods);
+  const added = DEFAULT_METHODS.filter((x) => !have.includes(x));
+  const master = { ...old.master, methods: merge(DEFAULT_METHODS, have) };
+  if (added.length) notes.push(`「기준 정보」의 「처리방법」에 대장의 값 ${added.map((x) => `「${x}」`).join(' · ')}을(를) 더했습니다. 쓰던 값은 그대로 있습니다.`);
+  const recount = old.tickets.filter((t) => isYmd(t.doneDate) && !isYmd(t.startDate) && isYmd(t.date) && !(t.ledgerFixed && t.daysFixed != null) && ledgerVals(t, old.settings).days != null);
+  if (recount.length) notes.push(`처리시작일이 빈 끝난 건 ${recount.length}건은 대장처럼 접수일부터 세어 「SLA(일)」 · 「지연여부」를 채웠습니다: ${recount.slice(0, 20).map((t) => t.no || t.id).join(', ')}${recount.length > 20 ? ' 외' : ''}. 실제 시작한 날이 다르면 요청 상세에서 처리시작일을 적어 주세요.`);
+  if (old.settings.ledgerHolidays) notes.push('「SLA(일)」을 셀 때 쉬는 날도 빼도록 켜져 있습니다. 대장은 주말만 빼므로 켜 둔 동안에는 대장과 값이 달라집니다. 「설정 · 자료」에서 끌 수 있습니다(끄는 것이 처음 값입니다).');
+  notes.push('3차 판으로 바뀌었습니다 — H/W 를 여러 대 고를 수 있고(대장에는 쉼표로 이어 한 칸에 나갑니다), 「대장 내보내기」에서 엑셀 파일(.xlsx)을 올려 옛 대장을 한 번에 가져올 수 있습니다.');
+  return { ...old, v: 3, master };
+}
+
+/**
+ * 3차 → 4차: 요청 기록은 한 칸도 고치지 않는다. 설정에 없는 칸(보관 기록)만 채우고, 머리 줄은 3차의 처음 이름 그대로인 칸만 새 이름으로 옮긴다.
+ * - 필수 7칸의 머리글에 모두 표시(*)를 붙인다 — 사람이 고쳐 둔 칸 이름은 건드리지 않는다.
+ * - S/W 를 여러 개 고를 수 있게 되어 쉼표가 「여러 개를 잇는 표시」가 됐다 — 이름에 쉼표가 든 S/W 가 있으면 알린다(고치지는 않는다).
+ * - 보류 중에도 목표 기한이 멈춘다 — 계산이 달라지는 건이 몇 건인지 알린다.
+ */
+function toV4(old: Data, notes: string[]): Data {
+  const os = old.settings as Settings & Record<string, unknown>;
+  const cur = strs(os.headers);
+  let starred = 0;
+  const headers = cur.length === LEDGER_HEADERS.length
+    ? cur.map((h, i) => { if (h === LEDGER_HEADERS_V3[i] && h !== LEDGER_HEADERS[i]) { starred++; return LEDGER_HEADERS[i]; } return h; })
+    : os.headers;
+  const settings: Settings = {
+    ...os, headers,
+    archives: Array.isArray(os.archives) ? (os.archives as Archive[]) : [],
+    pruned: Array.isArray(os.pruned) ? (os.pruned as Pruned[]) : [],
+  };
+  if (starred) notes.push(`대장 머리 줄의 필수 칸 ${starred}개에 표시(*)를 붙였습니다 — 원래 대장처럼 접수일 · 고객사 · 요청자 · 요청내용 · 요청유형 · 접수자 · 이관자 일곱 칸 모두에 붙습니다. 직접 고쳐 둔 칸 이름은 그대로 두었습니다.`);
+  const commaSw = old.master.equips.filter((e) => e.kind === 'sw' && /[,，]/.test(e.name));
+  if (commaSw.length) notes.push(`S/W 를 여러 개 고를 수 있게 되면서 쉼표가 「여러 개를 잇는 표시」가 됐습니다. 이름에 쉼표가 든 S/W ${commaSw.length}개(${commaSw.slice(0, 5).map((e) => `「${e.name}」`).join(' · ')}${commaSw.length > 5 ? ' 외' : ''})는 여러 S/W 로 읽힙니다. 「기준 정보」에서 쉼표 없는 이름으로 고쳐 주세요. 요청에 적힌 글은 고치지 않았습니다.`);
+  const held = old.tickets.filter((t) => Array.isArray(t.holds) && t.holds.length > 0);
+  const heldOpen = held.filter((t) => t.status !== 'done').length;
+  if (held.length) notes.push(`보류로 둔 기간도 목표 기한에서 빼도록 바뀌었습니다(고객 대기와 같은 방식). 보류 기록이 있는 ${held.length}건(진행 ${heldOpen}건 · 끝난 ${held.length - heldOpen}건)의 남은 날 · 「기한 넘김」 표시가 달라질 수 있습니다: ${held.slice(0, 20).map((t) => t.no || t.id).join(', ')}${held.length > 20 ? ' 외' : ''}. 요청 기록과 대장에 나가는 값은 바뀌지 않습니다.`);
+  notes.push('4차 판으로 바뀌었습니다 — S/W 도 여러 개 고를 수 있고, 「기준 정보」에서 고객사 · 설치장비를 엑셀이나 붙여 넣기로 한꺼번에 올릴 수 있습니다. 접수번호는 대장 26칸 뒤 앱 전용 칸의 첫 칸으로 나가고, 「대장 내보내기」 아래에서 오래된 끝난 건을 연도별 대장 파일로 보관한 뒤 덜어 낼 수 있습니다.');
+  return { ...old, v: DATA_V, settings };
+}
+
+/** 접수 칸에 적다 만 초안도 지금 모양으로 */
+export function fixDraft(raw: unknown, s: Pick<Settings, 'priorities'>, date: string): Ticket {
+  const o = isObj(raw) ? (raw as Partial<Ticket>) : {};
+  const t: Ticket = { ...blankTicket(date), ...o, coDepts: strs(o.coDepts), waits: [], holds: [], logs: [] };
+  return { ...t, priority: mapPriority(t.priority, s) };
+}

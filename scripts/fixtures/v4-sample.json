@@ -1,0 +1,1695 @@
+{
+  "v": 4,
+  "tickets": [
+    {
+      "id": "s1",
+      "no": "AS-2610-001",
+      "date": "2026-10-30",
+      "customer": "푸른별 제조",
+      "requester": "총무팀 오 과장",
+      "content": "로비 좌석 예약 키오스크가 사원증을 읽지 못해 자리를 예약하지 못하고 있습니다.",
+      "location": "본관 1층",
+      "detail": "로비",
+      "channel": "전화",
+      "kind": "좌석예약시스템",
+      "hw": "좌석 예약 키오스크 K-200",
+      "sw": "",
+      "type": "오류",
+      "priority": "긴급",
+      "sla": 1,
+      "dept": "기술지원팀",
+      "coDepts": [],
+      "assignee": "남보라",
+      "receiver": "강가을",
+      "transferer": "강가을",
+      "status": "done",
+      "prev": "received",
+      "holdPrev": "received",
+      "startDate": "2026-10-30",
+      "doneDate": "2026-11-02",
+      "method": "방문",
+      "result": "카드 인식부 교체 뒤 정상 인식 확인",
+      "checker": "서이든",
+      "prevent": "분기 점검 때 인식부 청소 항목 추가",
+      "hours": 3,
+      "fault": false,
+      "faultNote": "",
+      "waits": [],
+      "holds": [],
+      "logs": [
+        {
+          "at": "2026-10-30",
+          "text": "접수"
+        },
+        {
+          "at": "2026-10-30",
+          "text": "상태: 접수 → 담당 배정"
+        },
+        {
+          "at": "2026-10-30",
+          "text": "상태: 담당 배정 → 처리 중"
+        },
+        {
+          "at": "2026-11-02",
+          "text": "상태: 처리 중 → 처리완료"
+        }
+      ],
+      "ledgerFixed": false,
+      "daysFixed": null,
+      "delayFixed": "",
+      "customerOk": "",
+      "fit": ""
+    },
+    {
+      "id": "s2",
+      "no": "AS-2611-001",
+      "date": "2026-11-02",
+      "customer": "은하수 물류",
+      "requester": "총무팀 담당자",
+      "content": "방문 예약 내역을 엑셀로 내려받는 방법을 알려 주세요.",
+      "location": "",
+      "detail": "",
+      "channel": "메일",
+      "kind": "방문자예약시스템",
+      "hw": "",
+      "sw": "방문자예약 관리자 웹",
+      "type": "문의",
+      "priority": "일반",
+      "sla": 3,
+      "dept": "기술지원팀",
+      "coDepts": [],
+      "assignee": "서이든",
+      "receiver": "강가을",
+      "transferer": "강가을",
+      "status": "done",
+      "prev": "received",
+      "holdPrev": "received",
+      "startDate": "2026-11-03",
+      "doneDate": "2026-11-03",
+      "method": "유선",
+      "result": "내려받기 메뉴 위치 안내",
+      "checker": "강가을",
+      "prevent": "",
+      "hours": 0.5,
+      "fault": false,
+      "faultNote": "",
+      "waits": [],
+      "holds": [],
+      "logs": [
+        {
+          "at": "2026-11-02",
+          "text": "접수"
+        },
+        {
+          "at": "2026-11-02",
+          "text": "상태: 접수 → 담당 배정"
+        },
+        {
+          "at": "2026-11-03",
+          "text": "상태: 담당 배정 → 처리 중"
+        },
+        {
+          "at": "2026-11-03",
+          "text": "상태: 처리 중 → 처리완료"
+        }
+      ],
+      "ledgerFixed": false,
+      "daysFixed": null,
+      "delayFixed": "",
+      "customerOk": "",
+      "fit": ""
+    },
+    {
+      "id": "s3",
+      "no": "AS-2611-002",
+      "date": "2026-11-04",
+      "customer": "달빛 의원",
+      "requester": "원무과 한 주임",
+      "content": "방문자 등록 키오스크 화면이 등록 단계에서 멈춥니다. 다시 켜면 잠깐 됩니다.",
+      "location": "1층",
+      "detail": "안내 데스크 옆",
+      "channel": "문자",
+      "kind": "방문자예약시스템",
+      "hw": "방문자 등록 키오스크 V-5",
+      "sw": "",
+      "type": "오류",
+      "priority": "긴급",
+      "sla": 1,
+      "dept": "기술지원팀",
+      "coDepts": [
+        "SO개발팀"
+      ],
+      "assignee": "남보라",
+      "receiver": "강가을",
+      "transferer": "강가을",
+      "status": "done",
+      "prev": "received",
+      "holdPrev": "received",
+      "startDate": "2026-11-05",
+      "doneDate": "2026-11-10",
+      "method": "원격",
+      "result": "화면 프로그램 새 판 설치 뒤 멈춤 없음 확인",
+      "checker": "도한결",
+      "prevent": "새 판 배포 전 키오스크 시험 추가",
+      "hours": 6,
+      "fault": false,
+      "faultNote": "",
+      "waits": [],
+      "holds": [],
+      "logs": [
+        {
+          "at": "2026-11-04",
+          "text": "접수"
+        },
+        {
+          "at": "2026-11-04",
+          "text": "상태: 접수 → 담당 배정"
+        },
+        {
+          "at": "2026-11-05",
+          "text": "상태: 담당 배정 → 처리 중"
+        },
+        {
+          "at": "2026-11-10",
+          "text": "상태: 처리 중 → 처리완료"
+        }
+      ],
+      "ledgerFixed": false,
+      "daysFixed": null,
+      "delayFixed": "",
+      "customerOk": "",
+      "fit": ""
+    },
+    {
+      "id": "s4",
+      "no": "AS-2611-003",
+      "date": "2026-11-05",
+      "customer": "솔바람 학원",
+      "requester": "교무실 담당자",
+      "content": "새 학기 조직 개편에 맞춰 포탈의 부서 이름을 바꿔 주세요.",
+      "location": "",
+      "detail": "",
+      "channel": "메일",
+      "kind": "팀즈포탈",
+      "hw": "",
+      "sw": "팀즈 포탈 앱",
+      "type": "요청",
+      "priority": "일반",
+      "sla": 3,
+      "dept": "SO개발팀",
+      "coDepts": [],
+      "assignee": "도한결",
+      "receiver": "강가을",
+      "transferer": "강가을",
+      "status": "done",
+      "prev": "working",
+      "holdPrev": "received",
+      "startDate": "2026-11-06",
+      "doneDate": "2026-11-13",
+      "method": "원격",
+      "result": "부서 이름 12개 변경",
+      "checker": "강가을",
+      "prevent": "",
+      "hours": 2,
+      "fault": true,
+      "faultNote": "부서 이름 목록 회신이 3일 늦음",
+      "waits": [
+        {
+          "from": "2026-11-09",
+          "to": "2026-11-12",
+          "note": "바꿀 부서 이름 목록 회신 대기"
+        }
+      ],
+      "holds": [],
+      "logs": [
+        {
+          "at": "2026-11-05",
+          "text": "접수"
+        },
+        {
+          "at": "2026-11-06",
+          "text": "상태: 접수 → 담당 배정"
+        },
+        {
+          "at": "2026-11-06",
+          "text": "상태: 담당 배정 → 처리 중"
+        },
+        {
+          "at": "2026-11-09",
+          "text": "상태: 처리 중 → 고객 대기 (바꿀 부서 이름 목록 회신 대기)"
+        },
+        {
+          "at": "2026-11-12",
+          "text": "상태: 고객 대기 → 처리 중"
+        },
+        {
+          "at": "2026-11-13",
+          "text": "상태: 처리 중 → 처리완료"
+        }
+      ],
+      "ledgerFixed": false,
+      "daysFixed": null,
+      "delayFixed": "",
+      "customerOk": "",
+      "fit": ""
+    },
+    {
+      "id": "s5",
+      "no": "AS-2611-004",
+      "date": "2026-11-09",
+      "customer": "바다숲 호텔",
+      "requester": "시설 담당 윤 대리",
+      "content": "라운지 입구 좌석 예약 키오스크의 터치가 가끔 먹지 않습니다.",
+      "location": "2층",
+      "detail": "라운지 입구",
+      "channel": "전화",
+      "kind": "좌석예약시스템",
+      "hw": "좌석 예약 키오스크 K-4",
+      "sw": "",
+      "type": "오류",
+      "priority": "일반",
+      "sla": 3,
+      "dept": "SI개발팀",
+      "coDepts": [],
+      "assignee": "류새벽",
+      "receiver": "남보라",
+      "transferer": "남보라",
+      "status": "done",
+      "prev": "received",
+      "holdPrev": "received",
+      "startDate": "2026-11-10",
+      "doneDate": "2026-11-11",
+      "method": "방문",
+      "result": "터치 감도 다시 맞춤",
+      "checker": "남보라",
+      "prevent": "",
+      "hours": 4,
+      "fault": false,
+      "faultNote": "",
+      "waits": [],
+      "holds": [],
+      "logs": [
+        {
+          "at": "2026-11-09",
+          "text": "접수"
+        },
+        {
+          "at": "2026-11-09",
+          "text": "상태: 접수 → 담당 배정"
+        },
+        {
+          "at": "2026-11-10",
+          "text": "상태: 담당 배정 → 처리 중"
+        },
+        {
+          "at": "2026-11-11",
+          "text": "상태: 처리 중 → 처리완료"
+        }
+      ],
+      "ledgerFixed": false,
+      "daysFixed": null,
+      "delayFixed": "",
+      "customerOk": "",
+      "fit": ""
+    },
+    {
+      "id": "s6",
+      "no": "AS-2611-005",
+      "date": "2026-11-11",
+      "customer": "푸른별 제조",
+      "requester": "총무팀 담당자",
+      "content": "퇴사자의 좌석 예약 권한을 한꺼번에 지우는 기능이 있는지 문의드립니다.",
+      "location": "",
+      "detail": "",
+      "channel": "기타",
+      "kind": "좌석예약시스템",
+      "hw": "",
+      "sw": "좌석예약 관리자 웹",
+      "type": "문의",
+      "priority": "일반",
+      "sla": 3,
+      "dept": "기술지원팀",
+      "coDepts": [],
+      "assignee": "서이든",
+      "receiver": "강가을",
+      "transferer": "강가을",
+      "status": "done",
+      "prev": "received",
+      "holdPrev": "received",
+      "startDate": "2026-11-11",
+      "doneDate": "2026-11-13",
+      "method": "유선",
+      "result": "일괄 삭제 메뉴 안내, 사용 설명 파일 전달",
+      "checker": "강가을",
+      "prevent": "",
+      "hours": 1,
+      "fault": false,
+      "faultNote": "",
+      "waits": [],
+      "holds": [],
+      "logs": [
+        {
+          "at": "2026-11-11",
+          "text": "접수"
+        },
+        {
+          "at": "2026-11-11",
+          "text": "상태: 접수 → 담당 배정"
+        },
+        {
+          "at": "2026-11-11",
+          "text": "상태: 담당 배정 → 처리 중"
+        },
+        {
+          "at": "2026-11-13",
+          "text": "상태: 처리 중 → 처리완료"
+        }
+      ],
+      "ledgerFixed": false,
+      "daysFixed": null,
+      "delayFixed": "",
+      "customerOk": "",
+      "fit": ""
+    },
+    {
+      "id": "s7",
+      "no": "AS-2611-006",
+      "date": "2026-11-12",
+      "customer": "은하수 물류",
+      "requester": "안내실 파트장",
+      "content": "방문증이 한 줄씩 밀려서 인쇄됩니다.",
+      "location": "1센터",
+      "detail": "정문 안내실",
+      "channel": "전화",
+      "kind": "방문자예약시스템",
+      "hw": "방문자 등록 키오스크 V-7",
+      "sw": "",
+      "type": "오류",
+      "priority": "일반",
+      "sla": 3,
+      "dept": "기술지원팀",
+      "coDepts": [],
+      "assignee": "남보라",
+      "receiver": "강가을",
+      "transferer": "강가을",
+      "status": "done",
+      "prev": "received",
+      "holdPrev": "received",
+      "startDate": "2026-11-16",
+      "doneDate": "2026-11-27",
+      "method": "방문",
+      "result": "인쇄부 부품 입고 뒤 교체, 용지 감지 값 다시 맞춤",
+      "checker": "서이든",
+      "prevent": "용지 교체 뒤 자동 맞춤 실행 안내문 부착",
+      "hours": 3,
+      "fault": false,
+      "faultNote": "",
+      "waits": [],
+      "holds": [],
+      "logs": [
+        {
+          "at": "2026-11-12",
+          "text": "접수"
+        },
+        {
+          "at": "2026-11-13",
+          "text": "상태: 접수 → 담당 배정"
+        },
+        {
+          "at": "2026-11-16",
+          "text": "상태: 담당 배정 → 처리 중"
+        },
+        {
+          "at": "2026-11-27",
+          "text": "상태: 처리 중 → 처리완료"
+        }
+      ],
+      "ledgerFixed": false,
+      "daysFixed": null,
+      "delayFixed": "",
+      "customerOk": "",
+      "fit": ""
+    },
+    {
+      "id": "s8",
+      "no": "AS-2611-007",
+      "date": "2026-11-16",
+      "customer": "바다숲 호텔",
+      "requester": "운영팀 매니저",
+      "content": "야간 이용 현황 보고서에 좌석 수가 하나 적게 나옵니다.",
+      "location": "",
+      "detail": "",
+      "channel": "메일",
+      "kind": "스마트오피스",
+      "hw": "",
+      "sw": "스마트오피스 관리자 웹",
+      "type": "오류",
+      "priority": "긴급",
+      "sla": 1,
+      "dept": "SO개발팀",
+      "coDepts": [
+        "기술지원팀"
+      ],
+      "assignee": "도한결",
+      "receiver": "강가을",
+      "transferer": "강가을",
+      "status": "done",
+      "prev": "received",
+      "holdPrev": "received",
+      "startDate": "2026-11-16",
+      "doneDate": "2026-11-18",
+      "method": "원격",
+      "result": "점검 중인 좌석을 빼던 계산 수정",
+      "checker": "남보라",
+      "prevent": "보고서 대조 시험 추가",
+      "hours": 5,
+      "fault": false,
+      "faultNote": "",
+      "waits": [],
+      "holds": [],
+      "logs": [
+        {
+          "at": "2026-11-16",
+          "text": "접수"
+        },
+        {
+          "at": "2026-11-16",
+          "text": "상태: 접수 → 담당 배정"
+        },
+        {
+          "at": "2026-11-16",
+          "text": "상태: 담당 배정 → 처리 중"
+        },
+        {
+          "at": "2026-11-18",
+          "text": "상태: 처리 중 → 처리완료"
+        }
+      ],
+      "ledgerFixed": false,
+      "daysFixed": null,
+      "delayFixed": "",
+      "customerOk": "",
+      "fit": ""
+    },
+    {
+      "id": "s90",
+      "no": "AS-2611-014",
+      "date": "2026-11-17",
+      "customer": "은하수 물류",
+      "requester": "",
+      "content": "안내실 키오스크 용지 걸림 문의",
+      "location": "1센터",
+      "detail": "정문 안내실",
+      "channel": "전화",
+      "kind": "방문자예약시스템",
+      "hw": "방문자 등록 키오스크 V-7",
+      "sw": "",
+      "type": "문의",
+      "priority": "일반",
+      "sla": 3,
+      "dept": "기술지원팀",
+      "coDepts": [],
+      "assignee": "남보라",
+      "receiver": "강가을",
+      "transferer": "",
+      "status": "done",
+      "prev": "received",
+      "holdPrev": "received",
+      "startDate": "2026-11-17",
+      "doneDate": "2026-11-18",
+      "method": "유선",
+      "result": "용지 넣는 방법 안내",
+      "checker": "",
+      "prevent": "",
+      "hours": 0.5,
+      "fault": false,
+      "faultNote": "",
+      "waits": [],
+      "holds": [],
+      "logs": [
+        {
+          "at": "2026-11-17",
+          "text": "옛 대장에서 가져옴"
+        }
+      ],
+      "ledgerFixed": true,
+      "daysFixed": 2,
+      "delayFixed": "지연없음",
+      "customerOk": "확인",
+      "fit": "적합"
+    },
+    {
+      "id": "s9",
+      "no": "AS-2611-008",
+      "date": "2026-11-18",
+      "customer": "달빛 의원",
+      "requester": "원무과 한 주임",
+      "content": "회의실 예약 알림 문자에 들어가는 안내 문구를 바꿔 주세요.",
+      "location": "",
+      "detail": "",
+      "channel": "메일",
+      "kind": "회의실예약시스템",
+      "hw": "",
+      "sw": "회의실예약 관리자 웹",
+      "type": "개선",
+      "priority": "일반",
+      "sla": 3,
+      "dept": "기술지원팀",
+      "coDepts": [],
+      "assignee": "서이든",
+      "receiver": "강가을",
+      "transferer": "강가을",
+      "status": "done",
+      "prev": "received",
+      "holdPrev": "received",
+      "startDate": "2026-11-19",
+      "doneDate": "2026-11-24",
+      "method": "원격",
+      "result": "안내 문구 변경, 시험 발송 확인",
+      "checker": "강가을",
+      "prevent": "",
+      "hours": 1,
+      "fault": false,
+      "faultNote": "",
+      "waits": [],
+      "holds": [],
+      "logs": [
+        {
+          "at": "2026-11-18",
+          "text": "접수"
+        },
+        {
+          "at": "2026-11-18",
+          "text": "상태: 접수 → 담당 배정"
+        },
+        {
+          "at": "2026-11-19",
+          "text": "상태: 담당 배정 → 처리 중"
+        },
+        {
+          "at": "2026-11-24",
+          "text": "상태: 처리 중 → 처리완료"
+        }
+      ],
+      "ledgerFixed": false,
+      "daysFixed": null,
+      "delayFixed": "",
+      "customerOk": "",
+      "fit": ""
+    },
+    {
+      "id": "s10",
+      "no": "AS-2611-009",
+      "date": "2026-11-20",
+      "customer": "솔바람 학원",
+      "requester": "행정실 담당자",
+      "content": "201호 앞 회의실 예약 패널의 터치가 화면 왼쪽에서만 어긋납니다.",
+      "location": "2관",
+      "detail": "201호 앞",
+      "channel": "문자",
+      "kind": "회의실예약시스템",
+      "hw": "회의실 예약 패널 R-8",
+      "sw": "",
+      "type": "오류",
+      "priority": "일반",
+      "sla": 3,
+      "dept": "기술지원팀",
+      "coDepts": [],
+      "assignee": "남보라",
+      "receiver": "남보라",
+      "transferer": "남보라",
+      "status": "done",
+      "prev": "received",
+      "holdPrev": "received",
+      "startDate": "2026-11-23",
+      "doneDate": "2026-11-25",
+      "method": "방문",
+      "result": "터치 위치 다시 맞춤",
+      "checker": "서이든",
+      "prevent": "",
+      "hours": 2,
+      "fault": false,
+      "faultNote": "",
+      "waits": [],
+      "holds": [],
+      "logs": [
+        {
+          "at": "2026-11-20",
+          "text": "접수"
+        },
+        {
+          "at": "2026-11-20",
+          "text": "상태: 접수 → 담당 배정"
+        },
+        {
+          "at": "2026-11-23",
+          "text": "상태: 담당 배정 → 처리 중"
+        },
+        {
+          "at": "2026-11-25",
+          "text": "상태: 처리 중 → 처리완료"
+        }
+      ],
+      "ledgerFixed": false,
+      "daysFixed": null,
+      "delayFixed": "",
+      "customerOk": "",
+      "fit": ""
+    },
+    {
+      "id": "s91",
+      "no": "AS-2611-015",
+      "date": "2026-11-23",
+      "customer": "바다숲 호텔",
+      "requester": "운영팀 매니저",
+      "content": "전자 명패 화면이 가끔 바뀌지 않음",
+      "location": "3층",
+      "detail": "사무실 좌석",
+      "channel": "메일",
+      "kind": "ESL시스템",
+      "hw": "ESL 전자 명패 E-12",
+      "sw": "",
+      "type": "",
+      "priority": "일반",
+      "sla": 3,
+      "dept": "기술지원팀",
+      "coDepts": [],
+      "assignee": "서이든",
+      "receiver": "",
+      "transferer": "",
+      "status": "done",
+      "prev": "received",
+      "holdPrev": "received",
+      "startDate": "2026-11-23",
+      "doneDate": "2026-11-25",
+      "method": "방문",
+      "result": "명패 다시 연결",
+      "checker": "",
+      "prevent": "",
+      "hours": 1,
+      "fault": false,
+      "faultNote": "",
+      "waits": [],
+      "holds": [],
+      "logs": [
+        {
+          "at": "2026-11-23",
+          "text": "옛 대장에서 가져옴"
+        }
+      ],
+      "ledgerFixed": true,
+      "daysFixed": 3,
+      "delayFixed": "지연없음",
+      "customerOk": "확인",
+      "fit": "적합"
+    },
+    {
+      "id": "s11",
+      "no": "AS-2611-010",
+      "date": "2026-11-24",
+      "customer": "푸른별 제조",
+      "requester": "전산 담당 차 과장",
+      "content": "대회의실 예약 패널과 로비 좌석 예약 키오스크에 저장 공간 경고가 떴습니다. 점검 부탁드립니다.",
+      "location": "본관 3층",
+      "detail": "대회의실 앞",
+      "channel": "현장접수",
+      "kind": "회의실예약시스템",
+      "hw": "회의실 예약 패널 R-10, 좌석 예약 키오스크 K-200",
+      "sw": "",
+      "type": "요청",
+      "priority": "일반",
+      "sla": 3,
+      "dept": "SI개발팀",
+      "coDepts": [],
+      "assignee": "류새벽",
+      "receiver": "강가을",
+      "transferer": "강가을",
+      "status": "done",
+      "prev": "working",
+      "holdPrev": "received",
+      "startDate": "2026-11-24",
+      "doneDate": "2026-11-30",
+      "method": "원격",
+      "result": "보관 기한이 지난 기록 정리",
+      "checker": "강가을",
+      "prevent": "",
+      "hours": 2,
+      "fault": true,
+      "faultNote": "삭제 승인 회신이 2일 걸림",
+      "waits": [
+        {
+          "from": "2026-11-25",
+          "to": "2026-11-27",
+          "note": "옛 기록 삭제 승인 대기"
+        }
+      ],
+      "holds": [],
+      "logs": [
+        {
+          "at": "2026-11-24",
+          "text": "접수"
+        },
+        {
+          "at": "2026-11-24",
+          "text": "상태: 접수 → 담당 배정"
+        },
+        {
+          "at": "2026-11-24",
+          "text": "상태: 담당 배정 → 처리 중"
+        },
+        {
+          "at": "2026-11-25",
+          "text": "상태: 처리 중 → 고객 대기 (옛 기록 삭제 승인 대기)"
+        },
+        {
+          "at": "2026-11-27",
+          "text": "상태: 고객 대기 → 처리 중"
+        },
+        {
+          "at": "2026-11-30",
+          "text": "상태: 처리 중 → 처리완료"
+        }
+      ],
+      "ledgerFixed": false,
+      "daysFixed": null,
+      "delayFixed": "",
+      "customerOk": "",
+      "fit": ""
+    },
+    {
+      "id": "s12",
+      "no": "AS-2611-011",
+      "date": "2026-11-26",
+      "customer": "은하수 물류",
+      "requester": "시설 담당자",
+      "content": "ESL 게이트웨이 두 대가 연결이 자주 끊깁니다.",
+      "location": "1센터",
+      "detail": "사무동 2층",
+      "channel": "전화",
+      "kind": "ESL시스템",
+      "hw": "ESL 게이트웨이 G-30",
+      "sw": "",
+      "type": "오류",
+      "priority": "일반",
+      "sla": 3,
+      "dept": "기술지원팀",
+      "coDepts": [],
+      "assignee": "서이든",
+      "receiver": "강가을",
+      "transferer": "강가을",
+      "status": "done",
+      "prev": "received",
+      "holdPrev": "received",
+      "startDate": "2026-11-27",
+      "doneDate": "2026-11-30",
+      "method": "방문",
+      "result": "게이트웨이 전원 어댑터 교체",
+      "checker": "남보라",
+      "prevent": "",
+      "hours": 1.5,
+      "fault": false,
+      "faultNote": "",
+      "waits": [],
+      "holds": [],
+      "logs": [
+        {
+          "at": "2026-11-26",
+          "text": "접수"
+        },
+        {
+          "at": "2026-11-26",
+          "text": "상태: 접수 → 담당 배정"
+        },
+        {
+          "at": "2026-11-27",
+          "text": "상태: 담당 배정 → 처리 중"
+        },
+        {
+          "at": "2026-11-30",
+          "text": "상태: 처리 중 → 처리완료"
+        }
+      ],
+      "ledgerFixed": false,
+      "daysFixed": null,
+      "delayFixed": "",
+      "customerOk": "",
+      "fit": ""
+    },
+    {
+      "id": "s13",
+      "no": "AS-2611-012",
+      "date": "2026-11-27",
+      "customer": "바다숲 호텔",
+      "requester": "운영팀 매니저",
+      "content": "전자 명패 사용법 교육을 새 직원 대상으로 해 주실 수 있나요?",
+      "location": "3층",
+      "detail": "사무실 좌석",
+      "channel": "메일",
+      "kind": "ESL시스템",
+      "hw": "ESL 전자 명패 E-12",
+      "sw": "",
+      "type": "문의",
+      "priority": "일반",
+      "sla": 3,
+      "dept": "SO사업팀",
+      "coDepts": [],
+      "assignee": "민다온",
+      "receiver": "강가을",
+      "transferer": "강가을",
+      "status": "done",
+      "prev": "received",
+      "holdPrev": "received",
+      "startDate": "2026-12-01",
+      "doneDate": "2026-12-02",
+      "method": "유선",
+      "result": "교육 일정과 비용 안내",
+      "checker": "",
+      "prevent": "",
+      "hours": 0.5,
+      "fault": false,
+      "faultNote": "",
+      "waits": [],
+      "holds": [],
+      "logs": [
+        {
+          "at": "2026-11-27",
+          "text": "접수"
+        },
+        {
+          "at": "2026-11-30",
+          "text": "상태: 접수 → 담당 배정"
+        },
+        {
+          "at": "2026-12-01",
+          "text": "상태: 담당 배정 → 처리 중"
+        },
+        {
+          "at": "2026-12-02",
+          "text": "상태: 처리 중 → 처리완료"
+        }
+      ],
+      "ledgerFixed": false,
+      "daysFixed": null,
+      "delayFixed": "",
+      "customerOk": "",
+      "fit": ""
+    },
+    {
+      "id": "s14",
+      "no": "AS-2611-013",
+      "date": "2026-11-30",
+      "customer": "달빛 의원",
+      "requester": "원무과 한 주임",
+      "content": "키오스크에서 방문증이 흐리게 나옵니다.",
+      "location": "1층",
+      "detail": "안내 데스크 옆",
+      "channel": "문자",
+      "kind": "방문자예약시스템",
+      "hw": "방문자 등록 키오스크 V-5",
+      "sw": "",
+      "type": "오류",
+      "priority": "일반",
+      "sla": 3,
+      "dept": "기술지원팀",
+      "coDepts": [],
+      "assignee": "남보라",
+      "receiver": "강가을",
+      "transferer": "강가을",
+      "status": "done",
+      "prev": "received",
+      "holdPrev": "received",
+      "startDate": "2026-12-01",
+      "doneDate": "2026-12-08",
+      "method": "방문",
+      "result": "인쇄 헤드 교체",
+      "checker": "",
+      "prevent": "소모품 교체 주기 안내",
+      "hours": 2,
+      "fault": false,
+      "faultNote": "",
+      "waits": [],
+      "holds": [],
+      "logs": [
+        {
+          "at": "2026-11-30",
+          "text": "접수"
+        },
+        {
+          "at": "2026-11-30",
+          "text": "상태: 접수 → 담당 배정"
+        },
+        {
+          "at": "2026-12-01",
+          "text": "상태: 담당 배정 → 처리 중"
+        },
+        {
+          "at": "2026-12-08",
+          "text": "상태: 처리 중 → 처리완료"
+        }
+      ],
+      "ledgerFixed": false,
+      "daysFixed": null,
+      "delayFixed": "",
+      "customerOk": "",
+      "fit": ""
+    },
+    {
+      "id": "s15",
+      "no": "AS-2612-001",
+      "date": "2026-12-02",
+      "customer": "푸른별 제조",
+      "requester": "총무팀 담당자",
+      "content": "층별 좌석 이용률을 월별로 뽑는 보고서를 추가해 주세요.",
+      "location": "",
+      "detail": "",
+      "channel": "메일",
+      "kind": "좌석예약시스템",
+      "hw": "",
+      "sw": "좌석예약 관리자 웹, 좌석예약 알림 앱 2.1",
+      "type": "개선",
+      "priority": "일반",
+      "sla": 3,
+      "dept": "SO개발팀",
+      "coDepts": [
+        "기술지원팀"
+      ],
+      "assignee": "도한결",
+      "receiver": "강가을",
+      "transferer": "강가을",
+      "status": "working",
+      "prev": "received",
+      "holdPrev": "received",
+      "startDate": "2026-12-04",
+      "doneDate": "",
+      "method": "",
+      "result": "",
+      "checker": "",
+      "prevent": "",
+      "hours": 0,
+      "fault": false,
+      "faultNote": "",
+      "waits": [],
+      "holds": [],
+      "logs": [
+        {
+          "at": "2026-12-02",
+          "text": "접수"
+        },
+        {
+          "at": "2026-12-03",
+          "text": "상태: 접수 → 담당 배정"
+        },
+        {
+          "at": "2026-12-04",
+          "text": "상태: 담당 배정 → 처리 중"
+        }
+      ],
+      "ledgerFixed": false,
+      "daysFixed": null,
+      "delayFixed": "",
+      "customerOk": "",
+      "fit": ""
+    },
+    {
+      "id": "s16",
+      "no": "AS-2612-002",
+      "date": "2026-12-03",
+      "customer": "솔바람 학원",
+      "requester": "교무실 담당자",
+      "content": "포탈 알림이 일부 부서에만 가지 않습니다.",
+      "location": "",
+      "detail": "",
+      "channel": "전화",
+      "kind": "팀즈포탈",
+      "hw": "",
+      "sw": "팀즈 포탈 앱",
+      "type": "오류",
+      "priority": "일반",
+      "sla": 3,
+      "dept": "SO개발팀",
+      "coDepts": [],
+      "assignee": "도한결",
+      "receiver": "강가을",
+      "transferer": "강가을",
+      "status": "waiting",
+      "prev": "working",
+      "holdPrev": "received",
+      "startDate": "2026-12-03",
+      "doneDate": "",
+      "method": "",
+      "result": "",
+      "checker": "",
+      "prevent": "",
+      "hours": 0,
+      "fault": false,
+      "faultNote": "",
+      "waits": [
+        {
+          "from": "2026-12-04",
+          "to": "",
+          "note": "알림을 받지 못한 부서 확인 요청"
+        }
+      ],
+      "holds": [],
+      "logs": [
+        {
+          "at": "2026-12-03",
+          "text": "접수"
+        },
+        {
+          "at": "2026-12-03",
+          "text": "상태: 접수 → 담당 배정"
+        },
+        {
+          "at": "2026-12-03",
+          "text": "상태: 담당 배정 → 처리 중"
+        },
+        {
+          "at": "2026-12-04",
+          "text": "상태: 처리 중 → 고객 대기 (알림을 받지 못한 부서 확인 요청)"
+        }
+      ],
+      "ledgerFixed": false,
+      "daysFixed": null,
+      "delayFixed": "",
+      "customerOk": "",
+      "fit": ""
+    },
+    {
+      "id": "s17",
+      "no": "AS-2612-003",
+      "date": "2026-12-04",
+      "customer": "은하수 물류",
+      "requester": "총무팀 담당자",
+      "content": "방문 예약 화면이 오후에만 느려집니다.",
+      "location": "",
+      "detail": "",
+      "channel": "기타",
+      "kind": "방문자예약시스템",
+      "hw": "",
+      "sw": "방문자예약 관리자 웹",
+      "type": "오류",
+      "priority": "긴급",
+      "sla": 1,
+      "dept": "SI개발팀",
+      "coDepts": [
+        "SO개발팀"
+      ],
+      "assignee": "류새벽",
+      "receiver": "강가을",
+      "transferer": "강가을",
+      "status": "working",
+      "prev": "received",
+      "holdPrev": "received",
+      "startDate": "2026-12-07",
+      "doneDate": "",
+      "method": "",
+      "result": "",
+      "checker": "",
+      "prevent": "",
+      "hours": 0,
+      "fault": false,
+      "faultNote": "",
+      "waits": [],
+      "holds": [],
+      "logs": [
+        {
+          "at": "2026-12-04",
+          "text": "접수"
+        },
+        {
+          "at": "2026-12-04",
+          "text": "상태: 접수 → 담당 배정"
+        },
+        {
+          "at": "2026-12-07",
+          "text": "상태: 담당 배정 → 처리 중"
+        }
+      ],
+      "ledgerFixed": false,
+      "daysFixed": null,
+      "delayFixed": "",
+      "customerOk": "",
+      "fit": ""
+    },
+    {
+      "id": "s18",
+      "no": "AS-2612-004",
+      "date": "2026-12-07",
+      "customer": "바다숲 호텔",
+      "requester": "시설 담당 윤 대리",
+      "content": "키오스크의 사원증 인식이 저녁에 잘 되지 않습니다.",
+      "location": "2층",
+      "detail": "라운지 입구",
+      "channel": "전화",
+      "kind": "좌석예약시스템",
+      "hw": "좌석 예약 키오스크 K-4",
+      "sw": "",
+      "type": "오류",
+      "priority": "일반",
+      "sla": 3,
+      "dept": "기술지원팀",
+      "coDepts": [],
+      "assignee": "남보라",
+      "receiver": "남보라",
+      "transferer": "남보라",
+      "status": "held",
+      "prev": "received",
+      "holdPrev": "working",
+      "startDate": "2026-12-08",
+      "doneDate": "",
+      "method": "",
+      "result": "",
+      "checker": "",
+      "prevent": "",
+      "hours": 0,
+      "fault": false,
+      "faultNote": "",
+      "waits": [],
+      "holds": [
+        {
+          "from": "2026-12-08",
+          "to": "",
+          "note": "교체 부품 견적 승인을 기다림"
+        }
+      ],
+      "logs": [
+        {
+          "at": "2026-12-07",
+          "text": "접수"
+        },
+        {
+          "at": "2026-12-07",
+          "text": "상태: 접수 → 담당 배정"
+        },
+        {
+          "at": "2026-12-08",
+          "text": "상태: 담당 배정 → 처리 중"
+        },
+        {
+          "at": "2026-12-08",
+          "text": "상태: 처리 중 → 보류 (교체 부품 견적 승인을 기다림)"
+        }
+      ],
+      "ledgerFixed": false,
+      "daysFixed": null,
+      "delayFixed": "",
+      "customerOk": "",
+      "fit": ""
+    },
+    {
+      "id": "s19",
+      "no": "AS-2612-005",
+      "date": "2026-12-08",
+      "customer": "달빛 의원",
+      "requester": "원무과 한 주임",
+      "content": "키오스크가 켜지지 않습니다. 방문 등록이 밀리고 있습니다.",
+      "location": "1층",
+      "detail": "안내 데스크 옆",
+      "channel": "전화",
+      "kind": "방문자예약시스템",
+      "hw": "방문자 등록 키오스크 V-5",
+      "sw": "",
+      "type": "오류",
+      "priority": "긴급",
+      "sla": 1,
+      "dept": "기술지원팀",
+      "coDepts": [],
+      "assignee": "서이든",
+      "receiver": "강가을",
+      "transferer": "강가을",
+      "status": "working",
+      "prev": "received",
+      "holdPrev": "received",
+      "startDate": "2026-12-08",
+      "doneDate": "",
+      "method": "",
+      "result": "",
+      "checker": "",
+      "prevent": "",
+      "hours": 0,
+      "fault": false,
+      "faultNote": "",
+      "waits": [],
+      "holds": [],
+      "logs": [
+        {
+          "at": "2026-12-08",
+          "text": "접수"
+        },
+        {
+          "at": "2026-12-08",
+          "text": "상태: 접수 → 담당 배정"
+        },
+        {
+          "at": "2026-12-08",
+          "text": "상태: 담당 배정 → 처리 중"
+        }
+      ],
+      "ledgerFixed": false,
+      "daysFixed": null,
+      "delayFixed": "",
+      "customerOk": "",
+      "fit": ""
+    },
+    {
+      "id": "s20",
+      "no": "AS-2612-006",
+      "date": "2026-12-08",
+      "customer": "푸른별 제조",
+      "requester": "총무팀 오 과장",
+      "content": "후문에도 같은 키오스크를 한 대 더 달 수 있는지 견적 부탁드립니다.",
+      "location": "본관 1층",
+      "detail": "로비",
+      "channel": "메일",
+      "kind": "좌석예약시스템",
+      "hw": "좌석 예약 키오스크 K-200",
+      "sw": "",
+      "type": "문의",
+      "priority": "일반",
+      "sla": 3,
+      "dept": "SO사업팀",
+      "coDepts": [],
+      "assignee": "민다온",
+      "receiver": "강가을",
+      "transferer": "강가을",
+      "status": "assigned",
+      "prev": "received",
+      "holdPrev": "received",
+      "startDate": "",
+      "doneDate": "",
+      "method": "",
+      "result": "",
+      "checker": "",
+      "prevent": "",
+      "hours": 0,
+      "fault": false,
+      "faultNote": "",
+      "waits": [],
+      "holds": [],
+      "logs": [
+        {
+          "at": "2026-12-08",
+          "text": "접수"
+        },
+        {
+          "at": "2026-12-08",
+          "text": "상태: 접수 → 담당 배정"
+        }
+      ],
+      "ledgerFixed": false,
+      "daysFixed": null,
+      "delayFixed": "",
+      "customerOk": "",
+      "fit": ""
+    },
+    {
+      "id": "s21",
+      "no": "AS-2612-007",
+      "date": "2026-12-09",
+      "customer": "솔바람 학원",
+      "requester": "행정실 담당자",
+      "content": "회의실 예약 패널 전원이 회의 중에 꺼졌다 켜집니다.",
+      "location": "2관",
+      "detail": "201호 앞",
+      "channel": "문자",
+      "kind": "회의실예약시스템",
+      "hw": "회의실 예약 패널 R-8",
+      "sw": "",
+      "type": "오류",
+      "priority": "긴급",
+      "sla": 1,
+      "dept": "",
+      "coDepts": [],
+      "assignee": "",
+      "receiver": "강가을",
+      "transferer": "강가을",
+      "status": "received",
+      "prev": "received",
+      "holdPrev": "received",
+      "startDate": "",
+      "doneDate": "",
+      "method": "",
+      "result": "",
+      "checker": "",
+      "prevent": "",
+      "hours": 0,
+      "fault": false,
+      "faultNote": "",
+      "waits": [],
+      "holds": [],
+      "logs": [
+        {
+          "at": "2026-12-09",
+          "text": "접수"
+        }
+      ],
+      "ledgerFixed": false,
+      "daysFixed": null,
+      "delayFixed": "",
+      "customerOk": "",
+      "fit": ""
+    }
+  ],
+  "master": {
+    "customers": [
+      {
+        "id": "c1",
+        "name": "푸른별 제조",
+        "aliases": [
+          "푸른별",
+          "푸른별제조(주)"
+        ]
+      },
+      {
+        "id": "c2",
+        "name": "은하수 물류",
+        "aliases": [
+          "은하수물류센터"
+        ]
+      },
+      {
+        "id": "c3",
+        "name": "달빛 의원",
+        "aliases": []
+      },
+      {
+        "id": "c4",
+        "name": "솔바람 학원",
+        "aliases": [
+          "솔바람"
+        ]
+      },
+      {
+        "id": "c5",
+        "name": "바다숲 호텔",
+        "aliases": []
+      }
+    ],
+    "equips": [
+      {
+        "id": "e1",
+        "customer": "푸른별 제조",
+        "kind": "hw",
+        "name": "좌석 예약 키오스크 K-200",
+        "location": "본관 1층",
+        "detail": "로비",
+        "aliases": [
+          "K200",
+          "좌석예약키오스크"
+        ]
+      },
+      {
+        "id": "e2",
+        "customer": "푸른별 제조",
+        "kind": "hw",
+        "name": "회의실 예약 패널 R-10",
+        "location": "본관 3층",
+        "detail": "대회의실 앞",
+        "aliases": []
+      },
+      {
+        "id": "e3",
+        "customer": "푸른별 제조",
+        "kind": "sw",
+        "name": "좌석예약 관리자 웹",
+        "location": "",
+        "detail": "",
+        "aliases": []
+      },
+      {
+        "id": "e3b",
+        "customer": "푸른별 제조",
+        "kind": "sw",
+        "name": "좌석예약 알림 앱 2.1",
+        "location": "",
+        "detail": "",
+        "aliases": []
+      },
+      {
+        "id": "e4",
+        "customer": "은하수 물류",
+        "kind": "hw",
+        "name": "ESL 게이트웨이 G-30",
+        "location": "1센터",
+        "detail": "사무동 2층",
+        "aliases": []
+      },
+      {
+        "id": "e5",
+        "customer": "은하수 물류",
+        "kind": "hw",
+        "name": "방문자 등록 키오스크 V-7",
+        "location": "1센터",
+        "detail": "정문 안내실",
+        "aliases": [
+          "방문자키오스크"
+        ]
+      },
+      {
+        "id": "e6",
+        "customer": "은하수 물류",
+        "kind": "sw",
+        "name": "방문자예약 관리자 웹",
+        "location": "",
+        "detail": "",
+        "aliases": []
+      },
+      {
+        "id": "e7",
+        "customer": "달빛 의원",
+        "kind": "hw",
+        "name": "방문자 등록 키오스크 V-5",
+        "location": "1층",
+        "detail": "안내 데스크 옆",
+        "aliases": [
+          "키오스크"
+        ]
+      },
+      {
+        "id": "e8",
+        "customer": "달빛 의원",
+        "kind": "sw",
+        "name": "회의실예약 관리자 웹",
+        "location": "",
+        "detail": "",
+        "aliases": []
+      },
+      {
+        "id": "e9",
+        "customer": "솔바람 학원",
+        "kind": "hw",
+        "name": "회의실 예약 패널 R-8",
+        "location": "2관",
+        "detail": "201호 앞",
+        "aliases": []
+      },
+      {
+        "id": "e10",
+        "customer": "솔바람 학원",
+        "kind": "sw",
+        "name": "팀즈 포탈 앱",
+        "location": "",
+        "detail": "",
+        "aliases": []
+      },
+      {
+        "id": "e11",
+        "customer": "바다숲 호텔",
+        "kind": "hw",
+        "name": "ESL 전자 명패 E-12",
+        "location": "3층",
+        "detail": "사무실 좌석",
+        "aliases": []
+      },
+      {
+        "id": "e12",
+        "customer": "바다숲 호텔",
+        "kind": "hw",
+        "name": "좌석 예약 키오스크 K-4",
+        "location": "2층",
+        "detail": "라운지 입구",
+        "aliases": []
+      },
+      {
+        "id": "e13",
+        "customer": "바다숲 호텔",
+        "kind": "sw",
+        "name": "스마트오피스 관리자 웹",
+        "location": "",
+        "detail": "",
+        "aliases": []
+      }
+    ],
+    "depts": [
+      {
+        "id": "d1",
+        "name": "사업수행팀",
+        "aliases": []
+      },
+      {
+        "id": "d2",
+        "name": "SI개발팀",
+        "aliases": [
+          "SI개발"
+        ]
+      },
+      {
+        "id": "d3",
+        "name": "SO개발팀",
+        "aliases": [
+          "SO개발"
+        ]
+      },
+      {
+        "id": "d4",
+        "name": "SO사업팀",
+        "aliases": []
+      },
+      {
+        "id": "d5",
+        "name": "UI/UX디자인팀",
+        "aliases": []
+      },
+      {
+        "id": "d6",
+        "name": "경영지원팀",
+        "aliases": []
+      },
+      {
+        "id": "d7",
+        "name": "기술지원팀",
+        "aliases": [
+          "기술지원",
+          "기술팀"
+        ]
+      }
+    ],
+    "people": [
+      {
+        "id": "p1",
+        "name": "강가을",
+        "dept": "기술지원팀"
+      },
+      {
+        "id": "p2",
+        "name": "남보라",
+        "dept": "기술지원팀"
+      },
+      {
+        "id": "p3",
+        "name": "서이든",
+        "dept": "기술지원팀"
+      },
+      {
+        "id": "p4",
+        "name": "도한결",
+        "dept": "SO개발팀"
+      },
+      {
+        "id": "p5",
+        "name": "류새벽",
+        "dept": "SI개발팀"
+      },
+      {
+        "id": "p6",
+        "name": "민다온",
+        "dept": "SO사업팀"
+      }
+    ],
+    "channels": [
+      "전화",
+      "문자",
+      "메일",
+      "현장접수",
+      "기타"
+    ],
+    "kinds": [
+      "스마트오피스",
+      "좌석예약시스템",
+      "회의실예약시스템",
+      "방문자예약시스템",
+      "팀즈포탈",
+      "ESL시스템",
+      "기타"
+    ],
+    "methods": [
+      "방문",
+      "원격",
+      "유선",
+      "메일회신"
+    ]
+  },
+  "settings": {
+    "priorities": [
+      {
+        "name": "긴급",
+        "sla": 1
+      },
+      {
+        "name": "일반",
+        "sla": 3
+      }
+    ],
+    "bizDays": true,
+    "holidays": [
+      "2026-12-25",
+      "2027-01-01"
+    ],
+    "soon": 1,
+    "headers": [
+      "접수일*",
+      "고객사*",
+      "요청자*",
+      "요청내용*",
+      "위치",
+      "상세위치",
+      "요청 경로",
+      "구분",
+      "H/W",
+      "S/W",
+      "요청유형*",
+      "우선순위",
+      "처리담당부서",
+      "접수자*",
+      "이관자*",
+      "상태",
+      "처리시작일",
+      "처리완료일",
+      "처리방법",
+      "SLA(일)",
+      "지연여부",
+      "처리결과",
+      "확인자",
+      "고객확인",
+      "재발방지",
+      "적합성"
+    ],
+    "asOf": "",
+    "ledgerHolidays": false,
+    "ledgerExtra": false,
+    "kpi": {
+      "avgDays": 3,
+      "doneRate": 95,
+      "okRate": 90,
+      "checkRate": 95,
+      "fitRate": 98,
+      "preventRate": 80
+    },
+    "archives": [
+      {
+        "year": "2024",
+        "at": "2026-12-09",
+        "n": 0,
+        "sig": "b23pkch"
+      }
+    ],
+    "pruned": [
+      {
+        "year": "2023",
+        "at": "2026-12-09",
+        "n": 0
+      }
+    ]
+  }
+}

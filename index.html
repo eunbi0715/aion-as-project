@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <!-- fresh-guard v3 — 배포 직후에도 강력 새로고침 없이 새 화면을 보이게 한다. 원본: dreamit-1000/scripts/fresh-guard/guard.html -->
+    <script>(function(){try{var L=location,P='_fg',h=window.history,q=L.search;if(/[?&]_fg=/.test(q)&&h&&h.replaceState){q=q.replace(/([?&])_fg=[^&]*&?/,'$1').replace(/[?&]$/,'');h.replaceState(h.state,'',L.pathname+q+L.hash);}var d=Date.parse(document.lastModified),u=L.pathname+L.search,k='__fresh_guard',t=0;if(!d||!window.fetch||!window.sessionStorage)return;var g=function(s,v){return s+(s.indexOf('?')<0?'?':'&')+P+'='+v;};var c=function(){var n=Date.now();if(n-t<15000)return;t=n;fetch(g(u,n),{method:'HEAD',cache:'no-store'}).then(function(r){var lm=r.headers.get('last-modified'),f=lm&&Date.parse(lm);if(!f||f<=d+1000)return;if(sessionStorage.getItem(k)===lm)return;sessionStorage.setItem(k,lm);L.replace(g(L.pathname+L.search,f)+L.hash);})['catch'](function(){});};c();var p=h&&h.pushState;if(p)h.pushState=function(){var x=p.apply(this,arguments);c();return x;};addEventListener('hashchange',c);addEventListener('popstate',c);}catch(e){}})();</script>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="고객 요청을 접수부터 완료까지 한 곳에 적고, 처리 기한과 주간 리포트, AS 대장 형식 내보내기까지 이어 줍니다." />
+    <meta name="author" content="DreamIT Biz" />
+    <meta name="theme-color" content="#14233b" />
+    <meta name="robots" content="noindex, nofollow" />
+    <link rel="canonical" href="https://ah-project05.dreamitbiz.com/" />
+    <meta property="og:url" content="https://ah-project05.dreamitbiz.com/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="AS 접수 · 처리 관리 — AGENT HARNESS LAB 프로젝트 05" />
+    <meta property="og:description" content="고객 요청을 접수부터 완료까지 한 곳에 적고, 처리 기한과 주간 리포트, AS 대장 형식 내보내기까지 이어 줍니다." />
+    <meta property="og:image" content="https://ah-project05.dreamitbiz.com/og-image.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:site_name" content="AGENT HARNESS LAB" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <title>AS 접수 · 처리 관리 — AGENT HARNESS LAB 프로젝트 05</title>
+    <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
+    <style>
+      /* 첫 화면 — 번들을 받는 동안 빈 페이지가 보이지 않게 한다. React 가 그리면서 지운다 */
+      #boot-shell { min-height: 100vh; display: flex; flex-direction: column; font-family: Pretendard, 'Apple SD Gothic Neo', sans-serif; background: #f6f8fb; }
+      #boot-shell .b-band { background: #14233b; color: #fff; padding: 18px 24px; font-weight: 800; font-size: 18px; }
+      #boot-shell .b-msg { margin: auto; color: #475569; font-size: 15px; }
+    </style>
+  </head>
+  <body>
+    <div id="root"><div id="boot-shell"><div class="b-band">AS 접수 · 처리 관리</div><p class="b-msg">불러오는 중입니다</p></div></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
