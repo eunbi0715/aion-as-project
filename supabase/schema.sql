@@ -162,7 +162,7 @@ create policy ahp05_items_update on public.ahp05_items
 -- ----------------------------------------------------------------------------
 do $owner$
 declare
-  v_email text := lower(btrim('[내 이메일]'));
+  v_email text := lower(btrim('159qkrdmsql@atensys.co.kr'));
 begin
   if position('[' in v_email) > 0 or v_email !~ '^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$' then
     raise exception '맨 아래 「첫 관리자 등록」의 [내 이메일] 을 본인 이메일로 바꾼 뒤, 전체를 다시 실행해 주세요. (여러 번 실행해도 됩니다)';
