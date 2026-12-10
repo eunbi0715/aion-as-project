@@ -1,6 +1,6 @@
 // 계산이 맞는지 직접 확인한다. 통과만 보지 않고, 떨어져야 할 경우와 일부러 깨뜨린 경우도 함께 넣는다.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { addDays, parseTsv } from '../src/lib/io';
 import { runChecks, retryPrompt } from '../src/lib/harness';
 import { DATA_V, DEFAULT_CHANNELS, DEFAULT_DEPTS, DEFAULT_KINDS, DEFAULT_KPI, DEFAULT_METHODS, LEDGER_STATUS, STATUSES, TYPES, blankTicket, byUrgency, delayOf, isCounted, isYmd, joinEquip, ledgerVals, missing, move, networkDays, nextNo, nextOf, slaOf, splitEquip, stageOf, startOf, summarize, urgency, weekStart, withStart, type Settings, type Ticket } from '../src/domain/as';
@@ -1624,8 +1624,12 @@ ok('5차 — 4차 판의 자료(보관 기록 포함)는 그대로 열린다 · 
   }
 });
 
-const { analyzePrompt } = await import('../../01-edu-sites/agent-harness/src/lib/scoreEngine');
-ok('지시문 점수 60 이상', () => {
+// 채점기는 리포 밖(수업 사이트) 파일이다 — 없으면(소스를 zip 으로 받아 돌릴 때) 이 시험만 「건너뜀」으로 알리고 나머지는 그대로 본다. 있으면 60점 이상을 엄격하게 본다.
+const ENGINE = new URL('../../01-edu-sites/agent-harness/src/lib/scoreEngine.ts', import.meta.url);
+const engine = existsSync(ENGINE) ? ((await import(/* @vite-ignore */ ENGINE.href)) as { analyzePrompt: (p: string) => { total: number } }) : null;
+if (!engine) console.log('  건너뜀 지시문 점수 60 이상 — 채점기 파일이 없습니다(' + ENGINE.pathname + ')');
+else ok('지시문 점수 60 이상', () => {
+  const { analyzePrompt } = engine;
   const d = sampleData(BASE);
   const a = analyzePrompt(extractPrompt(RAW, d, BASE)).total;
   const b = analyzePrompt(polishPrompt(weekOf(d, '2026-12-07', BASE), d, BASE)).total;

@@ -27,6 +27,7 @@
 - 자료는 한 화면에서 `useData()` 를 **한 번만** 부른다. 상세처럼 안쪽 컴포넌트가 또 부르면 서로 다른 사본이 되어 고친 값이 닿지 않는다(`Requests` 가 `Detail` 에 넘겨준다).
 - 3차에 더한 것: `src/domain/xlsx.ts` 엑셀 파일 읽기(의존성 없이 zip 목차 → `DecompressionStream('deflate-raw')` → XML 을 정규식으로 판독, 날짜 일련번호 1900 · 1904 체계) / `src/domain/storage.ts` 저장 크기 계산(`roomFor`) / `src/saveRoom.ts` 실제로 써 보는 저장(`trySave` — 공용 `lib/store.ts` 의 `save` 는 실패를 삼키므로 자료 저장에는 쓰지 않는다) / `scripts/xlsx-fixture.mjs` 시험용 가상 대장 파일 만들기.
 - **저장(`useData.ts`)**: 이 창의 마지막 자료를 모듈 변수 `memory` 에 들고 있다(탭을 옮길 때 저장된 글을 다시 읽지 않는다). 요청 300건까지는 바꿀 때마다 바로 저장, 그보다 많으면 마지막으로 바꾼 뒤 0.4초 모았다가 저장하고 창을 닫거나 가릴 때(`pagehide` · `visibilitychange`)는 바로 저장한다. 저장하지 못하면 `saveFailed` → 화면 위 `SaveAlert`. 까닭: 1,500건이면 한 번 저장에 30~40ms 가 들어 글자를 칠 때마다 저장하면 입력이 굼떴다.
+- `supabase/schema.sql` = **팀 본인 Supabase 프로젝트용 SQL** (2026-12-10 강사 「모든 개발에 supabase 사용하니 sql 파일 만들어서 포함시켜줘」) — 표 `ahp05_members` · `ahp05_items`(kind: ticket · master · setting), 함수 3 · 정책 6, 이름은 모두 `ahp05_`. 첫머리 가드가 공용 프로젝트(`www_profiles` · `user_profiles` 있음)에서 멈춘다 — 공용 프로젝트(hcmgdztsgjvzcyxyayaj)에서 실행하지 않고 실행을 권하지도 않는다. 설정 순서 `docs/Supabase-설정.md`, 로컬 검사 `bash scripts/sqltest/run.sh` · `mutants.sh`(04 의 것을 본으로). **앱 화면 연결(동기화)은 다음 단계** — 지금 앱은 이 표를 부르지 않는다.
 
 ## 정해 둔 계산 (2차, 2026-12-09 요청자 답 반영)
 **두 가지 셈을 섞지 않는다 — ① 대장에 나가는 값은 엑셀 대장 방식 그대로, ② 목표 기한 관리는 앱 안에서만.**
@@ -86,3 +87,5 @@ KPI(`kpiOf`) — 접수일이 든 분기로 가른다. 비율 다섯 가지의 �
 - 요청자 이름 · 회사 이름은 소스 · 문서 · 커밋 어디에도 쓰지 않는다. 부서 · 시스템 종류 이름은 요청자가 고르는 값으로 준 것이라 쓴다. 사람 · 고객사 · 장비 · 요청 문장은 계속 가상.
 - 여러 사람이 함께 쓰는 저장(로그인 + 공용 DB)과 AI 직접 호출은 아직 없다 — 강사 결정 사항. 요청자는 Microsoft 365 쪽을 물었다(4차 「공용 저장 — 검토 메모」).
 - 4차 · 5차는 작업 세션에서 로컬 커밋까지만 했다(푸시 · 올리기 · 패들릿 기록은 메인 세션 몫).
+- **로봇 검색: 모두 막음으로 확정** (2026-12-10 강사 「로봇 검색 모두 불허」). `site.json` 의 `robots: none` → `robots.txt` `Disallow: /` + `<meta name="robots" content="noindex, nofollow">`, 라이브 확인 2026-12-10.
+- **예시 자료의 제품 이름: 실제 제품명을 써도 된다** (2026-12-10 강사 「5호 예시 - 실제 제품명 사용가능」). `src/data/sample.ts` · `src/domain/as.ts` 의 기본 종류 · 시험 · 견본 자료에 있는 이름은 그대로 둔다 — 다른 앱의 「가상 이름만」 규칙의 5호 예외.
