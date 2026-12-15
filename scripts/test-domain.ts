@@ -1453,9 +1453,9 @@ ok('4차 데이터 옮기기 — 3차 데이터의 요청 · 기준 정보는 �
   assert.deepEqual(m.data.master, before.master);                    // 기준 정보 그대로
   assert.deepEqual({ ...m.data.settings, headers: null, archives: null, pruned: null }, { ...before.settings, headers: null, archives: null, pruned: null });
   assert.deepEqual([m.data.settings.headers, m.data.settings.archives, m.data.settings.pruned], [LEDGER_HEADERS, [], []]);
-  assert.ok(m.notes.some((x) => x.includes('필수 칸 6개') && x.includes('표시(*)')));
+  assert.ok(m.notes.some((x) => x.includes('필수 항목 6개') && x.includes('표시(*)')));
   assert.ok(m.notes.some((x) => x.includes('보류') && x.includes('AS-2612-004') && x.includes('대장에 나가는 값은 바뀌지 않습니다')));
-  assert.ok(m.notes.some((x) => x.includes('4차 판')) && !m.notes.some((x) => x.includes('쉼표가 든 S/W')));
+  assert.ok(m.notes.some((x) => x.includes('4차 버전')) && !m.notes.some((x) => x.includes('쉼표가 든 S/W')));
   // 옛 한 개짜리 S/W 는 한 개 목록으로 읽힌다
   assert.ok(m.data.tickets.every((t) => splitEquip(t.sw).length <= 1 && joinEquip(splitEquip(t.sw)) === t.sw));
   // 대장에 나가는 줄은 3차와 같다(제목 행의 표시만 다르다)
@@ -1474,7 +1474,7 @@ ok('4차 데이터 옮기기 — 3차 데이터의 요청 · 기준 정보는 �
   custom.settings.headers[4] = '설치 위치';
   const mc = migrate(custom, BASE);
   assert.deepEqual([mc.data.settings.headers[0], mc.data.settings.headers[1], mc.data.settings.headers[2], mc.data.settings.headers[3], mc.data.settings.headers[4], mc.data.settings.headers[14]], ['접수일자', '고객사*', '요청하신 분', '요청내용*', '설치 위치', '이관자*']);
-  assert.ok(mc.notes.some((x) => x.includes('필수 칸 5개')));
+  assert.ok(mc.notes.some((x) => x.includes('필수 항목 5개')));
   // 이미 4차인 데이터의 제목 행은 표시가 없어도 손대지 않는다(사람이 지운 것일 수 있다)
   const v4plain = { ...m.data, settings: { ...m.data.settings, headers: LEDGER_HEADERS.map((h) => h.replace('*', '')) } };
   assert.equal(migrate(v4plain, BASE).data, v4plain);

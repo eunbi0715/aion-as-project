@@ -64,7 +64,7 @@ function toV2(old: Data & { v?: number }, on: string, notes: string[]): Data {
     kpi: { ...DEFAULT_KPI, ...(isObj(os.kpi) ? (os.kpi as Partial<typeof DEFAULT_KPI>) : {}) },
   };
   if (hadHigh && canMap) notes.push('우선순위를 ‘긴급’ · ‘일반’ 두 가지로 줄였습니다(‘높음’은 목록에서 뺐습니다).');
-  if (hadHigh && !canMap) notes.push('우선순위 ‘높음’을 옮길 ‘긴급’이 목록에 없어 그대로 두었습니다. ‘설정 · 데이터’에서 정리해 주세요.');
+  if (hadHigh && !canMap) notes.push('우선순위 ‘높음’을 바꿀 ‘긴급’이 목록에 없어 그대로 두었습니다. ‘설정 · 데이터’에서 정리해 주세요.');
 
   // ── 요청 ──
   const moved: string[] = [];
@@ -87,7 +87,7 @@ function toV2(old: Data & { v?: number }, on: string, notes: string[]): Data {
       const was = t.sla;
       if (done && networkDays(t.startDate, t.doneDate) == null && was > 0) {
         t.daysFixed = was;   // 날짜로 다시 셀 수 없는 건만 옛 값을 실제 소요일로 옮긴다
-        t.logs.push({ at: on, text: `기존 대장의 ‘SLA(일)’ ${was} 을(를) 실제 소요일로 옮겼습니다(처리시작일이 없어 다시 셀 수 없음 — 확인 필요)` });
+        t.logs.push({ at: on, text: `기존 대장의 ‘SLA(일)’ ${was} 을(를) 실제 소요일로 넣었습니다(처리시작일이 없어 다시 셀 수 없음 — 확인 필요)` });
       }
       t.ledgerFixed = done && (!!t.delayFixed || t.daysFixed != null || !!t.customerOk || !!t.fit);
       t.sla = slaFor(settings, t.priority);
@@ -96,9 +96,9 @@ function toV2(old: Data & { v?: number }, on: string, notes: string[]): Data {
     if (t.delayFixed in OLD_DELAY) { t.delayFixed = OLD_DELAY[t.delayFixed]; delayMapped.push(t.no || t.id); }
     return t;
   });
-  if (moved.length) notes.push(`우선순위가 ‘높음’이던 ${moved.length}건을 ‘긴급’으로 옮겼습니다: ${moved.join(', ')}. 목표 기한(일)은 건마다 적혀 있던 값 그대로입니다. ‘일반’이 맞는 건은 요청 상세에서 고쳐 주세요.`);
-  if (reSla.length) notes.push(`기존 대장에서 가져온 ${reSla.length}건은 대장의 ‘SLA(일)’(실제 소요일)이 목표 기한 칸에 들어가 있어, 목표 기한을 우선순위 기준으로 다시 넣었습니다: ${reSla.join(', ')}.`);
-  if (delayMapped.length) notes.push(`지연여부가 ‘지연’으로 적혀 있던 ${delayMapped.length}건을 대장의 값 ‘완전지연’으로 옮겼습니다: ${delayMapped.join(', ')}.`);
+  if (moved.length) notes.push(`우선순위가 ‘높음’이던 ${moved.length}건을 ‘긴급’으로 변경했습니다: ${moved.join(', ')}. 목표 기한(일)은 건마다 입력되어 있던 값 그대로입니다. ‘일반’이 맞는 건은 요청 상세에서 고쳐 주세요.`);
+  if (reSla.length) notes.push(`기존 대장에서 가져온 ${reSla.length}건은 대장의 ‘SLA(일)’(실제 소요일)이 목표 기한 항목에 들어가 있어, 목표 기한을 우선순위 기준으로 다시 넣었습니다: ${reSla.join(', ')}.`);
+  if (delayMapped.length) notes.push(`지연여부가 ‘지연’으로 입력되어 있던 ${delayMapped.length}건을 대장의 값 ‘완전지연’으로 변경했습니다: ${delayMapped.join(', ')}.`);
 
   // ── 기준 정보 — 대장에서 쓰는 값을 더한다(쓰던 값은 지우지 않는다) ──
   const om = old.master;
@@ -125,7 +125,7 @@ function toV3(old: Data, notes: string[]): Data {
   const recount = old.tickets.filter((t) => isYmd(t.doneDate) && !isYmd(t.startDate) && isYmd(t.date) && !(t.ledgerFixed && t.daysFixed != null) && ledgerVals(t, old.settings).days != null);
   if (recount.length) notes.push(`처리시작일이 빈 끝난 건 ${recount.length}건은 대장처럼 접수일부터 세어 ‘SLA(일)’ · ‘지연여부’를 채웠습니다: ${recount.slice(0, 20).map((t) => t.no || t.id).join(', ')}${recount.length > 20 ? ' 외' : ''}. 실제 시작한 날이 다르면 요청 상세에서 처리시작일을 입력해 주세요.`);
   if (old.settings.ledgerHolidays) notes.push('‘SLA(일)’을 셀 때 쉬는 날도 빼도록 켜져 있습니다. 대장은 주말만 빼므로 켜 둔 동안에는 대장과 값이 달라집니다. ‘설정 · 데이터’에서 끌 수 있습니다(끄는 것이 기본값입니다).');
-  notes.push('3차 판으로 바뀌었습니다 — H/W 를 여러 대 고를 수 있고(대장에는 쉼표로 이어 한 칸에 나갑니다), ‘대장 내보내기’에서 엑셀 파일(.xlsx)을 올려 기존 대장을 한 번에 가져올 수 있습니다.');
+  notes.push('3차 버전으로 바뀌었습니다 — H/W 를 여러 대 선택할 수 있고(AS대장에는 쉼표로 이어 한 항목에 나갑니다), ‘대장 내보내기’에서 엑셀 파일(.xlsx)을 올려 기존 대장을 한 번에 가져올 수 있습니다.');
   return { ...old, v: 3, master };
 }
 
@@ -147,13 +147,13 @@ function toV4(old: Data, notes: string[]): Data {
     archives: Array.isArray(os.archives) ? (os.archives as Archive[]) : [],
     pruned: Array.isArray(os.pruned) ? (os.pruned as Pruned[]) : [],
   };
-  if (starred) notes.push(`대장 제목 행의 필수 칸 ${starred}개에 표시(*)를 붙였습니다 — 원래 대장처럼 접수일 · 고객사 · 요청자 · 요청내용 · 요청유형 · 접수자 · 이관자 일곱 칸 모두에 붙습니다. 직접 고쳐 둔 항목명은 그대로 두었습니다.`);
+  if (starred) notes.push(`대장 제목 행의 필수 항목 ${starred}개에 표시(*)를 붙였습니다 — 원래 대장처럼 접수일 · 고객사 · 요청자 · 요청내용 · 요청유형 · 접수자 · 이관자 일곱 항목 모두에 붙습니다. 직접 고쳐 둔 항목명은 그대로 두었습니다.`);
   const commaSw = old.master.equips.filter((e) => e.kind === 'sw' && /[,，]/.test(e.name));
-  if (commaSw.length) notes.push(`S/W 를 여러 개 고를 수 있게 되면서 쉼표가 ‘여러 개를 잇는 표시’가 됐습니다. 이름에 쉼표가 든 S/W ${commaSw.length}개(${commaSw.slice(0, 5).map((e) => `‘${e.name}’`).join(' · ')}${commaSw.length > 5 ? ' 외' : ''})는 여러 S/W 로 읽힙니다. ‘기준 정보’에서 쉼표 없는 이름으로 고쳐 주세요. 요청에 적힌 글은 고치지 않았습니다.`);
+  if (commaSw.length) notes.push(`S/W 를 여러 개 선택할 수 있게 되면서 쉼표가 ‘여러 개를 잇는 표시’가 됐습니다. 이름에 쉼표가 든 S/W ${commaSw.length}개(${commaSw.slice(0, 5).map((e) => `‘${e.name}’`).join(' · ')}${commaSw.length > 5 ? ' 외' : ''})는 여러 S/W 로 읽힙니다. ‘기준 정보’에서 쉼표 없는 이름으로 고쳐 주세요. 요청에 입력된 글은 고치지 않았습니다.`);
   const held = old.tickets.filter((t) => Array.isArray(t.holds) && t.holds.length > 0);
   const heldOpen = held.filter((t) => t.status !== 'done').length;
   if (held.length) notes.push(`보류로 둔 기간도 목표 기한에서 빼도록 바뀌었습니다(고객 대기와 같은 방식). 보류 기록이 있는 ${held.length}건(진행 ${heldOpen}건 · 끝난 ${held.length - heldOpen}건)의 남은 날 · ‘기한 넘김’ 표시가 달라질 수 있습니다: ${held.slice(0, 20).map((t) => t.no || t.id).join(', ')}${held.length > 20 ? ' 외' : ''}. 요청 기록과 대장에 나가는 값은 바뀌지 않습니다.`);
-  notes.push('4차 판으로 바뀌었습니다 — S/W 도 여러 개 고를 수 있고, ‘기준 정보’에서 고객사 · 설치장비를 엑셀이나 붙여 넣기로 한꺼번에 올릴 수 있습니다. 접수번호는 AS대장 26개 항목 뒤 추가 항목의 첫 칸으로 나가고, ‘대장 내보내기’ 아래에서 오래된 끝난 건을 연도별 대장 파일로 보관한 뒤 덜어 낼 수 있습니다.');
+  notes.push('4차 버전으로 바뀌었습니다 — S/W 도 여러 개 선택할 수 있고, ‘기준 정보’에서 고객사 · 설치장비를 엑셀이나 붙여 넣기로 일괄 등록할 수 있습니다. 접수번호는 AS대장 26개 항목 뒤 추가 항목의 첫 열로 나가고, ‘AS대장’의 ‘연도별 보관 · 정리’에서 오래된 끝난 건을 연도별 대장 파일로 보관한 뒤 정리할 수 있습니다.');
   return { ...old, v: DATA_V, settings };
 }
 

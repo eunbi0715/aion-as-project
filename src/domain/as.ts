@@ -334,7 +334,7 @@ export type Moved = { ok: true; t: Ticket } | { ok: false; why: string; missing:
 export function move(t: Ticket, to: Status, on: string, note = ''): Moved {
   const no = (why: string, miss: string[] = []): Moved => ({ ok: false, why, missing: miss });
   if (!isYmd(on)) return no('날짜가 올바르지 않습니다.');
-  if (isYmd(t.date) && on < t.date) return no('접수일보다 앞선 날짜로는 옮길 수 없습니다.');
+  if (isYmd(t.date) && on < t.date) return no('접수일보다 앞선 날짜로는 변경할 수 없습니다.');
   if (!nextOf(t).includes(to)) return no(`‘${STATUS_LABEL[t.status]}’에서 ‘${STATUS_LABEL[to]}’ 단계로 바로 변경할 수 없습니다.`);
   const log = (text: string): Log[] => [...t.logs, { at: on, text }];
   const label = `상태: ${STATUS_LABEL[t.status]} → ${STATUS_LABEL[to]}`;

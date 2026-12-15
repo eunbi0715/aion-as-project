@@ -66,7 +66,7 @@ export function kpiOf(data: Data, quarter: string): Kpi[] {
     rate('okRate', vals.filter((x) => x.v.delay === LEDGER_DELAY.ok).length, '지연여부가 ‘지연없음’인 건 ÷ 접수 건'),
     rate('checkRate', vals.filter((x) => x.v.ok === CHECK.yes).length, '고객확인이 ‘확인’인 건 ÷ 접수 건'),
     rate('fitRate', vals.filter((x) => x.v.fit === FIT.yes).length, '적합성이 ‘적합’인 건 ÷ 접수 건'),
-    rate('preventRate', list.filter((t) => !!t.prevent.trim()).length, '‘재발방지’ 칸을 적은 건 ÷ 접수 건'),
+    rate('preventRate', list.filter((t) => !!t.prevent.trim()).length, '‘재발방지’를 입력한 건 ÷ 접수 건'),
   ];
 }
 

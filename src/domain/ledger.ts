@@ -246,7 +246,7 @@ export function parseLedgerTable(table: string[][], data: Data, opts: TableOpts 
     if (t.status === 'done' && !t.doneDate) { skipped.push({ line, kind: 'done', why: '상태는 처리완료인데 처리완료일이 없습니다' }); continue; }
     // 끝난 건은 대장에 적혀 있던 네 값(SLA(일) · 지연여부 · 고객확인 · 적합성)을 그대로 둔다. 끝나지 않은 건은 끝날 때 앱이 정한다.
     if (t.status === 'done') { t.ledgerFixed = true; t.daysFixed = daysFrom(v(19)); t.delayFixed = v(20); t.customerOk = v(23); t.fit = v(25); }
-    else if (t.doneDate) t.logs = [{ at: date, text: `대장의 상태는 ‘${v(15) || '미입력 항목'}’인데 처리완료일 ${t.doneDate} 이(가) 적혀 있습니다 — 확인 필요` }];
+    else if (t.doneDate) t.logs = [{ at: date, text: `대장의 상태는 ‘${v(15) || '미입력 항목'}’인데 처리완료일 ${t.doneDate} 이(가) 입력되어 있습니다 — 확인 필요` }];
     // 대장에는 고객 대기 · 보류 구간이 없다. 접수일부터 걸린 것으로 넣고, 시작일을 사람이 고치게 한다.
     const stage: Status = rawStart ? 'working' : 'received';
     if (t.status === 'waiting') { t.prev = stage; t.waits = [{ from: date, to: '', note: '대장에서 가져옴 — 대기 시작일 확인 필요' }]; }
@@ -258,7 +258,7 @@ export function parseLedgerTable(table: string[][], data: Data, opts: TableOpts 
     const twin = no ? byNo.get(no) : undefined;
     if (twin && twin.date === date && custKey(twin.customer) === custKey(t.customer)) {
       const edited = twin.content.replace(/\s/g, '') !== t.content.replace(/\s/g, '');
-      skipped.push({ line, kind: 'same', why: `이미 같은 접수번호의 요청이 있습니다(${no}) — 파일의 내용으로 덮어쓰지 않습니다` + (edited ? '. 요청내용이 지금 데이터와 다릅니다 — 다른 건이라면 파일의 접수번호 칸을 비우고 다시 올려 주세요' : '') });
+      skipped.push({ line, kind: 'same', why: `이미 같은 접수번호의 요청이 있습니다(${no}) — 파일의 내용으로 덮어쓰지 않습니다` + (edited ? '. 요청내용이 지금 데이터와 다릅니다 — 다른 건이라면 파일의 접수번호 열을 비우고 다시 올려 주세요' : '') });
       continue;
     }
     const key = dupKey(t);

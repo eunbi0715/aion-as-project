@@ -393,7 +393,7 @@ const today = (() => { const d = new Date(); return `${d.getFullYear()}-${String
   await p.reload();
   await open('home');
   const note = await p.locator('.notice--info').first().innerText().catch(() => '');
-  if (!note.includes('새 판으로 바뀌면서') || !note.includes('「메일회신」') || !note.includes('3차 판으로 바뀌었습니다') || !note.includes('4차 판으로 바뀌었습니다')) fail('2차 자료 옮김 안내: ' + note.slice(0, 200)); else pass('2차 자료 → 옮김 안내에 「메일회신」을 더했다고 알림');
+  if (!note.includes('새 판으로 바뀌면서') || !note.includes('「메일회신」') || !note.includes('3차 버전으로 바뀌었습니다') || !note.includes('4차 버전으로 바뀌었습니다')) fail('2차 자료 옮김 안내: ' + note.slice(0, 200)); else pass('2차 자료 → 옮김 안내에 「메일회신」을 더했다고 알림');
   const st = await p.evaluate(() => { const d = JSON.parse(localStorage.getItem('ahp05_data')); const { archives, pruned, ...rest } = d.settings; return { v: d.v, tickets: JSON.stringify(d.tickets), settings: JSON.stringify({ ...rest, headers: null }), heads: rest.headers.join(), added: JSON.stringify([archives, pruned]), methods: d.master.methods.join(), kept: localStorage.getItem('ahp05_data_v2') }; });
   const oldSet = JSON.stringify({ ...old.settings, headers: null });
   if (st.v !== 4 || st.tickets !== JSON.stringify(old.tickets) || st.settings !== oldSet || st.added !== '[[],[]]' || st.heads.replace(/\*/g, '') !== old.settings.headers.join().replace(/\*/g, '')) fail('2차 자료가 그대로가 아님: 판 ' + st.v + ' 요청 ' + (st.tickets === JSON.stringify(old.tickets)) + ' 설정 ' + (st.settings === oldSet)); else pass('저장된 2차 자료 — 판 4 · 요청 23건과 설정이 글자 하나까지 그대로(머리 줄의 필수 표시와 새 보관 기록 칸만 다름)');
@@ -705,7 +705,7 @@ const median = (a) => [...a].sort((x, y) => x - y)[Math.floor(a.length / 2)];
   await p.reload();
   await open('home');
   const note = await p.locator('.notice--info').first().innerText().catch(() => '');
-  if (!note.includes('새 판으로 바뀌면서') || !note.includes('4차 판으로 바뀌었습니다') || !note.includes('필수 칸 6개') || !note.includes('AS-2612-004')) fail('3차 자료 옮김 안내: ' + note.slice(0, 300)); else pass('3차 자료 → 옮김 안내에 머리 줄 표시 6칸 · 보류 건(AS-2612-004)의 기한 계산이 달라진다고 알림');
+  if (!note.includes('새 판으로 바뀌면서') || !note.includes('4차 버전으로 바뀌었습니다') || !note.includes('필수 항목 6개') || !note.includes('AS-2612-004')) fail('3차 자료 옮김 안내: ' + note.slice(0, 300)); else pass('3차 자료 → 옮김 안내에 머리 줄 표시 6칸 · 보류 건(AS-2612-004)의 기한 계산이 달라진다고 알림');
   if (SHOTS) await p.screenshot({ path: `${SHOTS}/home-migrated-v3.png`, fullPage: true });
   const st = await p.evaluate(() => { const d = JSON.parse(localStorage.getItem('ahp05_data')); return { v: d.v, tickets: JSON.stringify(d.tickets), master: JSON.stringify(d.master), settings: d.settings, kept: localStorage.getItem('ahp05_data_v3') }; });
   const { archives, pruned, ...rest } = st.settings;

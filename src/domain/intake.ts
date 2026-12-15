@@ -118,7 +118,7 @@ export function extractChecks(raw: string, data: Data, today: string): Check[] {
     { id: 'priority', label: '우선순위가 정해 둔 값이다', test: inList('우선순위', data.settings.priorities.map((p) => p.name)), fix: `우선순위는 ${data.settings.priorities.map((p) => p.name).join(' · ')} 가운데 하나로 적어줘.` },
     { id: 'content', label: '요청내용이 10자 이상 200자 이내다', test: (t) => { const v = rec(t)['요청내용'] ?? ''; return v.length >= 10 && v.length <= 200; }, fix: '요청내용을 원문의 사실만으로 한두 문장(10자 이상 200자 이내)으로 적어줘.' },
     { id: 'numbers', label: '원문에 없는 수(세 자리 이상)를 쓰지 않았다', test: (t) => { const r = rec(t); const body = EXTRACT_KEYS.filter((k) => k !== '접수일').map((k) => r[k] ?? '').join('\n'); const allowed = new Set(digitRuns(source + '\n' + m.equips.map((e) => e.name).join('\n'))); return digitRuns(body).every((n) => allowed.has(n)); }, fix: '원문에 없는 숫자(수량 · 번호 · 시각)를 지우고, 원문에 적힌 값만 그대로 옮겨줘.' },
-    { id: 'contact', label: '전화번호 · 메일 주소를 옮겨 적지 않았다', test: (t) => !/\d{2,4}[-.\s]\d{3,4}[-.\s]\d{4}/.test(t) && !/[\w.+-]+@[\w-]+\.[\w.]+/.test(t), fix: '전화번호와 메일 주소를 지워줘. 요청자는 이름과 직함만 적어줘.' },
+    { id: 'contact', label: '전화번호 · 메일 주소를 그대로 입력하지 않았다', test: (t) => !/\d{2,4}[-.\s]\d{3,4}[-.\s]\d{4}/.test(t) && !/[\w.+-]+@[\w-]+\.[\w.]+/.test(t), fix: '전화번호와 메일 주소를 지워줘. 요청자는 이름과 직함만 적어줘.' },
     { id: 'guess', label: '짐작한 표현(추정 · 아마 · ~것 같)이 없다', test: (t) => !/추정|아마도?\s|것\s?같|듯합니다|듯하다|로 보입니다/.test(t), fix: `짐작한 문장을 지우고, 원문에서 알 수 없는 값은 ‘${UNSURE}’이라고 적어줘.` },
     { id: 'unsure', label: `‘${UNSURE} 목록’이 있다`, test: (t) => t.replace(/\s/g, '').includes(UNSURE.replace(/\s/g, '') + '목록'), fix: `맨 끝에 ‘${UNSURE} 목록’ 제목을 쓰고 이유를 한 줄씩 적어줘. 없으면 ‘${NONE}’이라고 적어줘.` },
   ];

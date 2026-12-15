@@ -175,7 +175,7 @@ export function Dashboard() {
       <SaveAlert on={saveFailed} />
       {notes.length > 0 && (
         <Notice tone="info">
-          <strong>시스템이 새 버전으로 바뀌면서 저장된 데이터를 옮겼습니다.</strong>
+          <strong>시스템이 새 버전으로 바뀌면서 저장된 데이터를 변환했습니다.</strong>
           <ul className="plain">{notes.map((x, i) => <li key={i}>{x}</li>)}</ul>
           <button type="button" className="btn btn--sm" onClick={() => setNotes([])}>확인했습니다</button>
         </Notice>

@@ -68,11 +68,11 @@ export type PruneResult = { ok: true; data: Data; removed: number } | { ok: fals
  * 지우는 것은 그 해에 접수한 끝난 건뿐이고, 끝나지 않은 건 · 다른 해의 건 · 기준 정보 · 설정은 그대로 둔다.
  */
 export function prune(data: Data, year: string, asOf: string, checked: boolean, on = asOf): PruneResult {
-  if (!/^\d{4}$/.test(year) || Number(year) > lastOldYear(asOf)) return { ok: false, why: `${year}년은 덜어 낼 수 없습니다. 올해와 지난해 데이터는 시스템에 둡니다.` };
+  if (!/^\d{4}$/.test(year) || Number(year) > lastOldYear(asOf)) return { ok: false, why: `${year}년은 정리할 수 없습니다. 올해와 지난해 데이터는 시스템에 둡니다.` };
   const closed = closedOf(data, year);
   if (!closed.length) return { ok: false, why: `${year}년에 접수한 끝난 건이 없습니다.` };
   const rec = data.settings.archives.find((a) => a.year === year);
-  if (!rec) return { ok: false, why: `${year}년 대장 파일을 먼저 내보내 주세요. 내보낸 기록이 없으면 덜어 내지 않습니다.` };
+  if (!rec) return { ok: false, why: `${year}년 대장 파일을 먼저 내보내 주세요. 내보낸 기록이 없으면 정리하지 않습니다.` };
   if (rec.n !== closed.length || rec.sig !== sigOf(data, year)) return { ok: false, why: `${year}년 대장 파일을 내보낸 뒤 데이터가 바뀌었습니다(내보낸 건 ${rec.n}건, 지금 ${closed.length}건). 대장 파일을 다시 내보내 주세요.` };
   if (!checked) return { ok: false, why: '내보낸 대장 파일을 열어 건수를 확인했다고 표시해 주세요.' };
   const gone = new Set(closed.map((t) => t.id));

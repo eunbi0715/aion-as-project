@@ -282,7 +282,7 @@ export function Ledger() {
         <div className="stack">
           <div>
             <strong>방법 1 — 엑셀 파일 올리기</strong>
-            <Tip label="가져오기 안내"><p>대장 파일(.xlsx)을 그대로 선택합니다. 26개 항목만 있어도, 추가 항목이 붙어 있어도, 대장 위에 제목 줄이 있어도 읽습니다. 이 시스템에서 내보낸 파일을 다시 올리면 접수번호 · 접수일 · 고객사가 같은 줄은 같은 건으로 보고 건너뜁니다. 시트가 여럿이면 대장이 든 시트를 고를 수 있습니다.</p></Tip>
+            <Tip label="가져오기 안내"><p>대장 파일(.xlsx)을 그대로 선택합니다. 26개 항목만 있어도, 추가 항목이 붙어 있어도, 대장 위에 제목 줄이 있어도 읽습니다. 이 시스템에서 내보낸 파일을 다시 올리면 접수번호 · 접수일 · 고객사가 같은 줄은 같은 건으로 보고 건너뜁니다. 시트가 여럿이면 대장이 든 시트를 선택할 수 있습니다.</p></Tip>
             <div className="row">
               <button type="button" className="btn btn--pri" disabled={busy} onClick={() => file.current?.click()}>{busy ? '읽는 중…' : '엑셀 파일 선택 (.xlsx)'}</button>
               <input ref={file} type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" aria-label="엑셀 파일" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) void onFile(f); e.target.value = ''; }} />

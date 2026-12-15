@@ -7,7 +7,7 @@ export const equipNames = (t: Pick<Ticket, 'hw' | 'sw'>, kind: 'hw' | 'sw'): str
 /** 그 요청의 장비 이름 하나를 다른 이름으로 바꾼다(여러 개 가운데 그것만). 그 이름이 없는 요청은 한 글자도 바꾸지 않는다. */
 export const swapEquip = (t: Ticket, kind: 'hw' | 'sw', from: string, to: string): Ticket => (splitEquip(t[kind]).includes(from) ? { ...t, [kind]: joinEquip(splitEquip(t[kind]).map((x) => (x === from ? to : x))) } : t);
 /** 장비 이름에 쉼표를 쓸 수 없는 사유(H/W · S/W 공통) */
-export const COMMA_WHY = '장비 이름에는 쉼표를 쓸 수 없습니다(대장의 한 칸에 여러 개를 쉼표로 이어 적기 때문입니다).';
+export const COMMA_WHY = '장비 이름에는 쉼표를 쓸 수 없습니다(AS대장의 한 항목에 여러 장비를 쉼표로 이어 입력하기 때문입니다).';
 export const hasComma = (name: string) => /[,，]/.test(name);
 
 export type Stray = { key: string; kind: UnknownKind; name: string; scope: string; suggest: string | null; options: string[]; ids: string[] };
