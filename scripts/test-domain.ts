@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { addDays, parseTsv } from '../src/lib/io';
 import { runChecks, retryPrompt } from '../src/lib/harness';
 import { DATA_V, DEFAULT_CHANNELS, DEFAULT_DEPTS, DEFAULT_KINDS, DEFAULT_KPI, DEFAULT_METHODS, LEDGER_STATUS, STATUSES, TYPES, blankTicket, byUrgency, delayOf, isCounted, isYmd, joinEquip, ledgerVals, missing, move, networkDays, nextNo, nextOf, slaOf, splitEquip, stageOf, startOf, summarize, urgency, weekStart, withStart, type Settings, type Ticket } from '../src/domain/as';
-import { HEAD_SCAN, LEDGER_EXTRA, LEDGER_HEADERS, LEDGER_HEADERS_V3, NO_HEADER, REQUIRED_HEADS, REQUIRED_MARK, NEW, applyLedger, dateIn, ledgerHead, ledgerRow, ledgerRows, normDate, normName, parseLedger, parseLedgerTable, resolve, similarity, statusFrom, suggest, toTsv, unknownKey } from '../src/domain/ledger';
+import { HEAD_SCAN, LEDGER_EXTRA, LEDGER_HEADERS, LEDGER_HEADERS_V3, NO_HEADER, REQUIRED_HEADS, REQUIRED_MARK, NEW, applyLedger, dateIn, ledgerHead, ledgerRow, ledgerRows, normDate, normName, parseLedger, parseLedgerTable, resolve, similarity, staleRows, STALE_WHY, statusFrom, suggest, toTsv, unknownKey } from '../src/domain/ledger';
 import { XlsxError, isDateFormat, openXlsx, serialToYmd, unesc } from '../src/domain/xlsx';
 import { QUOTA_CHARS, fmtBytes, fmtSize, roomFor, sizeOf } from '../src/domain/storage';
 import { HEADERS as FIX_HEADERS, buildXlsx, ledgerRows as fixtureRows, ledgerWorkbook, toSerial, zip, type Cell } from './xlsx-fixture.mjs';
@@ -1624,6 +1624,37 @@ ok('5차 — 4차 판의 데이터(보관 기록 포함)는 그대로 열린다 
     assert.equal(r.data.v, 4, f);
     assert.ok(r.data.tickets.length > 0 && Array.isArray(r.data.settings.archives), f);
   }
+});
+
+// 1안 5.1 — 누적 붙여넣기의 갱신 필요 건: 기간 앞에 접수했고 기간 안에 대장 값이 바뀌었을 수 있는 건
+ok('1안 — 갱신 필요 건: 기간 중 처리완료 · 기간 중 보류 전환 · 해당 없음', () => {
+  const FROM = '2026-12-01', TO = '2026-12-14', AS = '2026-12-14';
+  const d = { ...emptyData(), tickets: [] as Ticket[] };
+  // ① 11월 접수 · 기간 안에 처리완료(move 로 옮겨 이력도 남긴다)
+  let a = T({ id: 'a', no: 'AS-2611-001', date: '2026-11-20', status: 'working', startDate: '2026-11-20', dept: 'SO개발팀', assignee: '최민석', method: '원격', result: '설정 변경', hours: 1, checker: '김지훈', prevent: '점검 항목 추가' });
+  const ra = move(a, 'done', '2026-12-03'); assert.ok(ra.ok); if (ra.ok) a = ra.t;
+  // ② 11월 접수 · 기간 안에 보류로 전환(아직 끝나지 않음)
+  let b = T({ id: 'b', no: 'AS-2611-002', date: '2026-11-25', status: 'working', startDate: '2026-11-25', dept: 'SO개발팀', assignee: '최민석' });
+  const rb = move(b, 'held', '2026-12-05', '고객 요청'); assert.ok(rb.ok); if (rb.ok) b = rb.t;
+  // ③ 11월 접수 · 11월에 끝남(기간 안 변경 없음) → 해당 없음
+  let c = T({ id: 'c', no: 'AS-2611-003', date: '2026-11-10', status: 'working', startDate: '2026-11-10', dept: 'SO개발팀', assignee: '최민석', method: '원격', result: '안내', hours: 1, checker: '김지훈', prevent: '점검 항목 추가' });
+  const rc = move(c, 'done', '2026-11-12'); assert.ok(rc.ok); if (rc.ok) c = rc.t;
+  // ④ 11월 접수 · 기간 안에 메모만 남김(상태 변경 아님) → 해당 없음
+  const m = T({ id: 'm', no: 'AS-2611-004', date: '2026-11-15', status: 'received', logs: [{ at: '2026-12-04', text: '고객과 통화' }] });
+  // ⑤ 기간 안에 접수 · 기간 안에 처리완료 → 이번 기간 줄로 나가므로 해당 없음
+  let e = T({ id: 'e', no: 'AS-2612-001', date: '2026-12-02', status: 'working', startDate: '2026-12-02', dept: 'SO개발팀', assignee: '최민석', method: '원격', result: '안내', hours: 1, checker: '김지훈', prevent: '점검 항목 추가' });
+  const re = move(e, 'done', '2026-12-03'); assert.ok(re.ok); if (re.ok) e = re.t;
+  // ⑥ 11월 접수 · 기간이 끝난 뒤 처리완료 → 해당 없음
+  let f = T({ id: 'f', no: 'AS-2611-005', date: '2026-11-28', status: 'working', startDate: '2026-11-28', dept: 'SO개발팀', assignee: '최민석', method: '원격', result: '안내', hours: 1, checker: '김지훈', prevent: '점검 항목 추가' });
+  const rf = move(f, 'done', '2026-12-16'); assert.ok(rf.ok); if (rf.ok) f = rf.t;
+  d.tickets = [m, c, b, e, a, f];
+  const got = staleRows(d, FROM, TO, AS);
+  assert.deepEqual(got.map((x) => [x.t.id, x.why]), [['a', STALE_WHY.done], ['b', STALE_WHY.moved]]);   // 접수일 순
+  assert.deepEqual(got[0].row, ledgerRow(a, d.settings, AS));                                         // 지금 기준 대장 행 그대로
+  assert.equal(got[1].row[15], '보류');
+  assert.equal(staleRows(d, FROM, TO, AS, true)[0].row.length, 32);                                  // 추가 항목 포함
+  assert.deepEqual(staleRows(d, '', TO, AS), []);                                                     // 시작일이 없으면(전체 기간) 갱신할 건이 없다
+  assert.deepEqual(staleRows(d, FROM, '', AS).map((x) => x.t.id), ['a', 'b']);                       // 끝 날짜가 없으면 기준일까지
 });
 
 // 채점기는 리포 밖(수업 사이트) 파일이다 — 없으면(소스를 zip 으로 받아 돌릴 때) 이 시험만 ‘건너뜀’으로 알리고 나머지는 그대로 본다. 있으면 60점 이상을 엄격하게 본다.

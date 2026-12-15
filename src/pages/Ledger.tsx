@@ -7,7 +7,7 @@ import { addDays } from '../lib/io';
 import { missing } from '../domain/as';
 import { quarterOf, quarterRange } from '../domain/kpi';
 import type { Data } from '../domain/as';
-import { KIND_LABEL, LEDGER_EXTRA, LEDGER_HEADERS, NEW, NO_HEADER, SKIP_LABEL, applyLedger, headersOf, ledgerHead, ledgerRows, parseLedger, parseLedgerTable, toTsv, type ParsedLedger, type SkipKind } from '../domain/ledger';
+import { KIND_LABEL, LEDGER_EXTRA, LEDGER_HEADERS, NEW, NO_HEADER, SKIP_LABEL, applyLedger, headersOf, ledgerHead, ledgerRows, parseLedger, parseLedgerTable, staleRows, toTsv, type ParsedLedger, type SkipKind } from '../domain/ledger';
 import { fmtBytes, fmtSize, roomFor } from '../domain/storage';
 import { XlsxError, openXlsx, type Workbook, type XlsxSheet } from '../domain/xlsx';
 import { storedChars, trySave, usedChars } from '../saveRoom';
@@ -51,6 +51,7 @@ export function Ledger() {
   const [mode, setMode] = useStore<Mode>('ledger_mode', 'year');
   const [tab, setTab] = useStore<'export' | 'import' | 'archive'>('ledger_tab', 'export');
   const [allCols, setAllCols] = useState(false);
+  const [staleOpen, setStaleOpen] = useState(false);
   const range = rangeOf(mode, asOf, custom);
   const [paste, setPaste] = useState('');
   const [parsed, setParsed] = useState<ParsedLedger | null>(null);
@@ -68,6 +69,8 @@ export function Ledger() {
   const rows = useMemo(() => ledgerRows(data, asOf, range.from, range.to, extra), [data, asOf, range.from, range.to, extra]);
   const inRange = useMemo(() => data.tickets.filter((t) => (!range.from || t.date >= range.from) && (!range.to || t.date <= range.to)), [data.tickets, range.from, range.to]);
   const byStatus = useMemo(() => { const o: Record<string, number> = {}; for (const r of rows) o[r[15]] = (o[r[15]] ?? 0) + 1; return o; }, [rows]);
+  // 누적 붙여넣기에서만 — 이전 기간에 접수돼 이번 기간에 대장 값이 바뀐 건(1안 5.1)
+  const stale = useMemo(() => (mode === 'two' ? staleRows(data, range.from, range.to, asOf, extra) : []), [mode, data, range.from, range.to, asOf, extra]);
   const blank = inRange.filter((t) => missing(t).length > 0).length;
   const cols = allCols ? HEAD.map((_, i) => i) : BRIEF;
   const setHead = (i: number, v: string) => setData((d) => ({ ...d, settings: { ...d.settings, headers: headersOf(d.settings).map((h, k) => (k === i ? v : h)) } }));
@@ -204,6 +207,25 @@ export function Ledger() {
                   </ul>
                 </div>
               )}
+              {mode === 'two' && (stale.length > 0 ? (
+                <div className="callout callout--bad" data-stale>
+                  <strong>갱신 필요 {stale.length}건</strong>
+                  <ul><li>이전 기간에 접수돼 이미 대장에 있는 건 가운데, 이번 기간에 처리완료되거나 상태가 바뀐 건입니다. 누적 붙여넣기로는 반영되지 않습니다.</li>
+                  <li>엑셀에서 같은 접수일 · 고객사 · 요청내용 줄을 찾아 ‘갱신용 복사’ 내용으로 덮어쓰세요. 번거로우면 ‘올해 전체 · 덮어쓰기’를 쓰세요.</li></ul>
+                  <div className="row">
+                    <button type="button" className="btn btn--sm" aria-expanded={staleOpen} onClick={() => setStaleOpen(!staleOpen)}>{staleOpen ? '목록 닫기' : '목록 보기'}</button>
+                    <CopyButton text={toTsv(stale.map((x) => x.row))} label="갱신용 복사" className="btn btn--sm" />
+                  </div>
+                  {staleOpen && (
+                    <div className="tablewrap">
+                      <table className="tbl">
+                        <thead><tr><th className="l">접수일</th><th className="l">고객사</th><th className="l">요청내용</th><th className="l">사유</th><th className="l">현재 상태</th></tr></thead>
+                        <tbody>{stale.map((x) => <tr key={x.t.id}><td className="l">{x.t.date}</td><td className="l">{x.t.customer}</td><td className="l wrapcell">{x.t.content}</td><td className="l">{x.why}</td><td className="l">{x.row[15]}</td></tr>)}</tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
+              ) : <p className="hint" data-stale>이전 기간에 접수돼 이번 기간에 바뀐 건(갱신 필요 건)이 없습니다.</p>)}
               <ul className="notes">
                 {mode !== 'two' && <li>누적 붙여넣기(지난 2주)를 선택하면, 이전 기간에 접수돼 이번 기간에 바뀐 건(갱신 필요 건)을 따로 알려 줍니다.</li>}
                 {mode === 'two' && <li>이 기간에 접수한 건만 나갑니다. 엑셀 대장의 마지막 줄 아래에 붙여 넣습니다.</li>}
