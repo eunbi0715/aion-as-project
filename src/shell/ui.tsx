@@ -17,20 +17,27 @@ export function CopyButton({ text, label = '복사', className = 'btn' }: { text
 }
 
 /** AI 요청문 — 복사해 사내에서 쓰는 AI 도구에 붙여 넣는다. 요청문 원문은 펼쳐 볼 때만 보인다(6차). */
-export function PromptBox({ title, text, note, rows = 14 }: { title: string; text: string; note?: ReactNode; rows?: number }) {
+export function PromptBox({ title, text, note, rows = 14, head }: { title: string; text: string; note?: ReactNode; rows?: number; head?: ReactNode }) {
+  const [show, setShow] = useState(false);
   return (
-    <section className="card prompt">
+    <section className="card prompt step">
       <div className="card__head">
-        <h3>{title}</h3>
+        <h3 className="step__title">{head}{title}</h3>
         <div className="row">
+          <button type="button" className="btn" aria-expanded={show} onClick={() => setShow(!show)}>{show ? '요청문 원문 닫기' : '요청문 원문 보기'}</button>
           <CopyButton text={text} label="AI 요청문 복사" className="btn btn--pri" />
           {CHATBOT_URL && <a className="btn" href={CHATBOT_URL} target="_blank" rel="noreferrer">AI 도구 열기</a>}
         </div>
       </div>
       {note && <p className="hint">{note}</p>}
-      <Tip label="요청문 원문 보기"><textarea className="prompt__text" readOnly rows={rows} value={text} aria-label={title} /></Tip>
+      {show && <textarea className="prompt__text" readOnly rows={rows} value={text} aria-label={title} />}
     </section>
   );
+}
+
+/** 단계 번호 원 — 끝난 단계는 체크 */
+export function StepNo({ n, done }: { n: number; done?: boolean }) {
+  return <span className={'stepno' + (done ? ' is-done' : '')} aria-label={done ? `${n}단계 완료` : `${n}단계`}>{done ? '✓' : n}</span>;
 }
 
 export function Notice({ tone = 'info', children }: { tone?: 'info' | 'warn' | 'bad' | 'ok'; children: ReactNode }) {
