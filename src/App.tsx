@@ -12,18 +12,20 @@ import { useFixedDate } from './useData';
 import { ChartColumn, CircleHelp, Database, House, List, SlidersVertical, SquarePlus, Table } from 'lucide-react';
 
 // 메뉴 id(주소 #/id)는 그대로 둔다 — 북마크 · 화면 확인 스크립트가 쓰는 주소가 바뀌지 않게.
-/** 설정에서 기준일을 고정해 두면 모든 화면 위에 알린다(테스트용 설정이 운영 중에 켜진 채 남지 않게) */
-function FixedBadge() {
+/** 설정에서 기준일을 고정해 두면 사이드바 위쪽에 알린다(860px 이하는 본문 위 띠) — 테스트용 설정이 운영 중에 켜진 채 남지 않게 */
+function FixedBadge({ bar = false }: { bar?: boolean }) {
   const fixed = useFixedDate();
   if (!fixed) return null;
-  return <div className="fixbar" role="status"><span className="fixbar__dot" aria-hidden="true" />기준일 고정 중 · {fixed} 기준으로 계산합니다 <a href="#/settings">설정에서 해제</a></div>;
+  if (bar) return <div className="fixbar" role="status"><span className="fixbar__dot" aria-hidden="true" />기준일 고정 중 ({fixed}) <a href="#/settings">설정에서 해제</a></div>;
+  return <a className="fixbadge" href="#/settings" title="설정에서 해제"><span className="fixbar__dot" aria-hidden="true" />기준일 고정 중 ({fixed})</a>;
 }
 
 export default function App() {
   return (
     <Shell
       user={<UserBar />}
-      top={<FixedBadge />}
+      badge={<FixedBadge />}
+      top={<FixedBadge bar />}
       tabs={[
         { id: 'home', label: '대시보드', short: '홈', el: <Dashboard />, group: 'work', icon: House },
         { id: 'list', label: '요청 관리', short: '요청', el: <Requests />, group: 'work', icon: List },

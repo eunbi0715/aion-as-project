@@ -128,7 +128,7 @@ function Detail({ t, back, ctx }: { t: Ticket; back: () => void; ctx: ReturnType
         </div>
         <Field label="처리결과 *"><textarea className="input area" rows={2} value={t.result} aria-label="처리결과" placeholder="처리한 내용을 입력합니다" onChange={(e) => set({ result: e.target.value })} /></Field>
         <div className="field">
-          <span className="field__label">재발방지{t.type === PREVENT_TYPE ? gateMark(true) : ''} <span className="hint">{t.type === PREVENT_TYPE ? '‘오류’ 유형은 완료할 때 필수' : '선택 · 오류 유형은 완료 시 필수'}</span></span>
+          <span className="field__label">재발방지{t.type === PREVENT_TYPE ? gateMark(true) : ''} <span className="hint">{t.ledgerFixed ? '선택' : t.type === PREVENT_TYPE ? '‘오류’ 유형은 완료할 때 필수' : '선택 · 오류 유형은 완료 시 필수'}</span></span>
           <div className="row chips" role="group" aria-label="재발방지 문구 틀">
             {PREVENT_TEMPLATES.map((x) => <button key={x} type="button" className="chip" onClick={() => set({ prevent: t.prevent.trim() ? `${t.prevent.trim()} / ${x}` : x })}>+ {x}</button>)}
           </div>

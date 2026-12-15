@@ -23,7 +23,8 @@ export function useHashTab(tabs: Tab[]): [string, (id: string) => void] {
 }
 
 /** 1안 — 왼쪽 사이드바(로고 · 업무 · 관리 · 사용 안내 · 사용자) + 본문. 860px 이하는 위 이름 줄 + 아래 탭 막대 + ‘메뉴’ 시트. */
-export function Shell({ tabs, user, top }: { tabs: Tab[]; user?: ReactNode; top?: ReactNode }) {
+/** badge: 사이드바 로고 아래(넓은 화면), top: 본문 위 띠(860px 이하에서만 보인다) */
+export function Shell({ tabs, user, top, badge }: { tabs: Tab[]; user?: ReactNode; top?: ReactNode; badge?: ReactNode }) {
   const [id, go] = useHashTab(tabs);
   const [sheet, setSheet] = useState(false);
   const cur = tabs.find((t) => t.id === id) ?? tabs[0];
@@ -49,7 +50,7 @@ export function Shell({ tabs, user, top }: { tabs: Tab[]; user?: ReactNode; top?
   return (
     <div className="app">
       <aside className="side">
-        {logo}
+        <div className="side__head">{logo}{badge}</div>
         <nav className="side__nav" aria-label="메뉴">
           <p className="nav__label" id="nav-work">업무</p>
           <div className="nav__group" aria-labelledby="nav-work">{work.map(nav)}</div>
@@ -65,7 +66,7 @@ export function Shell({ tabs, user, top }: { tabs: Tab[]; user?: ReactNode; top?
       <header className="mtop">{logo}</header>
 
       <div className="body">
-        {top}
+        {top && <div className="body__top">{top}</div>}
         <main className="main" key={cur.id}>
           <div className="wrap">{cur.el}</div>
         </main>

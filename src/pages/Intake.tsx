@@ -6,7 +6,7 @@ import { Notice, PageHead, PromptBox, Segmented, StepNo } from '../shell/ui';
 import { ResultCheck, type CheckState } from '../shell/ResultCheck';
 import { blankTicket, missing, nextNo, slaFor, withStart, type Ticket } from '../domain/as';
 import { mapPriority } from '../domain/migrate';
-import { extractChecks, extractPrompt, fillFromExtract } from '../domain/intake';
+import { NONE, extractChecks, extractPrompt, fillFromExtract, parseExtract } from '../domain/intake';
 import { useData } from '../useData';
 import { CoreFields, MoreFields, SaveAlert, openTicket } from './parts';
 import { useMe } from '../me';
@@ -23,15 +23,15 @@ const RECEIVED: { label: string; val: (t: Ticket) => string }[] = [
 ];
 
 /** AI 답변에서 채울 값 미리보기의 줄 — 비어 있으면 ‘확인 필요’로 두고 비운다 */
-const PREVIEW: { label: string; val: (f: Partial<Ticket>) => string }[] = [
+const PREVIEW: { label: string; val: (f: Partial<Ticket>) => string; keys?: string[] }[] = [
   { label: '고객사', val: (f) => f.customer ?? '' },
   { label: '요청자', val: (f) => f.requester ?? '' },
   { label: '요청유형 · 우선순위', val: (f) => [f.type, f.priority].filter(Boolean).join(' · ') },
   { label: '요청 경로', val: (f) => f.channel ?? '' },
   { label: '구분', val: (f) => f.kind ?? '' },
-  { label: 'H/W', val: (f) => f.hw ?? '' },
-  { label: 'S/W', val: (f) => f.sw ?? '' },
-  { label: '위치 · 상세위치', val: (f) => [f.location, f.detail].filter(Boolean).join(' · ') },
+  { label: 'H/W', val: (f) => f.hw ?? '', keys: ['H/W'] },
+  { label: 'S/W', val: (f) => f.sw ?? '', keys: ['S/W'] },
+  { label: '위치 · 상세위치', val: (f) => [f.location, f.detail].filter(Boolean).join(' · '), keys: ['위치', '상세위치'] },
   { label: '요청내용', val: (f) => f.content ?? '' },
 ];
 
@@ -42,6 +42,7 @@ export function Intake() {
   const [draft, setDraft] = useStore<Ticket>('draft', () => blankTicket(asOf));
   const [msg, setMsg] = useState<{ tone: 'ok' | 'bad' | 'info'; text: string; id?: string } | null>(null);
   const [fill, setFill] = useState<Partial<Ticket> | null>(null);
+  const [answer, setAnswer] = useState<Record<string, string>>({});   // AI 답변 원문 값 — ‘없음’과 ‘확인 필요’를 미리보기에서 가르는 데만 쓴다(채우는 값은 fillFromExtract 그대로)
   const [st, setSt] = useState<CheckState>({ hasText: false, passed: null });
   const onStatus = useCallback((x: CheckState) => setSt((p) => (p.hasText === x.hasText && p.passed === x.passed ? p : x)), []);
   const day = today();
@@ -91,7 +92,8 @@ export function Intake() {
   const step1 = !!raw.trim();
   const step2 = step1 && st.hasText;
   const step3 = st.passed === true;
-  const unsure = fill ? PREVIEW.filter((x) => !x.val(fill)).length : 0;
+  const isNone = (x: (typeof PREVIEW)[number]) => !!x.keys && x.keys.every((k) => (answer[k] ?? '').trim() === NONE);
+  const unsure = fill ? PREVIEW.filter((x) => !x.val(fill) && !isNone(x)).length : 0;
 
   return (
     <>
@@ -128,7 +130,7 @@ export function Intake() {
               title="AI 답변 붙여 넣고 확인"
               checks={checks}
               onStatus={onStatus}
-              onPass={(text) => setFill(fillFromExtract(text, data))}
+              onPass={(text) => { setAnswer(parseExtract(text)); setFill(fillFromExtract(text, data)); }}
             >
               {fill && (
                 <div className="fillprev" data-fill-preview>
@@ -136,7 +138,7 @@ export function Intake() {
                   <dl className="fillprev__list">
                     {PREVIEW.map((x) => {
                       const v = x.val(fill);
-                      return <div key={x.label}><dt>{x.label}</dt><dd>{v || <span className="unsure">확인 필요 — 원문에 없거나 기준 정보와 다름</span>}</dd></div>;
+                      return <div key={x.label}><dt>{x.label}</dt><dd>{v || (isNone(x) ? <span className="hint">없음 (해당 없음)</span> : <span className="unsure">확인 필요 — 원문에 없거나 기준 정보와 다름</span>)}</dd></div>;
                     })}
                   </dl>
                   <div className="row">

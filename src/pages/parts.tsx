@@ -176,7 +176,7 @@ export function EquipPick({ kind, t, set, options }: { kind: 'hw' | 'sw'; t: Tic
   const none = kind === 'hw' && picked.includes(HW_NONE);
   return (
     <div className="field" data-field={kind}>
-      <span className="field__label">{T.label} <span className="hint">{T.hint}</span></span>
+      <span className="field__label">{T.label} <span className="hint">{kind === 'hw' && t.ledgerFixed ? '여러 대면 모두 선택' : T.hint}</span></span>
       <div className="row" role="group" aria-label={T.label}>
         {all.map((name) => (
           <label key={name} className="checkline"><input type="checkbox" checked={picked.includes(name)} onChange={(e) => toggle(name, e.target.checked)} />{name}{known.includes(name) ? '' : ' (기준에 없음)'}</label>
