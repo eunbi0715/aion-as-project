@@ -1,4 +1,4 @@
-// 주간 리포트 — 수치는 앱이 계산하고 글도 규칙으로 만든다. AI 에게는 「읽기 좋게 다듬기」만 맡기고, 돌아온 글에 없는 수가 끼었는지 확인한다.
+// 주간 리포트 — 수치는 앱이 계산하고 글도 규칙으로 만든다. AI 에게는 ‘읽기 좋게 다듬기’만 맡기고, 돌아온 글에 없는 수가 끼었는지 확인한다.
 // 지연여부 · 소요일은 대장에 나가는 값(엑셀 대장 방식)을 쓰고, 목표 기한을 넘겼는지는 앱 안의 값이라고 따로 적는다.
 import { addDays } from '../lib/io';
 import { has, numbersIn, type Check } from '../lib/harness';
@@ -11,7 +11,7 @@ export type Week = {
   done: Ticket[];           // 이 주에 끝낸 건
   carried: Ticket[];        // 주말 기준으로 끝나지 않은 건
   ok: number; partial: number; full: number; unknown: number;   // 끝낸 건의 지연여부(대장 값). unknown = 소요일을 셀 수 없는 건
-  rate: number | null;      // 끝낸 건 가운데 「지연없음」의 비율(%)
+  rate: number | null;      // 끝낸 건 가운데 ‘지연없음’의 비율(%)
   avgDays: number | null;   // 끝낸 건의 평균 소요일(대장 방식 — 처리시작일~처리완료일, 주말 제외)
   overTarget: Ticket[];     // 끝낸 건 가운데 앱의 목표 기한을 넘긴 건(고객 대기 · 보류 기간은 뺀다)
   hours: number;            // 끝낸 건의 공수 합계
@@ -25,7 +25,7 @@ export type Week = {
   byDept: [string, number][];
   byCustomer: [string, number][];
   byReceiver: [string, number][];
-  topShare: number | null;  // 접수가 가장 많은 한 사람의 몫(%)
+  topShare: number | null;  // 접수가 가장 많은 한 사람의 비율(%)
   quarter: string;          // KPI 를 낸 분기
   kpi: Kpi[];               // 그 분기의 KPI 여섯 가지
 };
@@ -89,7 +89,7 @@ export function weeklyText(w: Week, data: Data, asOf: string): string {
     `- 구분: ${pairs(w.byKind)}`,
     `- 처리담당부서: ${pairs(w.byDept)}`,
     `- 고객사: ${pairs(w.byCustomer)}`,
-    `- 접수자: ${pairs(w.byReceiver)}${w.topShare != null ? ` (가장 많은 한 사람의 몫 ${w.topShare}%)` : ''}`,
+    `- 접수자: ${pairs(w.byReceiver)}${w.topShare != null ? ` (가장 많은 한 사람의 비율 ${w.topShare}%)` : ''}`,
     '',
     `3. 목표 기한을 넘긴 진행 건 ${w.overdue.length}건`,
     ...(w.overdue.length ? w.overdue.map(line) : ['- 없음']),
@@ -104,7 +104,7 @@ export function weeklyText(w: Week, data: Data, asOf: string): string {
     ...(w.fault.length ? w.fault.map((t) => `- ${t.no} | ${t.customer} | ${t.faultNote || '사유 미기재'} | 공수 ${t.hours}시간`) : ['- 없음']),
     '',
     `7. 필수 항목이 빈 건 ${w.incomplete.length}건`,
-    ...(w.incomplete.length ? w.incomplete.map((t) => `- ${t.no} | ${t.customer} | 빈 칸: ${missing(t).join(', ')}`) : ['- 없음']),
+    ...(w.incomplete.length ? w.incomplete.map((t) => `- ${t.no} | ${t.customer} | 미입력 항목: ${missing(t).join(', ')}`) : ['- 없음']),
     '',
     `8. 분기 KPI — ${quarterLabel(w.quarter)} 접수 건 기준`,
     ...kpiLines(w.kpi),
@@ -116,34 +116,34 @@ export const POLISH_TITLES = ['한 줄 요약', '이번 주 숫자', '분기 KPI
 export function polishPrompt(w: Week, data: Data, asOf: string): string {
   return [
     '너는 AS 처리 현황을 주간 회의 보고서로 정리하는 보고 Agent 야.',
-    `목적: 아래 [자료]의 ${w.from} ~ ${w.to} 주간 집계를, 팀 회의에서 3분 안에 읽을 수 있는 보고서 초안으로 다듬어줘.`,
-    '읽는 사람: 기술지원 부서장과 팀원. 숫자 자체보다 「이번 주에 무엇을 먼저 챙겨야 하는지」가 궁금한 사람이야.',
+    `목적: 아래 [데이터]의 ${w.from} ~ ${w.to} 주간 집계를, 팀 회의에서 3분 안에 읽을 수 있는 보고서 초안으로 다듬어줘.`,
+    '읽는 사람: 기술지원 부서장과 팀원. 숫자 자체보다 ‘이번 주에 무엇을 먼저 챙겨야 하는지’가 궁금한 사람이야.',
     '',
-    '[자료] 앱이 대장에서 계산한 값이야.',
+    '[데이터] 앱이 대장에서 계산한 값이야.',
     weeklyText(w, data, asOf),
     '',
     '출력 형식(이 순서 · 이 제목 그대로):',
-    '1. 「한 줄 요약」 — 두 문장 이내',
-    '2. 「이번 주 숫자」 — 표(항목 · 값) 한 개. 접수 · 처리완료 · 진행 중 · 지연없음 비율 · 평균 처리 소요일 · 공수',
-    '3. 「분기 KPI」 — 표(지표 · 값 · 목표 · 달성 여부) 한 개. [자료]의 여섯 줄을 그대로 옮겨줘',
-    '4. 「먼저 볼 건」 — 목표 기한을 넘긴 진행 건, 고객 대기 건, 보류 건을 접수번호와 함께 급한 순서로, 최대 5줄',
-    '5. 「다음 주 제안」 — 번호 목록 3개 이내, 제안마다 끝에 (승인 필요) 를 붙여줘',
-    '6. 「확인 필요」 — 자료만으로 알 수 없는 것',
+    '1. ‘한 줄 요약’ — 두 문장 이내',
+    '2. ‘이번 주 숫자’ — 표(항목 · 값) 한 개. 접수 · 처리완료 · 진행 중 · 지연없음 비율 · 평균 처리 소요일 · 공수',
+    '3. ‘분기 KPI’ — 표(지표 · 값 · 목표 · 달성 여부) 한 개. [데이터]의 여섯 줄을 그대로 옮겨줘',
+    '4. ‘먼저 볼 건’ — 목표 기한을 넘긴 진행 건, 고객 대기 건, 보류 건을 접수번호와 함께 급한 순서로, 최대 5줄',
+    '5. ‘다음 주 제안’ — 번호 목록 3개 이내, 제안마다 끝에 (승인 필요) 를 붙여줘',
+    '6. ‘확인 필요’ — 데이터만으로 알 수 없는 것',
     '',
     '지킬 규칙:',
-    '- 숫자와 접수번호는 [자료]에 있는 값만 그대로 써줘. 합계 · 비율 · 전주 대비 증감을 새로 계산하지 마.',
-    '- 자료에 없는 원인(고객 사정, 인력 사정 등)을 지어내지 마. 모르면 「확인 필요」에 적어줘.',
+    '- 숫자와 접수번호는 [데이터]에 있는 값만 그대로 써줘. 합계 · 비율 · 전주 대비 증감을 새로 계산하지 마.',
+    '- 데이터에 없는 원인(고객 사정, 인력 사정 등)을 지어내지 마. 모르면 ‘확인 필요’에 적어줘.',
     '- 담당 재배정 · 고객 통보 · 기한 조정은 제안만 하고, 결정은 사람이 한다고 적어줘.',
-    '- 사람 이름은 [자료]에 적힌 접수자 이름 말고는 쓰지 마.',
+    '- 사람 이름은 [데이터]에 적힌 접수자 이름 말고는 쓰지 마.',
   ].join('\n');
 }
 
-/** 다듬은 글에 쓸 수 있는 수 — 자료에 나온 수와 접수번호 조각 */
+/** 다듬은 글에 쓸 수 있는 수 — 데이터에 나온 수와 접수번호 조각 */
 export function allowedNumbers(w: Week, data: Data, asOf: string): Set<number> {
   return new Set(numbersIn(weeklyText(w, data, asOf)).map((n) => Math.abs(n)));
 }
 
-/** 자료에 없는 수(10 이상만 — 번호 목록 · 「3분」 같은 작은 수는 봐준다) */
+/** 데이터에 없는 수(10 이상만 — 번호 목록 · ‘3분’ 같은 작은 수는 봐준다) */
 export function strayNumbers(text: string, allowed: Set<number>): number[] {
   const out: number[] = [];
   for (const n of numbersIn(text)) { const a = Math.abs(n); if (a >= 10 && !allowed.has(a) && !out.includes(a)) out.push(a); }
@@ -154,12 +154,12 @@ export function polishChecks(w: Week, data: Data, asOf: string): Check[] {
   const allowed = allowedNumbers(w, data, asOf);
   const nos = new Set(data.tickets.map((t) => t.no));
   return [
-    { id: 'titles', label: `제목 ${POLISH_TITLES.length}개가 모두 있다`, test: has(...POLISH_TITLES), fix: `제목 ${POLISH_TITLES.map((t) => `「${t}」`).join(' · ')} 을 순서대로 모두 넣어줘.` },
-    { id: 'kpi', label: 'KPI 여섯 지표의 이름이 모두 있다', test: has(...w.kpi.map((k) => k.name)), fix: `「분기 KPI」 표에 ${w.kpi.map((k) => k.name).join(' · ')} 여섯 줄을 [자료]의 값 그대로 넣어줘.` },
-    { id: 'numbers', label: '자료에 없는 수를 쓰지 않았다', test: (t) => strayNumbers(t, allowed).length === 0, fix: '자료에 없는 숫자를 지우고 [자료]의 값만 그대로 써줘. 새로 계산한 합계 · 비율 · 증감은 빼줘.' },
-    { id: 'nos', label: '접수번호가 대장에 있는 번호다', test: (t) => (t.match(/AS-\d{4}-\d{3}/g) ?? []).every((n) => nos.has(n)), fix: '대장에 없는 접수번호를 지우고 [자료]에 적힌 번호만 써줘.' },
-    { id: 'approve', label: '제안마다 (승인 필요) 가 붙어 있다', test: (t) => { const m = t.split('다음 주 제안')[1]?.split('확인 필요')[0] ?? ''; const items = m.split('\n').filter((l) => /^\s*\d+[.)]\s/.test(l)); return items.length > 0 && items.every((l) => l.includes('승인 필요')); }, fix: '「다음 주 제안」을 번호 목록으로 쓰고 제안마다 끝에 (승인 필요) 를 붙여줘.' },
-    { id: 'guess', label: '짐작한 원인(추정 · 아마 · ~것 같)이 없다', test: (t) => !/추정|아마도?\s|것\s?같|듯합니다|로 보입니다/.test(t), fix: '짐작한 문장을 지우고, 알 수 없는 것은 「확인 필요」에 적어줘.' },
+    { id: 'titles', label: `제목 ${POLISH_TITLES.length}개가 모두 있다`, test: has(...POLISH_TITLES), fix: `제목 ${POLISH_TITLES.map((t) => `‘${t}’`).join(' · ')} 을 순서대로 모두 넣어줘.` },
+    { id: 'kpi', label: 'KPI 여섯 지표의 이름이 모두 있다', test: has(...w.kpi.map((k) => k.name)), fix: `‘분기 KPI’ 표에 ${w.kpi.map((k) => k.name).join(' · ')} 여섯 줄을 [데이터]의 값 그대로 넣어줘.` },
+    { id: 'numbers', label: '데이터에 없는 수를 쓰지 않았다', test: (t) => strayNumbers(t, allowed).length === 0, fix: '데이터에 없는 숫자를 지우고 [데이터]의 값만 그대로 써줘. 새로 계산한 합계 · 비율 · 증감은 빼줘.' },
+    { id: 'nos', label: '접수번호가 대장에 있는 번호다', test: (t) => (t.match(/AS-\d{4}-\d{3}/g) ?? []).every((n) => nos.has(n)), fix: '대장에 없는 접수번호를 지우고 [데이터]에 적힌 번호만 써줘.' },
+    { id: 'approve', label: '제안마다 (승인 필요) 가 붙어 있다', test: (t) => { const m = t.split('다음 주 제안')[1]?.split('확인 필요')[0] ?? ''; const items = m.split('\n').filter((l) => /^\s*\d+[.)]\s/.test(l)); return items.length > 0 && items.every((l) => l.includes('승인 필요')); }, fix: '‘다음 주 제안’을 번호 목록으로 쓰고 제안마다 끝에 (승인 필요) 를 붙여줘.' },
+    { id: 'guess', label: '짐작한 원인(추정 · 아마 · ~것 같)이 없다', test: (t) => !/추정|아마도?\s|것\s?같|듯합니다|로 보입니다/.test(t), fix: '짐작한 문장을 지우고, 알 수 없는 것은 ‘확인 필요’에 적어줘.' },
     { id: 'len', label: '분량이 200자 이상 1,800자 이내다', test: (t) => t.trim().length >= 200 && t.trim().length <= 1800, fix: '3분 안에 읽을 수 있게 200자 이상 1,800자 이내로 맞춰줘.' },
   ];
 }

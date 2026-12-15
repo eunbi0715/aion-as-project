@@ -2,8 +2,8 @@
 // 바깥 라이브러리 없이 최소 구성만 만든다 — zip(저장 방식) 안에 XML 여섯 개.
 //   [Content_Types].xml · _rels/.rels · xl/workbook.xml · xl/_rels/workbook.xml.rels · xl/styles.xml · xl/worksheets/sheet1.xml
 // 칸의 값은 모두 글자(inlineStr)로 적는다. 날짜(2026-12-09)도 글자다 — 대장에 적힌 모양 그대로 나가고, 다시 읽어도 같은 글이 된다.
-// 단, 「SLA(일)」 · 「처리 공수(시간)」처럼 수만 든 칸은 수로 적는다(엑셀에서 더하기가 되게). 앞자리가 0 인 값(010… 같은 번호)은 글자로 둔다.
-// 첫 줄(머리 줄)은 굵게, 틀 고정으로 내려도 보이게 한다. 서식 · 열 너비 말고 다른 것(수식 · 색 · 병합)은 넣지 않는다.
+// 단, ‘SLA(일)’ · ‘처리 공수(시간)’처럼 수만 든 칸은 수로 적는다(엑셀에서 더하기가 되게). 앞자리가 0 인 값(010… 같은 번호)은 글자로 둔다.
+// 첫 줄(제목 행)은 굵게, 틀 고정으로 내려도 보이게 한다. 서식 · 열 너비 말고 다른 것(수식 · 색 · 병합)은 넣지 않는다.
 import { makeZip } from './zip';
 
 /** 시트 이름 — 엑셀이 받지 않는 글자( [ ] : * ? / \ )를 빼고 31자까지 */
@@ -73,7 +73,7 @@ const WB_RELS = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
   + '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>'
   + '</Relationships>';
 
-/** 서식 두 가지 — 0 기본, 1 굵게(머리 줄). 날짜 서식은 쓰지 않는다(날짜도 글자로 적으므로). */
+/** 서식 두 가지 — 0 기본, 1 굵게(제목 행). 날짜 서식은 쓰지 않는다(날짜도 글자로 적으므로). */
 const STYLES = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
   + '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
   + '<fonts count="2"><font><sz val="11"/><name val="맑은 고딕"/><family val="2"/></font><font><b/><sz val="11"/><name val="맑은 고딕"/><family val="2"/></font></fonts>'
@@ -84,7 +84,7 @@ const STYLES = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
   + '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>'
   + '</styleSheet>';
 
-/** 줄(첫 줄 = 머리 줄)을 시트 하나짜리 엑셀 파일로 */
+/** 줄(첫 줄 = 제목 행)을 시트 하나짜리 엑셀 파일로 */
 export function makeXlsx(sheet: string, rows: string[][], at: Date = new Date()): Uint8Array {
   const wb = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
     + '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'

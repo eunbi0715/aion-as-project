@@ -1,33 +1,39 @@
-// AS 요청 한 건의 모양, 상태 흐름, 날 세기. 같은 자료면 늘 같은 답이 나와야 하는 일은 모두 여기에 둔다.
+// AS 요청 한 건의 모양, 상태 흐름, 날 세기. 같은 데이터면 늘 같은 답이 나와야 하는 일은 모두 여기에 둔다.
 // 날 세기는 두 가지다 — ① 대장에 나가는 값(엑셀 대장과 같은 방식) ② 앱 안에서만 쓰는 목표 기한(고객 대기 · 보류 기간을 뺀다). 둘을 섞지 않는다.
 import { addDays, parseYmd } from '../lib/io';
 
-/** 저장 자료의 판 번호. 모양이 바뀌면 올리고 `migrate.ts` 에 옮기는 규칙을 더한다. */
+/** 저장 데이터의 판 번호. 모양이 바뀌면 올리고 `migrate.ts` 에 옮기는 규칙을 더한다. */
 export const DATA_V = 4;
 
 export type Status = 'received' | 'assigned' | 'working' | 'waiting' | 'held' | 'done';
 export type Stage = 'received' | 'assigned' | 'working' | 'done';
 export const STATUSES: Status[] = ['received', 'assigned', 'working', 'waiting', 'held', 'done'];
 export const STATUS_LABEL: Record<Status, string> = { received: '접수', assigned: '담당 배정', working: '처리 중', waiting: '고객 대기', held: '보류', done: '처리완료' };
-/** 대장의 「상태」 칸에 적는 값은 네 가지다 — 앱의 여섯 상태를 여기에 맞춰 내보낸다 */
+/** 대장의 ‘상태’ 칸에 적는 값은 네 가지다 — 앱의 여섯 상태를 여기에 맞춰 내보낸다 */
 export const LEDGER_STATUS: Record<Status, string> = { received: '접수', assigned: '접수', working: '진행중', waiting: '진행중', held: '보류', done: '처리완료' };
 export const TYPES = ['문의', '요청', '오류', '개선'];
+/** 6차: 완료할 때 재발방지를 꼭 적어야 하는 요청유형 */
+export const PREVENT_TYPE = '오류';
+/** 6차: 장비와 상관없는 요청의 H/W 값 — 완료 게이트에서 ‘비어 있음’과 구별한다. 대장 H/W 칸에도 이 글자가 나간다 */
+export const HW_NONE = '해당 없음';
+/** 6차: 재발방지 문구 틀 — 선택하면 칸에 들어가고, 이어서 고쳐 쓴다 */
+export const PREVENT_TEMPLATES = ['정기 점검 항목에 추가', '고객사 사용 안내(매뉴얼) 보완', '배포 전 시험 항목 추가', '소모품 교체 주기 안내', '설정값 표준화·문서화'];
 
-// 기준 정보의 처음 값(요청자가 알려 준 대장의 값). 「기준 정보」에서 고칠 수 있다.
+// 기준 정보의 기본값(요청자가 알려 준 대장의 값). ‘기준 정보’에서 고칠 수 있다.
 export const DEFAULT_KINDS = ['스마트오피스', '좌석예약시스템', '회의실예약시스템', '방문자예약시스템', '팀즈포탈', 'ESL시스템', '기타'];
 export const DEFAULT_CHANNELS = ['전화', '문자', '메일', '현장접수', '기타'];
 export const DEFAULT_DEPTS = ['사업수행팀', 'SI개발팀', 'SO개발팀', 'SO사업팀', 'UI/UX디자인팀', '경영지원팀', '기술지원팀'];
-/** 대장의 「처리방법」 네 가지(3차 확정) */
+/** 대장의 ‘처리방법’ 네 가지(3차 확정) */
 export const DEFAULT_METHODS = ['방문', '원격', '유선', '메일회신'];
 
-// ── 대장 26칸의 머리 줄 ──
+// ── AS대장 26개 항목의 제목 행 ──
 /** 대장에서 꼭 적는 칸의 머리글 끝에 붙는 표시 */
 export const REQUIRED_MARK = '*';
-/** 대장의 필수 7칸 — 머리글에 모두 같은 표시(*)가 붙는다(4차, 요청자 확인: 3차까지는 「요청자」에만 붙어 있었다) */
+/** 대장의 필수 7칸 — 머리글에 모두 같은 표시(*)가 붙는다(4차, 요청자 확인: 3차까지는 ‘요청자’에만 붙어 있었다) */
 export const REQUIRED_HEADS = ['접수일', '고객사', '요청자', '요청내용', '요청유형', '접수자', '이관자'];
 const PLAIN_HEADERS = ['접수일', '고객사', '요청자', '요청내용', '위치', '상세위치', '요청 경로', '구분', 'H/W', 'S/W', '요청유형', '우선순위', '처리담당부서', '접수자', '이관자', '상태', '처리시작일', '처리완료일', '처리방법', 'SLA(일)', '지연여부', '처리결과', '확인자', '고객확인', '재발방지', '적합성'];
 export const LEDGER_HEADERS = PLAIN_HEADERS.map((h) => (REQUIRED_HEADS.includes(h) ? h + REQUIRED_MARK : h));
-/** 3차까지 쓰던 머리 줄(「요청자」에만 표시) — 저장된 머리 줄이 이것과 같은 칸만 새 이름으로 옮긴다 */
+/** 3차까지 쓰던 제목 행(‘요청자’에만 표시) — 저장된 제목 행이 이것과 같은 칸만 새 이름으로 옮긴다 */
 export const LEDGER_HEADERS_V3 = PLAIN_HEADERS.map((h) => (h === '요청자' ? h + REQUIRED_MARK : h));
 
 /** 고객 대기 · 보류 구간. to 가 빈 글이면 아직 그 상태다. */
@@ -45,11 +51,11 @@ export type Ticket = {
   detail: string;        // 상세위치
   channel: string;       // 요청 경로
   kind: string;          // 구분(시스템 종류)
-  hw: string;            // H/W — 장비가 여러 대면 대장처럼 쉼표로 이어 한 칸에 둔다(「키오스크, 월패드」). 나눠 볼 때는 splitEquip
-  sw: string;            // S/W — H/W 와 같이 여러 개면 쉼표로 이어 한 칸에 둔다(4차). 옛 자료의 이름 하나는 한 개짜리 목록으로 읽힌다
+  hw: string;            // H/W — 장비가 여러 대면 대장처럼 쉼표로 이어 한 칸에 둔다(‘키오스크, 월패드’). 나눠 볼 때는 splitEquip
+  sw: string;            // S/W — H/W 와 같이 여러 개면 쉼표로 이어 한 칸에 둔다(4차). 옛 데이터의 이름 하나는 한 개짜리 목록으로 읽힌다
   type: string;          // 요청유형
   priority: string;      // 우선순위
-  sla: number;           // 목표 기한(일) — 앱 안에서만 쓴다. 대장의 「SLA(일)」 칸에는 실제 소요일이 나간다
+  sla: number;           // 목표 기한(일) — 앱 안에서만 쓴다. 대장의 ‘SLA(일)’ 칸에는 실제 소요일이 나간다
   dept: string;          // 처리담당부서(주관 부서)
   coDepts: string[];     // 협업 부서
   assignee: string;      // 담당자
@@ -70,12 +76,12 @@ export type Ticket = {
   waits: Wait[];         // 고객 대기 구간
   holds: Wait[];         // 보류 구간
   logs: Log[];
-  // 옛 대장에서 가져온 끝난 건은 대장에 적혀 있던 네 값을 그대로 둔다(ledgerFixed 가 참일 때만 쓴다)
+  // 기존 대장에서 가져온 끝난 건은 대장에 적혀 있던 네 값을 그대로 둔다(ledgerFixed 가 참일 때만 쓴다)
   ledgerFixed: boolean;
-  daysFixed: number | null;   // 대장의 「SLA(일)」
-  delayFixed: string;         // 대장의 「지연여부」
-  customerOk: string;         // 대장의 「고객확인」 (2차부터 앱에서는 자동 판정 — 손으로 고르지 않는다)
-  fit: string;                // 대장의 「적합성」
+  daysFixed: number | null;   // 대장의 ‘SLA(일)’
+  delayFixed: string;         // 대장의 ‘지연여부’
+  customerOk: string;         // 대장의 ‘고객확인’ (2차부터 앱에서는 자동 판정 — 손으로 고르지 않는다)
+  fit: string;                // 대장의 ‘적합성’
 };
 
 export type Named = { id: string; name: string; aliases: string[] };
@@ -90,22 +96,22 @@ export type Settings = {
   priorities: Priority[];
   bizDays: boolean;        // 목표 기한을 세는 방법 — true = 영업일(평일 · 쉬는 날 제외), false = 달력일
   holidays: string[];      // 쉬는 날
-  soon: number;            // 남은 일수가 이 값 이하면 「기한 임박」
-  headers: string[];       // 대장 26칸 이름
+  soon: number;            // 남은 일수가 이 값 이하면 ‘기한 임박’
+  headers: string[];       // 대장 26항목명
   asOf: string;            // 기준일(빈 글이면 오늘)
-  ledgerHolidays: boolean; // 대장의 「SLA(일)」을 셀 때 쉬는 날도 뺀다(엑셀 NETWORKDAYS 의 holidays 인수). 기본은 주말만 뺀다
-  ledgerExtra: boolean;    // 대장을 내보낼 때 26칸 뒤에 앱 전용 칸을 붙인다
+  ledgerHolidays: boolean; // 대장의 ‘SLA(일)’을 셀 때 쉬는 날도 뺀다(엑셀 NETWORKDAYS 의 holidays 인수). 기본은 주말만 뺀다
+  ledgerExtra: boolean;    // 대장을 내보낼 때 26개 항목 뒤에 추가 항목을 붙인다
   kpi: KpiTargets;
   archives: Archive[];     // 연도별 대장 파일을 내보낸 기록(4차) — 이 기록이 있어야 그 해의 끝난 건을 덜어 낼 수 있다
   pruned: Pruned[];        // 덜어 낸 기록(4차)
 };
-/** 그 해의 끝난 건을 대장 파일로 내보낸 기록. sig 는 내보낸 줄의 지문 — 그 뒤 자료가 바뀌면 달라진다 */
+/** 그 해의 끝난 건을 대장 파일로 내보낸 기록. sig 는 내보낸 줄의 지문 — 그 뒤 데이터가 바뀌면 달라진다 */
 /** 연도별 대장 파일을 내보낸 기록. fmt = 받은 파일 형식(5차에 엑셀을 더했다 — 4차 기록에는 없고 CSV 였다). 어느 형식이든 덜어 내기 조건은 같다. */
 export type Archive = { year: string; at: string; n: number; sig: string; fmt?: 'csv' | 'xlsx' };
 export type Pruned = { year: string; at: string; n: number };
 export type Data = { v: number; tickets: Ticket[]; master: Master; settings: Settings };
 
-/** 「키오스크, 월패드」처럼 쉼표로 이어 적은 장비를 하나씩 나눈다(앞뒤 빈칸 · 빈 조각 · 겹친 이름은 뺀다) */
+/** ‘키오스크, 월패드’처럼 쉼표로 이어 적은 장비를 하나씩 나눈다(앞뒤 빈칸 · 빈 조각 · 겹친 이름은 뺀다) */
 export const splitEquip = (s: string): string[] => [...new Set(s.split(/[,，]/).map((x) => x.trim()).filter(Boolean))];
 /** 장비 여러 개를 대장의 한 칸에 들어갈 글로 잇는다 */
 export const joinEquip = (list: string[]): string => splitEquip(list.join(',')).join(', ');
@@ -151,11 +157,11 @@ export function networkDays(start: string, end: string, holidays: string[] = [])
 }
 
 export const LEDGER_DELAY = { ok: '지연없음', partial: '일부지연', full: '완전지연', none: '미처리' };
-/** 대장의 「지연여부」 — 실제 처리일수가 이 값 이하면 지연없음 / 일부지연, 넘으면 완전지연 */
+/** 대장의 ‘지연여부’ — 실제 처리일수가 이 값 이하면 지연없음 / 일부지연, 넘으면 완전지연 */
 export const DELAY_OK_MAX = 7;
 export const DELAY_PARTIAL_MAX = 14;
 
-/** 실제 처리일수로 대장의 「지연여부」를 정한다. 완료일이 없으면 「미처리」, 일수를 셀 수 없으면 빈 글. */
+/** 실제 처리일수로 대장의 ‘지연여부’를 정한다. 완료일이 없으면 ‘미처리’, 일수를 셀 수 없으면 빈 글. */
 export function delayOf(days: number | null, hasDone: boolean): string {
   if (!hasDone) return LEDGER_DELAY.none;
   if (days == null) return '';
@@ -168,15 +174,15 @@ export const FIT = { yes: '적합', no: '부적합' };
 /** 대장의 날 세기가 시작하는 날 — 처리시작일, 비어 있으면 접수일(대장은 처리시작일에 접수일을 자동으로 넣는다) */
 export const startOf = (t: Pick<Ticket, 'startDate' | 'date'>): string => (isYmd(t.startDate) ? t.startDate : t.date);
 
-/** 새로 접수하는 건의 처리시작일 처음 값 — 접수일. 이미 적혀 있으면 그대로 둔다. */
+/** 새로 접수하는 건의 처리시작일 기본값 — 접수일. 이미 적혀 있으면 그대로 둔다. */
 export const withStart = <T extends Pick<Ticket, 'startDate' | 'date'>>(t: T): T => (isYmd(t.startDate) || !isYmd(t.date) ? t : { ...t, startDate: t.date });
 
 export type LedgerVals = {
-  days: number | null;   // 「SLA(일)」 — 처리시작일(없으면 접수일)부터 처리완료일까지 실제로 걸린 날
-  delay: string;         // 「지연여부」
-  ok: string;            // 「고객확인」
-  fit: string;           // 「적합성」
-  fixed: boolean;        // 옛 대장에 적혀 있던 값을 그대로 쓴 것인가
+  days: number | null;   // ‘SLA(일)’ — 처리시작일(없으면 접수일)부터 처리완료일까지 실제로 걸린 날
+  delay: string;         // ‘지연여부’
+  ok: string;            // ‘고객확인’
+  fit: string;           // ‘적합성’
+  fixed: boolean;        // 기존 대장에 적혀 있던 값을 그대로 쓴 것인가
 };
 
 /** 대장의 네 칸에 나가는 값. 기준일과 상관없이 그 건의 날짜 · 확인자 · 상태만으로 정해진다. */
@@ -202,9 +208,9 @@ export function isCounted(d: string, s: DayRule): boolean {
 }
 
 export type Sla = {
-  elapsed: number;   // 접수 다음 날부터 끝 날까지 센 날
+  elapsed: number;   // 접수 다음 날부터 끝 날까지 경과일
   waited: number;    // 그 가운데 고객 대기 · 보류로 뺀 날(두 구간이 겹친 날은 한 번만)
-  net: number;       // 실제로 쓴 날 = elapsed − waited
+  net: number;       // 실제로 소요일 = elapsed − waited
   sla: number;       // 목표 기한(일)
   left: number;      // 남은 날(음수면 넘김)
   over: number;      // 넘긴 날(넘기지 않았으면 0)
@@ -212,7 +218,7 @@ export type Sla = {
   due: string | null; // 기한이 차는 날(멈춰 있으면 null)
 };
 
-// 날짜를 하루 단위의 수로 바꿔 센다 — 오래된 건이 많아도(옛 대장 천여 건) 날을 하나씩 글로 만들지 않아 빠르다
+// 날짜를 하루 단위의 수로 바꿔 센다 — 오래된 건이 많아도(기존 대장 천여 건) 날을 하나씩 글로 만들지 않아 빠르다
 const DAY_MS = 86400000;
 const dayNo = (d: string): number => { const [y, m, dd] = d.split('-').map(Number); return Math.round(Date.UTC(y, m - 1, dd) / DAY_MS); };
 const ymdOf = (n: number): string => new Date(n * DAY_MS).toISOString().slice(0, 10);
@@ -220,7 +226,7 @@ const weekdayOf = (n: number): number => (((n + 4) % 7) + 7) % 7;   // 1970-01-0
 
 /**
  * 목표 기한 계산. 고객 대기와 보류 구간은 세지 않는다 — 보류도 멈추는 것은 4차에서 요청자가 정했다(3차까지는 고객 대기만 멈췄다).
- * 두 구간 모두 「건 다음 날부터 푼 날까지」를 빼고, 아직 풀지 않았으면 끝 날(기준일)까지 뺀다.
+ * 두 구간 모두 ‘건 다음 날부터 푼 날까지’를 빼고, 아직 풀지 않았으면 끝 날(기준일)까지 뺀다.
  */
 export function slaOf(t: Ticket, s: Settings, asOf: string): Sla {
   const sla = Math.max(0, t.sla);
@@ -278,7 +284,7 @@ export function stageOf(t: Pick<Ticket, 'status' | 'prev' | 'holdPrev'>): Stage 
   return s === 'assigned' || s === 'working' || s === 'done' ? s : 'received';
 }
 
-/** 단계마다 채워져 있어야 하는 칸. 빈 칸의 이름을 돌려준다. */
+/** 단계마다 채워져 있어야 하는 칸. 미입력 항목의 이름을 돌려준다. */
 export function missing(t: Ticket, stage: Status = t.status): string[] {
   const st = stage === 'waiting' || stage === 'held' ? stageOf(t) : stage;
   const out: string[] = [];
@@ -291,6 +297,9 @@ export function missing(t: Ticket, stage: Status = t.status): string[] {
   need(!!t.receiver.trim(), '접수자');
   need(!!t.transferer.trim(), '이관자');
   if (st === 'received') return out;
+  // 6차(고도화) 필수 게이트 — 대장에서 가장 많이 비던 칸을 그 단계에서 막는다. 기존 대장에서 가져온 건(ledgerFixed)은 기록 그대로 두므로 보지 않는다.
+  const gate = !t.ledgerFixed;
+  if (gate) need(!!t.kind.trim(), '구분');
   need(!!t.dept.trim(), '처리담당부서');
   need(!!t.assignee.trim(), '담당자');
   if (st === 'assigned') return out;
@@ -300,6 +309,11 @@ export function missing(t: Ticket, stage: Status = t.status): string[] {
   need(!!t.method.trim(), '처리방법');
   need(!!t.result.trim(), '처리결과');
   need(t.hours > 0, '처리 공수');
+  if (gate) {
+    need(!!t.hw.trim(), 'H/W');                                     // 장비가 없는 건은 ‘해당 없음’을 고른다
+    if (t.type === PREVENT_TYPE) need(!!t.prevent.trim(), '재발방지'); // ‘오류’ 유형만
+    need(!!t.checker.trim(), '확인자');
+  }
   return out;
 }
 
@@ -316,12 +330,12 @@ export const nextOf = (t: Ticket): Status[] => (t.status === 'held' ? [t.holdPre
 
 export type Moved = { ok: true; t: Ticket } | { ok: false; why: string; missing: string[] };
 
-/** 상태를 옮긴다. 빈 칸이 있거나 순서를 건너뛰면 옮기지 않고 이유를 돌려준다. */
+/** 상태를 옮긴다. 미입력 항목이 있거나 순서를 건너뛰면 옮기지 않고 이유를 돌려준다. */
 export function move(t: Ticket, to: Status, on: string, note = ''): Moved {
   const no = (why: string, miss: string[] = []): Moved => ({ ok: false, why, missing: miss });
   if (!isYmd(on)) return no('날짜가 올바르지 않습니다.');
   if (isYmd(t.date) && on < t.date) return no('접수일보다 앞선 날짜로는 옮길 수 없습니다.');
-  if (!nextOf(t).includes(to)) return no(`「${STATUS_LABEL[t.status]}」에서 「${STATUS_LABEL[to]}」(으)로 바로 갈 수 없습니다.`);
+  if (!nextOf(t).includes(to)) return no(`‘${STATUS_LABEL[t.status]}’에서 ‘${STATUS_LABEL[to]}’ 단계로 바로 변경할 수 없습니다.`);
   const log = (text: string): Log[] => [...t.logs, { at: on, text }];
   const label = `상태: ${STATUS_LABEL[t.status]} → ${STATUS_LABEL[to]}`;
   const why = note ? ` (${note})` : '';
@@ -347,7 +361,7 @@ export function move(t: Ticket, to: Status, on: string, note = ''): Moved {
     return { ok: true, t: { ...t, status: to, waits, logs: log(label) } };
   }
   if (t.status === 'done') {
-    return { ok: true, t: { ...t, status: 'working', doneDate: '', ledgerFixed: false, logs: log(label + (note ? why : ' (다시 열기)') + (t.ledgerFixed ? ' — 옛 대장의 값을 놓고 다시 계산합니다' : '')) } };
+    return { ok: true, t: { ...t, status: 'working', doneDate: '', ledgerFixed: false, logs: log(label + (note ? why : ' (다시 열기)') + (t.ledgerFixed ? ' — 기존 대장의 값을 놓고 다시 계산합니다' : '')) } };
   }
   let n: Ticket = { ...t, status: to };
   if (to === 'working' && !isYmd(n.startDate)) n.startDate = on;
@@ -356,7 +370,7 @@ export function move(t: Ticket, to: Status, on: string, note = ''): Moved {
     n.doneDate = on;
   }
   const miss = missing(n, to);
-  if (miss.length) return no(`빈 칸이 있어 「${STATUS_LABEL[to]}」(으)로 옮기지 않았습니다.`, miss);
+  if (miss.length) return no(`필수 항목을 입력해야 ‘${STATUS_LABEL[to]}’ 단계로 변경할 수 있습니다.`, miss);
   n = { ...n, logs: log(label) };
   return { ok: true, t: n };
 }
@@ -371,7 +385,7 @@ export function weekStart(d: string): string {
 
 export const count = <T,>(list: T[], key: (x: T) => string): [string, number][] => {
   const m = new Map<string, number>();
-  for (const x of list) { const k = key(x) || '(빈 칸)'; m.set(k, (m.get(k) ?? 0) + 1); }
+  for (const x of list) { const k = key(x) || '(미지정)'; m.set(k, (m.get(k) ?? 0) + 1); }
   return [...m.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'ko'));
 };
 
@@ -381,9 +395,9 @@ export type Summary = {
   soon: Ticket[];
   paused: Ticket[];                     // 고객 대기 중인 건(기한이 멈춘 건 — 보류는 held 에 따로)
   held: Ticket[];                       // 보류
-  noKind: Ticket[];                     // 「구분」이 빈 건
+  noKind: Ticket[];                     // ‘구분’이 빈 건
   incomplete: Ticket[];                 // 단계에 필요한 칸이 빈 건
-  unchecked: Ticket[];                  // 끝났는데 고객확인이 「미확인」인 건
+  unchecked: Ticket[];                  // 끝났는데 고객확인이 ‘미확인’인 건
 };
 
 export function summarize(data: Data, asOf: string): Summary {

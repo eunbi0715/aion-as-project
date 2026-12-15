@@ -1,6 +1,6 @@
 // 보관 대장 파일(.xlsx)을 담는 zip 을 쓴다 — 바깥 라이브러리 없이, 눌러 담지 않는(저장) 방식(5차).
 // 6호(ah-project06) 3차의 src/domain/zip.ts 를 이 앱 전용으로 옮겨 왔다(공용 파일이 아니다 — 고쳐도 6호에 옮기지 않는다).
-// 그 판은 「만든 곳」을 유닉스(3)로 적어, macOS 의 unzip 이 한글 이름을 옛 인코딩으로 바꾸다 풀지 못하던 결함을 고친 판이다.
+// 그 판은 ‘만든 곳’을 유닉스(3)로 적어, macOS 의 unzip 이 한글 이름을 옛 인코딩으로 바꾸다 풀지 못하던 결함을 고친 판이다.
 export type ZipFile = { name: string; text: string };
 
 const TABLE = (() => {
@@ -44,7 +44,7 @@ export function makeZip(files: ZipFile[], at: Date = new Date()): Uint8Array {
   let p = 0;
   const head = (x: (typeof items)[number], central: boolean) => {
     v.setUint32(p, central ? 0x02014b50 : 0x04034b50, true); p += 4;
-    // 만든 곳을 「유닉스(3)」로 적는다. 0(도스)으로 두면 macOS 의 unzip 이 이름을 옛 한글 인코딩으로 여겨 다시 바꾸다가 한글 이름의 파일을 풀지 못한다(3차에 실제로 풀어 보고 찾았다).
+    // 만든 곳을 ‘유닉스(3)’로 적는다. 0(도스)으로 두면 macOS 의 unzip 이 이름을 옛 한글 인코딩으로 여겨 다시 바꾸다가 한글 이름의 파일을 풀지 못한다(3차에 실제로 풀어 보고 찾았다).
     if (central) { v.setUint16(p, (3 << 8) | 20, true); p += 2; }
     v.setUint16(p, 20, true); p += 2;            // 풀 때 필요한 판
     v.setUint16(p, 0x0800, true); p += 2;        // 이름이 UTF-8
@@ -86,7 +86,7 @@ export function readZip(bytes: Uint8Array): ZipFile[] {
     const name = dec.decode(bytes.subarray(p + 46, p + 46 + nlen));
     const bodyAt = off + 30 + v.getUint16(off + 26, true) + v.getUint16(off + 28, true);
     const body = bytes.subarray(bodyAt, bodyAt + size);
-    if (crc32(body) !== crc) throw new Error(`「${name}」의 내용이 깨졌습니다`);
+    if (crc32(body) !== crc) throw new Error(`‘${name}’의 내용이 깨졌습니다`);
     out.push({ name, text: dec.decode(body) });
     p += 46 + nlen + elen + clen;
   }

@@ -10,7 +10,7 @@ type Entry = { method: number; csize: number; offset: number };
 /** zip 의 목차(central directory)를 읽는다 */
 function entries(buf: Uint8Array): Map<string, Entry> {
   const dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
-  if (buf.length >= 8 && dv.getUint32(0, false) === 0xd0cf11e0) throw new XlsxError('옛 형식(.xls)이거나 암호가 걸린 파일입니다. 엑셀에서 암호를 풀고 「Excel 통합 문서(.xlsx)」로 다시 저장해 주세요.');
+  if (buf.length >= 8 && dv.getUint32(0, false) === 0xd0cf11e0) throw new XlsxError('옛 형식(.xls)이거나 암호가 걸린 파일입니다. 엑셀에서 암호를 풀고 ‘Excel 통합 문서(.xlsx)’로 다시 저장해 주세요.');
   let e = -1;
   for (let i = buf.length - 22; i >= Math.max(0, buf.length - 22 - 65535); i--) if (dv.getUint32(i, true) === 0x06054b50) { e = i; break; }
   if (e < 0) throw new XlsxError('엑셀 파일(.xlsx)이 아닙니다.');
@@ -32,7 +32,7 @@ function entries(buf: Uint8Array): Map<string, Entry> {
 /** zip 안의 파일 하나를 풀어 글로 돌려준다 */
 async function text(buf: Uint8Array, e: Entry): Promise<string> {
   const dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
-  if (e.offset + 30 > buf.length || dv.getUint32(e.offset, true) !== 0x04034b50) throw new XlsxError('파일 안의 자료 위치가 맞지 않습니다.');
+  if (e.offset + 30 > buf.length || dv.getUint32(e.offset, true) !== 0x04034b50) throw new XlsxError('파일 안의 데이터 위치가 맞지 않습니다.');
   const at = e.offset + 30 + dv.getUint16(e.offset + 26, true) + dv.getUint16(e.offset + 28, true);
   const raw = buf.slice(at, at + e.csize);
   if (e.method === 0) return new TextDecoder('utf-8').decode(raw);

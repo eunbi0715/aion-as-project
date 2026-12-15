@@ -84,7 +84,7 @@ const KINDS = ['스마트오피스', '좌석예약시스템', '회의실예약�
 const CHANNELS = ['전화', '문자', '메일', '현장접수', '기타'];
 const METHODS = ['방문', '원격', '유선', '메일회신'];
 const DEPTS = ['사업수행팀', 'SI개발팀', 'SO개발팀', 'SO사업팀', 'UI/UX디자인팀', '경영지원팀', '기술지원팀'];
-const PEOPLE = ['강가을', '남보라', '서이든', '류새벽', '민다온'];
+const PEOPLE = ['김지훈', '이수진', '박준호', '정우현', '한예린'];
 const TYPES = ['문의', '요청', '오류', '개선'];
 const ymd = (d) => d.toISOString().slice(0, 10);
 const isWeekend = (d) => d.getUTCDay() === 0 || d.getUTCDay() === 6;

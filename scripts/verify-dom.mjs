@@ -75,17 +75,17 @@ if (!m.includes('접수하지 않았습니다') || !m.includes('고객사') || !
 const opts = async (label) => (await page.locator(`select[aria-label="${label}"] option`).allInnerTexts()).filter((x, i) => i > 0).join(',');
 const lists = [await opts('우선순위'), await opts('요청유형'), await opts('요청 경로'), await opts('구분')];
 if (lists.join(' | ') !== '긴급,일반 | 문의,요청,오류,개선 | 전화,문자,메일,현장접수,기타 | 스마트오피스,좌석예약시스템,회의실예약시스템,방문자예약시스템,팀즈포탈,ESL시스템,기타') fail('고르는 값: ' + lists.join(' | ')); else pass('고르는 값이 대장과 같음 — 우선순위 2 · 유형 4 · 경로 5 · 구분 7');
-await pick('고객사', '달빛 의원');
+await pick('고객사', '미래내과의원');
 await page.locator('input[placeholder="부서 · 직함"]').fill('원무과 담당자');
 await pick('요청 경로', '현장접수');
 await pick('요청유형', '오류');
 await pick('우선순위', '긴급');
 await pick('구분', '방문자예약시스템');
 await page.getByRole('checkbox', { name: '방문자 등록 키오스크 V-5' }).check();
-await pick('접수자', '남보라');
+await pick('접수자', '이수진');
 await page.locator('textarea[aria-label="요청내용"]').fill('화면 확인용 요청입니다. 키오스크 소리가 나지 않습니다.');
 if ((await page.locator('input[aria-label="목표 기한(일)"]').inputValue()) !== '1') fail('긴급을 고르면 목표 기한 1일이어야 함');
-if ((await page.locator('select[aria-label="이관자"]').inputValue()) !== '남보라') fail('이관자가 접수자로 채워지지 않음');
+if ((await page.locator('select[aria-label="이관자"]').inputValue()) !== '이수진') fail('이관자가 접수자로 채워지지 않음');
 await page.getByRole('button', { name: '접수하기' }).click();
 m = await page.locator('.notice').first().innerText();
 const no = (m.match(/AS-\d{4}-\d{3}/) ?? [''])[0];
@@ -103,7 +103,7 @@ await page.getByRole('button', { name: '「담당 배정」(으)로' }).click();
 m = await page.locator('.notice--bad').innerText();
 if (!m.includes('처리담당부서') || !m.includes('담당자')) fail('배정 막힘 안내: ' + m); else pass('부서 없이 배정 안 됨');
 await pick('처리담당부서', '기술지원팀');
-await pick('담당자', '서이든');
+await pick('담당자', '박준호');
 await page.getByRole('checkbox', { name: 'SO개발팀' }).check();
 await page.getByRole('button', { name: '「담당 배정」(으)로' }).click();
 m = await card('ledger');
@@ -145,7 +145,7 @@ await page.getByRole('button', { name: '「처리완료」(으)로' }).click();
 if ((await now()) !== '처리완료') fail('완료로 옮겨지지 않음'); else pass('칸을 채우면 처리완료');
 m = await card('ledger');
 if (!m.includes('상태 처리완료') || !m.includes('SLA(일) 1일') || !m.includes('지연여부 지연없음') || !m.includes('고객확인 미확인') || !m.includes('적합성 부적합')) fail('당일 완료의 대장 값: ' + m); else pass('당일 완료 → SLA(일) 1일 · 지연없음, 확인자가 없어 미확인 · 부적합');
-await pick('확인자', '남보라');
+await pick('확인자', '이수진');
 m = await card('ledger');
 if (!m.includes('고객확인 확인 ') || !m.includes('적합성 적합 ')) fail('확인자를 적은 뒤: ' + m); else pass('확인자를 적으면 고객확인 「확인」 · 적합성 「적합」');
 const logs = await page.locator('.logs li').count();
@@ -165,17 +165,17 @@ await page.locator('select[aria-label="상태 거르기"]').selectOption('open')
 // 흐름 3: 요청 글에서 뽑기 — 엉터리 결과는 떨어지고, 좋은 결과만 칸에 채워진다
 await go('new');
 await page.getByRole('button', { name: '요청 글에서 뽑기' }).click();
-await page.locator('textarea[aria-label="받은 요청 글"]').fill('솔바람 학원 행정실입니다. 2관 201호 앞 회의실 예약 패널 화면이 깜빡입니다. 내일 수업 전에 봐 주세요.');
+await page.locator('textarea[aria-label="받은 요청 글"]').fill('청담에듀학원 행정실입니다. 2관 201호 앞 회의실 예약 패널 화면이 깜빡입니다. 내일 수업 전에 봐 주세요.');
 const prompt = await page.locator('.prompt__text').inputValue();
-if (!prompt.includes('패널 화면이 깜빡입니다') || !prompt.includes('솔바람 학원 | H/W: 회의실 예약 패널 R-8')) fail('지시문에 원문이나 기준 정보가 없음');
+if (!prompt.includes('패널 화면이 깜빡입니다') || !prompt.includes('청담에듀학원 | H/W: 회의실 예약 패널 R-8')) fail('지시문에 원문이나 기준 정보가 없음');
 if (!prompt.includes('구분(시스템 종류): 스마트오피스, 좌석예약시스템') || !prompt.includes('우선순위: 긴급, 일반') || prompt.includes('높음')) fail('지시문의 고르는 값이 대장과 다름'); else pass('지시문의 고르는 값이 대장과 같음');
-await page.locator('textarea[placeholder="여기에 AI 결과를 붙여 넣습니다"]').fill('솔바람 학교에서 패널이 고장 난 것 같습니다. 번호 123456.');
+await page.locator('textarea[placeholder="여기에 AI 결과를 붙여 넣습니다"]').fill('청담에듀 학교에서 패널이 고장 난 것 같습니다. 번호 123456.');
 await page.getByRole('button', { name: '검증하기' }).click();
 const fails = await page.locator('.checks li.is-fail').count();
 const retry = await page.locator('.retry .pre').innerText().catch(() => '');
 if (fails < 9 || !retry.includes('다시 써줘')) fail(`뽑기 검증: 떨어진 기준 ${fails}, 다시 시키는 지시문 ${retry.length}자`); else pass(`엉터리 결과 → 떨어진 기준 ${fails}개 · 다시 시키는 지시문 ${retry.length}자`);
 const d = new Date(); const ymd = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-const good = [`접수일: ${ymd}`, '고객사: 솔바람 학원', '요청자: 행정실', '요청내용: 2관 201호 앞 회의실 예약 패널 화면이 깜빡인다.', '위치: 2관', '상세위치: 201호 앞', '요청 경로: 확인 필요', '구분: 회의실예약시스템', 'H/W: 회의실 예약 패널 R-8', 'S/W: 없음', '요청유형: 오류', '우선순위: 확인 필요', '', '확인 필요 목록', '- 요청 경로: 원문에 받은 경로가 없음', '- 우선순위: 급한 정도를 정할 근거가 부족함'].join('\n');
+const good = [`접수일: ${ymd}`, '고객사: 청담에듀학원', '요청자: 행정실', '요청내용: 2관 201호 앞 회의실 예약 패널 화면이 깜빡인다.', '위치: 2관', '상세위치: 201호 앞', '요청 경로: 확인 필요', '구분: 회의실예약시스템', 'H/W: 회의실 예약 패널 R-8', 'S/W: 없음', '요청유형: 오류', '우선순위: 확인 필요', '', '확인 필요 목록', '- 요청 경로: 원문에 받은 경로가 없음', '- 우선순위: 급한 정도를 정할 근거가 부족함'].join('\n');
 await page.locator('textarea[placeholder="여기에 AI 결과를 붙여 넣습니다"]').fill(good.replace('구분: 회의실예약시스템', '구분: 유지보수'));
 await page.getByRole('button', { name: '검증하기' }).click();
 if ((await page.locator('.checks li.is-fail').count()) !== 1) fail('목록에 없는 「구분」을 잡지 못함'); else pass('목록에 없는 「구분」 값 → 떨어짐');
@@ -184,7 +184,7 @@ await page.getByRole('button', { name: '검증하기' }).click();
 await page.waitForSelector('select[aria-label="고객사"]');
 const filled = [];
 for (const l of ['고객사', 'H/W', '요청유형', '우선순위', '구분']) filled.push(l === 'H/W' ? (await page.locator('[data-field="hw"] label:has(input:checked)').allInnerTexts()).join(', ') : await page.locator(`select[aria-label="${l}"]`).inputValue());
-if (filled.join('|') !== '솔바람 학원|회의실 예약 패널 R-8|오류||회의실예약시스템') fail('채운 값: ' + filled.join('|')); else pass('좋은 결과 → 접수 칸에 채움(구분 포함, 확인 필요는 빈 칸)');
+if (filled.join('|') !== '청담에듀학원|회의실 예약 패널 R-8|오류||회의실예약시스템') fail('채운 값: ' + filled.join('|')); else pass('좋은 결과 → 접수 칸에 채움(구분 포함, 확인 필요는 빈 칸)');
 await page.getByRole('button', { name: '칸 비우기' }).click();
 
 // 흐름 4: 현황의 분기 KPI, 주간 리포트
@@ -234,12 +234,12 @@ if ((await table.locator('thead th').count()) !== 32) fail('새로고침 뒤 앱
 await page.getByRole('checkbox', { name: /앱 전용 칸을 뒤에 붙이기/ }).uncheck();
 if ((await table.locator('thead th').count()) !== 26) fail('끄면 26칸이어야 함'); else pass('끄면 다시 26칸');
 const line = (o) => head.map((h) => o[h] ?? o[h.replace('*', '')] ?? '').join('\t');
-await page.locator('textarea[aria-label="대장에서 복사한 줄"]').fill([head.join('\t'), line({ 접수일: '2026.11.10', 고객사: '바다숲호텔 본점', '요청자*': '담당자', 요청내용: '화면 확인용 옛 대장 줄', 우선순위: '높음', 처리담당부서: '기술지원부', 상태: '처리완료', 처리완료일: '2026-11-11', 'SLA(일)': '9', 지연여부: '일부지연', 확인자: '담당자', 고객확인: '확인', 적합성: '적합' }), line({ 접수일: '2026.11.12', 고객사: '달빛 의원', '요청자*': '담당자', 요청내용: '화면 확인용 보류 줄', 상태: '보류' }), line({ 접수일: '엉터리', 고객사: '달빛 의원', 요청내용: '날짜 없음' })].join('\n'));
+await page.locator('textarea[aria-label="대장에서 복사한 줄"]').fill([head.join('\t'), line({ 접수일: '2026.11.10', 고객사: '바다숲호텔 본점', '요청자*': '담당자', 요청내용: '화면 확인용 옛 대장 줄', 우선순위: '높음', 처리담당부서: '기술지원부', 상태: '처리완료', 처리완료일: '2026-11-11', 'SLA(일)': '9', 지연여부: '일부지연', 확인자: '담당자', 고객확인: '확인', 적합성: '적합' }), line({ 접수일: '2026.11.12', 고객사: '미래내과의원', '요청자*': '담당자', 요청내용: '화면 확인용 보류 줄', 상태: '보류' }), line({ 접수일: '엉터리', 고객사: '미래내과의원', 요청내용: '날짜 없음' })].join('\n'));
 await page.getByRole('button', { name: '읽어 보기' }).click();
 m = await page.locator('[data-preview] .notice').first().innerText();
 if (!m.includes('가져올 수 있는 줄 2건') || !m.includes('건너뛴 줄 1건') || !m.includes('기준에 없는 이름 2개')) fail('읽어 보기: ' + m); else pass('읽어 보기 — ' + m.slice(0, 50));
 const sug = [await page.locator('select[aria-label="바다숲호텔 본점 넣는 방법"]').inputValue(), await page.locator('select[aria-label="기술지원부 넣는 방법"]').inputValue()];
-if (sug.join() !== '바다숲 호텔,기술지원팀') fail('권한 이름: ' + sug); else pass('닮은 이름 권함 — ' + sug.join(' · '));
+if (sug.join() !== '그랜드오션호텔,기술지원팀') fail('권한 이름: ' + sug); else pass('닮은 이름 권함 — ' + sug.join(' · '));
 await page.getByRole('button', { name: /^가져오기 \(2건\)$/ }).click();
 m = await page.locator('.notice--ok').innerText();
 if (!m.includes('2건을 가져왔습니다')) fail('가져온 뒤 안내: ' + m); else pass('붙여 넣은 줄 가져오기 — ' + m.slice(0, 40));
@@ -271,12 +271,12 @@ if (!m.includes('보류')) fail('보류로 가져온 줄: ' + m); else pass('대
 await page.locator('input[aria-label="찾기"]').fill('');
 await page.locator('select[aria-label="상태 거르기"]').selectOption('open');
 await go('master');
-if ((await page.locator('input[aria-label="바다숲 호텔 다른 이름"]').inputValue()) !== '바다숲호텔 본점') fail('다른 이름으로 기억하지 않음'); else pass('맞춘 이름을 「다른 이름」으로 기억');
+if ((await page.locator('input[aria-label="그랜드오션호텔 다른 이름"]').inputValue()) !== '바다숲호텔 본점') fail('다른 이름으로 기억하지 않음'); else pass('맞춘 이름을 「다른 이름」으로 기억');
 if (await page.getByText('기준과 다른 이름').count()) fail('가져온 뒤 기준과 다른 이름이 남음');
 
 // 흐름 6: 기준 이름을 바꾸면 요청도 바뀌고, 이미 있는 이름으로는 못 바꾼다
 const cell = page.locator('input[aria-label="고객사 이름"]').nth(2);
-await cell.fill('푸른별');
+await cell.fill('한빛');
 await cell.blur();
 m = await page.locator('.notice--bad').innerText();
 if (!m.includes('이미 있는')) fail('겹치는 이름 안내: ' + m); else pass('이미 있는 이름으로는 못 바꿈');
@@ -285,7 +285,7 @@ await cell.blur();
 await go('list');
 await page.locator('select[aria-label="상태 거르기"]').selectOption('');
 const names = await page.locator('.tbl tbody tr td:nth-child(3)').allInnerTexts();
-if (names.includes('달빛 의원') || !names.includes('달빛 내과')) fail('이름을 바꿨는데 요청이 따라 바뀌지 않음'); else pass('고객사 이름 변경 → 요청도 변경');
+if (names.includes('미래내과의원') || !names.includes('달빛 내과')) fail('이름을 바꿨는데 요청이 따라 바뀌지 않음'); else pass('고객사 이름 변경 → 요청도 변경');
 await page.locator('select[aria-label="상태 거르기"]').selectOption('open');
 
 // 흐름 7: 설정 — 목표 기한의 날 세는 방법을 바꾸면 쓴 날이 달라지고, 대장 값은 그대로다
@@ -333,7 +333,7 @@ await page.close();
   p.on('console', (x) => x.type() === 'error' && e2.push(x.text()));
   const open = async (t) => { await p.goto(`${URL}/#/${t}`); await p.waitForSelector('.phead h2'); };
   await open('guide');
-  await p.evaluate(([data, draft]) => { localStorage.clear(); localStorage.setItem('ahp05_data', data); localStorage.setItem('ahp05_draft', draft); }, [JSON.stringify(old), JSON.stringify({ customer: '달빛 의원', priority: '높음', sla: 2, content: '적다 만 요청' })]);
+  await p.evaluate(([data, draft]) => { localStorage.clear(); localStorage.setItem('ahp05_data', data); localStorage.setItem('ahp05_draft', draft); }, [JSON.stringify(old), JSON.stringify({ customer: '미래내과의원', priority: '높음', sla: 2, content: '적다 만 요청' })]);
   await p.reload();
   await open('home');
   const note = await p.locator('.notice--info').first().innerText().catch(() => '');
@@ -414,11 +414,11 @@ const today = (() => { const d = new Date(); return `${d.getFullYear()}-${String
 {
   const { p, e, open, store, cardOf, sel } = await fresh();
   await open('new');
-  await sel('고객사', '푸른별 제조');
+  await sel('고객사', '한빛정밀');
   await p.locator('input[placeholder="부서 · 직함"]').fill('전산 담당자');
   await sel('요청유형', '오류');
   await sel('우선순위', '일반');
-  await sel('접수자', '남보라');
+  await sel('접수자', '이수진');
   await p.getByRole('checkbox', { name: '좌석 예약 키오스크 K-200' }).check();
   await p.getByRole('checkbox', { name: '회의실 예약 패널 R-10' }).check();
   await p.locator('input[aria-label="H/W 직접 쓰기"]').fill('임시 표시기 T-1');
@@ -741,13 +741,13 @@ const median = (a) => [...a].sort((x, y) => x - y)[Math.floor(a.length / 2)];
   await touch();
   await open('new');
   if (await p.locator('select[aria-label="S/W"]').count()) fail('S/W 가 아직 하나만 고르는 칸임');
-  await sel('고객사', '푸른별 제조');
+  await sel('고객사', '한빛정밀');
   await p.locator('input[placeholder="부서 · 직함"]').fill('전산 담당자');
   await sel('요청 경로', '메일');
   await sel('요청유형', '오류');
   await sel('우선순위', '일반');
   await sel('구분', '좌석예약시스템');
-  await sel('접수자', '남보라');
+  await sel('접수자', '이수진');
   const swNames = (await p.locator('[data-field="sw"] label.checkline').allInnerTexts()).map((x) => x.trim());
   if (swNames.join('|') !== '좌석예약 관리자 웹|좌석예약 알림 앱 2.1') fail('S/W 목록: ' + swNames.join('|')); else pass('S/W 목록 — 그 고객사에 올려 둔 값(이름 + 버전) 2개');
   await p.locator('[data-field="sw"]').getByRole('checkbox', { name: '좌석예약 관리자 웹' }).check();
@@ -786,8 +786,8 @@ const median = (a) => [...a].sort((x, y) => x - y)[Math.floor(a.length / 2)];
   const bulk = p.locator('[data-card="bulk"]');
   const rows = [
     ['고객사', '종류', '장비 이름', '위치', '상세위치', '다른 이름'],
-    ['푸른별 제조', 'H/W', '좌석 예약 키오스크 K-200', '', '', ''],
-    ['푸른별 제조', 'S/W', '좌석예약 통계 웹 1.4', '', '', '통계웹'],
+    ['한빛정밀', 'H/W', '좌석 예약 키오스크 K-200', '', '', ''],
+    ['한빛정밀', 'S/W', '좌석예약 통계 웹 1.4', '', '', '통계웹'],
     ['가람 물류', 'H/W', '출입 패널 P-3', '1층', '현관', ''],
     ['가람 물류', '', '안내 표시기, 대형', '', '', ''],
     ['가람 물류', 'S/W', '출입 관리자 웹 3.0', '', '', ''],
@@ -811,7 +811,7 @@ const median = (a) => [...a].sort((x, y) => x - y)[Math.floor(a.length / 2)];
   await p.waitForFunction((n) => JSON.parse(localStorage.getItem('ahp05_data')).master.equips.length === n + 3, d0.master.equips.length);
   d = await store();
   const added = d.master.equips.slice(d0.master.equips.length).map((x) => [x.customer, x.kind, x.name, x.location, x.aliases.join()].join('/'));
-  if (!okMsg.includes('고객사 1곳 · 설치장비 3개를 올렸습니다') || d.master.customers.length !== d0.master.customers.length + 1 || added.join(' | ') !== '푸른별 제조/sw/좌석예약 통계 웹 1.4//통계웹 | 가람 물류/hw/출입 패널 P-3/1층/ | 가람 물류/sw/출입 관리자 웹 3.0//') fail('올린 뒤: ' + okMsg + ' / ' + added.join(' | ')); else pass('올리기 → 고객사 1곳 · 장비 3개가 더해짐(S/W 는 이름 + 버전 그대로)');
+  if (!okMsg.includes('고객사 1곳 · 설치장비 3개를 올렸습니다') || d.master.customers.length !== d0.master.customers.length + 1 || added.join(' | ') !== '한빛정밀/sw/좌석예약 통계 웹 1.4//통계웹 | 가람 물류/hw/출입 패널 P-3/1층/ | 가람 물류/sw/출입 관리자 웹 3.0//') fail('올린 뒤: ' + okMsg + ' / ' + added.join(' | ')); else pass('올리기 → 고객사 1곳 · 장비 3개가 더해짐(S/W 는 이름 + 버전 그대로)');
   if (JSON.stringify(d.master.equips.slice(0, d0.master.equips.length)) !== JSON.stringify(d0.master.equips) || JSON.stringify(d.tickets) !== JSON.stringify(d0.tickets)) fail('있던 장비나 요청이 바뀜'); else pass('있던 고객사 · 장비 · 요청은 한 칸도 바뀌지 않음');
   // 올린 S/W 를 접수에서 바로 고를 수 있다
   await open('new');
@@ -819,7 +819,7 @@ const median = (a) => [...a].sort((x, y) => x - y)[Math.floor(a.length / 2)];
   if (!(await p.locator('[data-field="sw"]').getByRole('checkbox', { name: '출입 관리자 웹 3.0' }).count()) || !(await p.locator('[data-field="hw"]').getByRole('checkbox', { name: '출입 패널 P-3' }).count())) fail('올린 장비가 접수 화면에 없음'); else pass('올린 고객사 · 장비를 접수에서 바로 고름');
   // 엑셀 파일 — 같은 표를 또 올리면 새로 올릴 것이 없다. 다른 시트도 골라 볼 수 있다
   const bulkPath = join(mkdtempSync(join(tmpdir(), 'ahp05-')), '기준정보.xlsx');
-  writeFileSync(bulkPath, buildXlsx([{ name: '안내', rows: [['지어낸 목록입니다']] }, { name: '설치장비', rows: [['설치장비 목록'], null, ...rows, ['솔바람 학원', 'S/W', '수강 안내 앱 1.0', null, null, null]] }]));
+  writeFileSync(bulkPath, buildXlsx([{ name: '안내', rows: [['지어낸 목록입니다']] }, { name: '설치장비', rows: [['설치장비 목록'], null, ...rows, ['청담에듀학원', 'S/W', '수강 안내 앱 1.0', null, null, null]] }]));
   await open('master');
   await bulk.locator('input[aria-label="기준 정보 엑셀 파일"]').setInputFiles(bulkPath);
   await bulk.locator('[data-bulk-preview]').waitFor();
@@ -972,10 +972,10 @@ const median = (a) => [...a].sort((x, y) => x - y)[Math.floor(a.length / 2)];
   const OLD = '좌석예약 알림 앱 2.1', NEWV = '좌석예약 알림 앱 3.0';
   const usedOld = d0.tickets.filter((t) => t.sw.split(',').map((x) => x.trim()).includes(OLD)).map((t) => t.id);
   await open('master');
-  await p.locator('select[aria-label="고객사로 보기"]').selectOption('푸른별 제조');
+  await p.locator('select[aria-label="고객사로 보기"]').selectOption('한빛정밀');
   const names = () => p.locator('input[aria-label="장비 이름"]').evaluateAll((els) => els.map((x) => x.value));
-  const mine = d0.master.equips.filter((x) => x.customer === '푸른별 제조').map((x) => x.name);
-  if ((await names()).join('|') !== mine.join('|')) fail('고객사로 보기: ' + (await names()).join('|')); else pass(`설치장비 — 「푸른별 제조」만 보기(${mine.length}개)`);
+  const mine = d0.master.equips.filter((x) => x.customer === '한빛정밀').map((x) => x.name);
+  if ((await names()).join('|') !== mine.join('|')) fail('고객사로 보기: ' + (await names()).join('|')); else pass(`설치장비 — 「한빛정밀」만 보기(${mine.length}개)`);
   await p.locator(`button[data-add-version="${OLD}"]`).click();
   let list = await names();
   if (list[list.indexOf(OLD) + 1] !== `${OLD} 새 판`) fail('새 판 더하기: ' + list.join('|')); else pass(`「새 판 더하기」 — 「${OLD} 새 판」이 옛 판 바로 아래에 생김`);
@@ -1007,12 +1007,12 @@ const median = (a) => [...a].sort((x, y) => x - y)[Math.floor(a.length / 2)];
   if (JSON.stringify((await store()).tickets) !== JSON.stringify(d0.tickets)) fail('이름을 되돌렸는데 지난 요청이 원래대로가 아님'); else pass('이름을 되돌리면 지난 요청도 원래대로');
   // 접수 — 고른 고객사의 S/W 만 보인다
   await open('new');
-  await sel('고객사', '푸른별 제조');
+  await sel('고객사', '한빛정밀');
   const swA = (await p.locator('[data-field="sw"] label.checkline').allInnerTexts()).map((x) => x.trim());
-  await sel('고객사', '은하수 물류');
+  await sel('고객사', '대성로지스');
   const swB = (await p.locator('[data-field="sw"] label.checkline').allInnerTexts()).map((x) => x.trim());
-  if (swA.join('|') !== `좌석예약 관리자 웹|${OLD}|${NEWV}` || swB.join('|') !== '방문자예약 관리자 웹') fail('접수의 S/W 목록: ' + swA.join('|') + ' / ' + swB.join('|')); else pass(`접수 — 「푸른별 제조」는 S/W 3개(새 판 포함), 「은하수 물류」로 바꾸면 그 고객사의 1개만`);
-  await sel('고객사', '푸른별 제조');
+  if (swA.join('|') !== `좌석예약 관리자 웹|${OLD}|${NEWV}` || swB.join('|') !== '방문자예약 관리자 웹') fail('접수의 S/W 목록: ' + swA.join('|') + ' / ' + swB.join('|')); else pass(`접수 — 「한빛정밀」는 S/W 3개(새 판 포함), 「대성로지스」로 바꾸면 그 고객사의 1개만`);
+  await sel('고객사', '한빛정밀');
   if (SHOTS) await p.locator('[data-field="sw"]').screenshot({ path: `${SHOTS}/new-sw-version.png` });
   if (e.length) fail('S/W 새 판 화면 오류: ' + e.slice(0, 3).join(' | '));
   await p.close();

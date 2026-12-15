@@ -12,7 +12,7 @@ function Pairs({ title, rows, total }: { title: string; rows: [string, number][]
   return (
     <div className="tablewrap">
       <table className="tbl">
-        <thead><tr><th>{title}</th><th>건</th><th>몫</th></tr></thead>
+        <thead><tr><th>{title}</th><th>건</th><th>비율</th></tr></thead>
         <tbody>
           {rows.length === 0 && <tr><td colSpan={3} className="l">접수가 없습니다.</td></tr>}
           {rows.map(([k, n]) => <tr key={k}><td>{k}</td><td>{n}</td><td>{Math.round((n / total) * 100)}%</td></tr>)}
@@ -36,11 +36,11 @@ export function Weekly() {
     <>
       <PageHead
         title="주간 리포트"
-        lead="대장에 적힌 값으로 앱이 바로 계산합니다. 글도 규칙으로 만들어지므로 그대로 복사해 쓸 수 있습니다. 분기 KPI 여섯 가지도 함께 들어갑니다."
+        lead="주간 접수 · 처리 현황과 보고용 요약문을 자동으로 만듭니다."
         right={(
           <>
             <button type="button" className="btn" onClick={() => setFrom(addDays(from, -7))}>앞 주</button>
-            <label className="row"><span className="hint">주</span><input className="input input--auto" type="date" value={from} aria-label="주 고르기" onChange={(e) => e.target.value && setFrom(weekStart(e.target.value))} /></label>
+            <label className="row"><span className="hint">주</span><input className="input input--auto" type="date" value={from} aria-label="주 선택" onChange={(e) => e.target.value && setFrom(weekStart(e.target.value))} /></label>
             <button type="button" className="btn" disabled={addDays(from, 7) > asOf} onClick={() => setFrom(addDays(from, 7))}>다음 주</button>
             <button type="button" className="btn" onClick={() => setFrom('')}>이번 주</button>
           </>
@@ -59,7 +59,7 @@ export function Weekly() {
           <h3>리포트 글</h3>
           <div className="row">
             <CopyButton text={text} label="글 복사" className="btn btn--pri" />
-            <button type="button" className="btn" onClick={() => download(`AS주간리포트_${w.from}.txt`, text)}>파일로 받기</button>
+            <button type="button" className="btn" onClick={() => download(`AS주간리포트_${w.from}.txt`, text)}>파일 다운로드</button>
             <button type="button" className="btn no-print" onClick={() => window.print()}>인쇄</button>
           </div>
         </div>
@@ -86,13 +86,18 @@ export function Weekly() {
         </div>
       </section>
 
-      <PromptBox
-        title="회의용으로 다듬기 (선택)"
-        text={prompt}
-        rows={12}
-        note="위 글을 회의 보고서 모양으로 다듬고 싶을 때만 씁니다. 수치는 앱이 계산한 값을 그대로 넘기고, AI 는 글로 푸는 일만 맡습니다."
-      />
-      <ResultCheck storeKey={'polish_' + w.from} checks={checks} />
+      <details className="card sec">
+        <summary className="sec__head"><h3>AI로 회의 보고서 다듬기</h3><span className="sec__sum">선택 · 수치는 그대로 두고 문장만 정리</span></summary>
+        <div className="sec__body">
+          <PromptBox
+            title="AI 요청문"
+            text={prompt}
+            rows={12}
+            note="요청문을 복사해 사내 AI 도구에 붙여 넣고, 받은 답변을 아래에 붙여 넣으면 수치가 바뀌지 않았는지 점검합니다."
+          />
+          <ResultCheck storeKey={'polish_' + w.from} checks={checks} />
+        </div>
+      </details>
     </>
   );
 }

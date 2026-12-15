@@ -23,7 +23,7 @@ let n = 0;
 const ok = (name: string, fn: () => void) => { fn(); n++; console.log('  통과', name); };
 const okA = async (name: string, fn: () => Promise<void>) => { await fn(); n++; console.log('  통과', name); };
 const S = (p: Partial<Settings> = {}): Settings => ({ ...defaultSettings(), ...p });
-const T = (p: Partial<Ticket>): Ticket => ({ ...blankTicket('2026-12-07'), id: 'x', no: 'AS-2612-001', customer: '푸른별 제조', requester: '담당자', content: '화면이 멈춥니다', type: '오류', priority: '일반', sla: 3, receiver: '강가을', transferer: '강가을', ...p });
+const T = (p: Partial<Ticket>): Ticket => ({ ...blankTicket('2026-12-07'), id: 'x', no: 'AS-2612-001', customer: '한빛정밀', requester: '담당자', content: '화면이 멈춥니다', type: '오류', priority: '일반', sla: 3, receiver: '김지훈', transferer: '김지훈', kind: '좌석예약시스템', hw: '좌석 예약 키오스크 K-200', ...p });   // 6차: 게이트 칸(구분 · H/W)은 기본으로 채운다
 const BASE = '2026-12-09';   // 수요일
 let seq = 0;
 const uid = () => 'u' + ++seq;
@@ -39,18 +39,18 @@ ok('대장 소요일 — 엑셀 NETWORKDAYS 와 같다(주말 제외, 시작일 
   assert.equal(networkDays('', '2026-12-07'), null);
   assert.equal(networkDays('2026-12-24', '2026-12-28'), 3);          // 쉬는 날을 넘기지 않으면 주말만 뺀다
   assert.equal(networkDays('2026-12-24', '2026-12-28', ['2026-12-25']), 2);
-  const t = T({ status: 'done', startDate: '2026-12-24', doneDate: '2026-12-28', checker: '강가을' });
+  const t = T({ status: 'done', startDate: '2026-12-24', doneDate: '2026-12-28', checker: '김지훈' });
   assert.equal(ledgerVals(t, S()).days, 3);                            // 기본은 주말만
   assert.equal(ledgerVals(t, S({ ledgerHolidays: true })).days, 2);    // 설정을 켜면 쉬는 날도
 });
 
-ok('대장 지연여부 — 실제 소요일 7 · 8 · 14 · 15 의 경계와 「미처리」', () => {
+ok('대장 지연여부 — 실제 소요일 7 · 8 · 14 · 15 의 경계와 ‘미처리’', () => {
   assert.deepEqual([7, 8, 14, 15].map((d) => delayOf(d, true)), ['지연없음', '일부지연', '일부지연', '완전지연']);
   assert.equal(delayOf(1, true), '지연없음');
   assert.equal(delayOf(null, false), '미처리');
   assert.equal(delayOf(3, false), '미처리');
   assert.equal(delayOf(null, true), '');                              // 처리시작일이 없어 셀 수 없음
-  const done = (d: string) => ledgerVals(T({ date: '2026-11-02', status: 'done', startDate: '2026-11-02', doneDate: d, checker: '강가을' }), S());
+  const done = (d: string) => ledgerVals(T({ date: '2026-11-02', status: 'done', startDate: '2026-11-02', doneDate: d, checker: '김지훈' }), S());
   assert.deepEqual([done('2026-11-10').days, done('2026-11-10').delay], [7, '지연없음']);
   assert.deepEqual([done('2026-11-11').days, done('2026-11-11').delay], [8, '일부지연']);
   assert.deepEqual([done('2026-11-19').days, done('2026-11-19').delay], [14, '일부지연']);
@@ -64,24 +64,24 @@ ok('대장 지연여부 — 실제 소요일 7 · 8 · 14 · 15 의 경계와 �
 
 ok('고객확인 · 적합성 — 자동 판정', () => {
   const v = (p: Partial<Ticket>) => { const x = ledgerVals(T(p), S()); return [x.ok, x.fit]; };
-  assert.deepEqual(v({ status: 'done', startDate: '2026-12-07', doneDate: '2026-12-08', checker: '서이든' }), ['확인', '적합']);
+  assert.deepEqual(v({ status: 'done', startDate: '2026-12-07', doneDate: '2026-12-08', checker: '박준호' }), ['확인', '적합']);
   assert.deepEqual(v({ status: 'done', startDate: '2026-12-07', doneDate: '2026-12-08', checker: ' ' }), ['미확인', '부적합']);   // 확인자 없음
-  assert.deepEqual(v({ status: 'working', startDate: '2026-12-07', checker: '서이든' }), ['미확인', '부적합']);                   // 완료일 없음
-  assert.deepEqual(v({ status: 'held', holdPrev: 'working', checker: '서이든' }), ['미확인', '부적합']);                         // 보류
+  assert.deepEqual(v({ status: 'working', startDate: '2026-12-07', checker: '박준호' }), ['미확인', '부적합']);                   // 완료일 없음
+  assert.deepEqual(v({ status: 'held', holdPrev: 'working', checker: '박준호' }), ['미확인', '부적합']);                         // 보류
   // 보류인데 완료일 · 확인자가 적혀 있는(대장에서 온) 줄 — 확인이지만 부적합
-  assert.deepEqual(v({ status: 'held', holdPrev: 'working', startDate: '2026-12-07', doneDate: '2026-12-08', checker: '서이든' }), ['확인', '부적합']);
-  // 1차에서 손으로 고른 값이 남아 있어도 쓰지 않는다(가져온 대장 값이 아니면)
+  assert.deepEqual(v({ status: 'held', holdPrev: 'working', startDate: '2026-12-07', doneDate: '2026-12-08', checker: '박준호' }), ['확인', '부적합']);
+  // 1차에서 손으로 선택한 값이 남아 있어도 쓰지 않는다(가져온 대장 값이 아니면)
   assert.deepEqual(v({ status: 'done', startDate: '2026-12-07', doneDate: '2026-12-08', customerOk: '확인', fit: '적합' }), ['미확인', '부적합']);
 });
 
-ok('옛 대장에서 가져온 끝난 건 — 대장에 적혀 있던 네 값을 그대로 둔다', () => {
+ok('기존 대장에서 가져온 끝난 건 — 대장에 적혀 있던 네 값을 그대로 둔다', () => {
   const t = T({ status: 'done', startDate: '', doneDate: '2026-12-08', ledgerFixed: true, daysFixed: 9, delayFixed: '일부지연', customerOk: '확인', fit: '적합' });
   assert.deepEqual(ledgerVals(t, S()), { days: 9, delay: '일부지연', ok: '확인', fit: '적합', fixed: true });
   // 대장 값을 놓으면 다시 계산한다 — 처리시작일이 없으므로 접수일(12-07)부터 센다: 월 · 화 = 2일
   assert.deepEqual(ledgerVals({ ...t, ledgerFixed: false }, S()), { days: 2, delay: '지연없음', ok: '미확인', fit: '부적합', fixed: false });
   // 적혀 있지 않은 값만 계산으로 채운다(소요일 20 → 완전지연, 확인 → 적합)
   assert.deepEqual(ledgerVals({ ...t, daysFixed: 20, delayFixed: '', fit: '' }, S()), { days: 20, delay: '완전지연', ok: '확인', fit: '적합', fixed: true });
-  const re = move({ ...t, dept: '기술지원팀', assignee: '남보라', startDate: '2026-12-07' }, 'working', '2026-12-09');
+  const re = move({ ...t, dept: '기술지원팀', assignee: '이수진', startDate: '2026-12-07' }, 'working', '2026-12-09');
   assert.ok(re.ok && re.t.ledgerFixed === false);                     // 다시 열면 옛 값은 더 쓰지 않는다
 });
 
@@ -115,7 +115,7 @@ ok('목표 기한 — 당일에 걸고 푼 대기는 빼지 않고, 겹친 대�
   assert.equal(slaOf(T({ status: 'done', doneDate: '2026-12-11', waits: two }), S(), BASE).waited, 2);
 });
 
-ok('목표 기한 — 고객 대기 · 보류면 날이 지나도 쓴 날이 늘지 않는다(보류도 멈추는 것은 4차부터)', () => {
+ok('목표 기한 — 고객 대기 · 보류면 날이 지나도 소요일이 늘지 않는다(보류도 멈추는 것은 4차부터)', () => {
   const t = T({ status: 'waiting', prev: 'working', waits: [{ from: '2026-12-08', to: '', note: '' }] });
   const a = slaOf(t, S(), '2026-12-09'), b = slaOf(t, S(), '2026-12-18');
   assert.deepEqual([a.net, b.net, b.paused, b.due], [1, 1, true, null]);
@@ -140,34 +140,36 @@ ok('기한일 · 먼저 볼 순서', () => {
 
 // ── 필수 항목 · 상태 흐름 ────────────────────────────────────────
 
-ok('필수 항목 — 단계마다 빈 칸을 잡는다', () => {
+ok('필수 항목 — 단계마다 미입력 항목을 잡는다', () => {
   assert.deepEqual(missing(T({})), []);
   assert.deepEqual(missing(T({ requester: ' ', transferer: '' })), ['요청자', '이관자']);
-  assert.deepEqual(missing(T({}), 'assigned'), ['처리담당부서', '담당자']);
-  assert.deepEqual(missing(T({ dept: '기술지원팀', assignee: '남보라', startDate: '2026-12-08' }), 'done'), ['처리완료일', '처리방법', '처리결과', '처리 공수']);
+  assert.deepEqual(missing(T({ kind: '' }), 'assigned'), ['구분', '처리담당부서', '담당자']);   // 6차: 배정 때 구분 필수
+  assert.deepEqual(missing(T({ hw: '', dept: '기술지원팀', assignee: '이수진', startDate: '2026-12-08' }), 'done'), ['처리완료일', '처리방법', '처리결과', '처리 공수', 'H/W', '재발방지', '확인자']);   // 6차: 완료 게이트
+  assert.deepEqual(missing(T({ type: '문의', kind: 'x', hw: '해당 없음', dept: 'd', assignee: 'a', startDate: '2026-12-08', doneDate: '2026-12-08', method: '유선', result: 'r', hours: 1, checker: 'c' }), 'done'), []);   // 오류가 아니면 재발방지는 선택, H/W 는 ‘해당 없음’으로 통과
+  assert.deepEqual(missing(T({ ledgerFixed: true, dept: 'd', assignee: 'a' }), 'assigned'), []);   // 기존 대장에서 가져온 건은 게이트를 보지 않는다
   assert.deepEqual(missing(T({ date: '2026-02-30' })), ['접수일']);
   assert.ok(!isYmd('2026-13-01') && isYmd('2026-12-31'));
   // 보류 · 고객 대기는 걸기 전 단계의 칸을 본다
-  assert.deepEqual(missing(T({ status: 'held', holdPrev: 'assigned' })), ['처리담당부서', '담당자']);
-  assert.deepEqual(missing(T({ status: 'held', holdPrev: 'waiting', prev: 'working', dept: '기술지원팀', assignee: '남보라' })), ['처리시작일']);
+  assert.deepEqual(missing(T({ status: 'held', holdPrev: 'assigned', kind: '' })), ['구분', '처리담당부서', '담당자']);
+  assert.deepEqual(missing(T({ status: 'held', holdPrev: 'waiting', prev: 'working', kind: '좌석예약시스템', dept: '기술지원팀', assignee: '이수진' })), ['처리시작일']);
   assert.equal(stageOf({ status: 'held', holdPrev: 'waiting', prev: 'assigned' }), 'assigned');
   assert.deepEqual(TYPES, ['문의', '요청', '오류', '개선']);
 });
 
-ok('상태 흐름 — 순서를 건너뛰거나 빈 칸이 있으면 옮기지 않는다', () => {
+ok('상태 흐름 — 순서를 건너뛰거나 미입력 항목이 있으면 옮기지 않는다', () => {
   const t = T({});
   assert.deepEqual(nextOf(t), ['assigned', 'waiting', 'held']);
   const skip = move(t, 'working', BASE);
-  assert.ok(!skip.ok && skip.why.includes('바로 갈 수 없습니다'));
+  assert.ok(!skip.ok && skip.why.includes('바로 변경할 수 없습니다'));
   const noDept = move(t, 'assigned', BASE);
   assert.ok(!noDept.ok && noDept.missing.includes('처리담당부서'));
-  const before = move(T({ dept: '기술지원팀', assignee: '남보라' }), 'assigned', '2026-12-01');
+  const before = move(T({ dept: '기술지원팀', assignee: '이수진' }), 'assigned', '2026-12-01');
   assert.ok(!before.ok && before.why.includes('접수일보다'));
-  let cur = T({ dept: '기술지원팀', assignee: '남보라' });
+  let cur = T({ dept: '기술지원팀', assignee: '이수진' });
   for (const to of ['assigned', 'working'] as const) { const r = move(cur, to, '2026-12-08'); assert.ok(r.ok); if (r.ok) cur = r.t; }
   assert.equal(cur.startDate, '2026-12-08');
   const noResult = move(cur, 'done', BASE);
-  assert.ok(!noResult.ok && noResult.missing.join() === '처리방법,처리결과,처리 공수');
+  assert.ok(!noResult.ok && noResult.missing.join() === '처리방법,처리결과,처리 공수,재발방지,확인자');   // 6차: 오류 유형은 재발방지 · 확인자도
   assert.equal(cur.status, 'working');
   const w = move(cur, 'waiting', '2026-12-08', '회신 대기');
   assert.ok(w.ok && w.t.status === 'waiting' && w.t.prev === 'working' && w.t.waits[0].to === '');
@@ -177,7 +179,7 @@ ok('상태 흐름 — 순서를 건너뛰거나 빈 칸이 있으면 옮기지 �
   const back = move(w.t, 'working', '2026-12-10');
   assert.ok(back.ok && back.t.waits[0].to === '2026-12-10');
   if (!back.ok) return;
-  const fin = move({ ...back.t, method: '원격', result: '고침', hours: 1 }, 'done', '2026-12-11');
+  const fin = move({ ...back.t, method: '원격', result: '고침', hours: 1, prevent: '점검 항목 추가', checker: '박준호' }, 'done', '2026-12-11');
   assert.ok(fin.ok && fin.t.doneDate === '2026-12-11' && slaOf(fin.t, S(), BASE).net === 2);
   if (!fin.ok) return;
   assert.equal(fin.t.logs.length, 5);
@@ -189,7 +191,7 @@ ok('상태 흐름 — 순서를 건너뛰거나 빈 칸이 있으면 옮기지 �
 
 ok('보류 — 어느 단계에서든 걸고, 풀면 걸기 전 단계로 돌아간다', () => {
   for (const from of ['received', 'assigned', 'working'] as const) {
-    const h = move(T({ status: from, dept: '기술지원팀', assignee: '남보라', startDate: '2026-12-08' }), 'held', '2026-12-08', '부품 견적 승인 대기');
+    const h = move(T({ status: from, dept: '기술지원팀', assignee: '이수진', startDate: '2026-12-08' }), 'held', '2026-12-08', '부품 견적 승인 대기');
     assert.ok(h.ok && h.t.status === 'held' && h.t.holdPrev === from && h.t.holds[0].note === '부품 견적 승인 대기' && h.t.holds[0].to === '');
     if (!h.ok) return;
     assert.deepEqual(nextOf(h.t), [from]);                      // 보류 중에는 푸는 것만 된다
@@ -201,7 +203,7 @@ ok('보류 — 어느 단계에서든 걸고, 풀면 걸기 전 단계로 돌아
     assert.ok(r.ok && r.t.status === from && r.t.holds[0].to === '2026-12-10' && r.t.logs.at(-1)!.text.includes('보류 →'));
   }
   // 고객 대기 중에 보류를 걸면 대기 구간은 열린 채로 남고(기한은 계속 멈춤), 풀면 고객 대기로 돌아간다
-  const w = move(T({ status: 'working', dept: '기술지원팀', assignee: '남보라', startDate: '2026-12-08' }), 'waiting', '2026-12-08');
+  const w = move(T({ status: 'working', dept: '기술지원팀', assignee: '이수진', startDate: '2026-12-08' }), 'waiting', '2026-12-08');
   assert.ok(w.ok);
   if (!w.ok) return;
   const h = move(w.t, 'held', '2026-12-09');
@@ -223,21 +225,21 @@ ok('접수번호 — 달마다 001 부터', () => {
   assert.equal(weekStart('2026-12-07'), '2026-12-07');
 });
 
-ok('예시 자료 — 흐름 규칙을 어기지 않고, 현황 수치가 손으로 센 값과 같다', () => {
+ok('예시 데이터 — 흐름 규칙을 어기지 않고, 현황 수치가 손으로 센 값과 같다', () => {
   const d = sampleData(BASE);
   assert.equal(d.v, DATA_V);
   assert.equal(d.tickets.length, 23);
   assert.ok(d.tickets.every((t) => !t.doneDate || t.doneDate <= BASE), '기준일 뒤에 끝난 건이 없어야 한다');
   assert.ok(d.tickets.every((t) => resolve(t.customer, d.master.customers) === t.customer));
   assert.equal(new Set(d.tickets.map((t) => t.no)).size, 23);
-  // 고르는 값은 모두 기준 정보(대장의 값) 안에 있다
+  // 선택 항목은 모두 기준 정보(대장의 값) 안에 있다
   assert.ok(d.tickets.every((t) => d.master.kinds.includes(t.kind) && d.master.channels.includes(t.channel) && (!t.type || TYPES.includes(t.type))));
   assert.ok(d.tickets.every((t) => ['긴급', '일반'].includes(t.priority) && (!t.dept || DEFAULT_DEPTS.includes(t.dept)) && t.coDepts.every((c) => DEFAULT_DEPTS.includes(c))));
   assert.deepEqual([d.master.kinds, d.master.channels, d.master.depts.map((x) => x.name)], [DEFAULT_KINDS, DEFAULT_CHANNELS, DEFAULT_DEPTS]);
   assert.deepEqual(d.settings.priorities.map((p) => p.name), ['긴급', '일반']);
   const s = summarize(d, BASE);
-  // 진행 7(넘김 2 · 임박 2 · 고객 대기 1 · 보류 1 · 여유 1), 빈 칸 2, 확인자 없는 완료 2. 4차부터 보류 건은 기한이 멈춰 「임박」에서 빠진다(3차까지는 임박 3)
-  assert.deepEqual([s.open.length, s.late.length, s.soon.length, s.paused.length, s.held.length, s.incomplete.length, s.unchecked.length], [7, 2, 2, 1, 1, 2, 2]);
+  // 진행 7(넘김 2 · 임박 2 · 고객 대기 1 · 보류 1 · 여유 1), 미입력 항목 2, 확인자 없는 완료 2. 4차부터 보류 건은 기한이 멈춰 ‘임박’에서 빠진다(3차까지는 임박 3)
+  assert.deepEqual([s.open.length, s.late.length, s.soon.length, s.paused.length, s.held.length, s.incomplete.length, s.unchecked.length], [7, 2, 2, 1, 1, 2, 0]);   // 6차: 확인자 없이는 완료되지 않아 ‘확인자 없는 완료’ 예시는 0
   assert.ok(s.held.every((t) => urgency(t, d.settings, BASE) === 'paused') && s.paused.every((t) => t.status === 'waiting'));
   assert.equal(strays(d).length, 0);
   assert.equal(shiftDays('2026-12-09', -3, d.settings), '2026-12-04');
@@ -248,7 +250,7 @@ ok('예시 자료 — 흐름 규칙을 어기지 않고, 현황 수치가 손으
 
 // ── 대장 내보내기 · 가져오기 ─────────────────────────────────────
 
-ok('대장 — 26칸, 대장 순서, 대장의 값 모양', () => {
+ok('대장 — 26개 항목, 대장 순서, 대장의 값 모양', () => {
   assert.equal(LEDGER_HEADERS.length, 26);
   assert.deepEqual([LEDGER_HEADERS[0], LEDGER_HEADERS[2], LEDGER_HEADERS[19], LEDGER_HEADERS[25]], ['접수일*', '요청자*', 'SLA(일)', '적합성']);
   const d = sampleData(BASE);
@@ -258,7 +260,7 @@ ok('대장 — 26칸, 대장 순서, 대장의 값 모양', () => {
   const st = (x: string) => rows.filter((r) => r[15] === x).length;
   assert.deepEqual([st('접수'), st('진행중'), st('보류'), st('처리완료')], [2, 4, 1, 16]);
   assert.deepEqual(LEDGER_STATUS, { received: '접수', assigned: '접수', working: '진행중', waiting: '진행중', held: '보류', done: '처리완료' });
-  // SLA(일)은 숫자(실제 소요일)만, 끝나지 않은 건은 빈 칸
+  // SLA(일)은 숫자(실제 소요일)만, 끝나지 않은 건은 미입력 항목
   assert.ok(rows.every((r) => (r[15] === '처리완료' ? /^\d+$/.test(r[19]) : r[19] === '')));
   assert.ok(rows.every((r) => ['지연없음', '일부지연', '완전지연', '미처리'].includes(r[20])));
   assert.ok(rows.every((r) => (r[15] === '처리완료') === (r[20] !== '미처리')));
@@ -269,29 +271,29 @@ ok('대장 — 26칸, 대장 순서, 대장의 값 모양', () => {
   const first = rows.find((r) => r[3].startsWith('로비 좌석 예약 키오스크'))!;
   assert.deepEqual([first[16], first[17], first[19], first[20]], ['2026-10-30', '2026-11-02', '2', '지연없음']);   // 금 → 월 = 2
   const noCheck = rows.find((r) => r[3] === '키오스크에서 방문증이 흐리게 나옵니다.')!;
-  assert.deepEqual([noCheck[15], noCheck[22], noCheck[23], noCheck[25]], ['처리완료', '', '미확인', '부적합']);
+  assert.deepEqual([noCheck[15], noCheck[22], noCheck[23], noCheck[25]], ['처리완료', '박준호', '확인', '적합']);   // 6차: 확인자 게이트로 이 예시도 확인자가 있다
   assert.equal(ledgerRows(d, BASE, '2026-12-01', '2026-12-09').length, d.tickets.filter((t) => t.date >= '2026-12-01').length);
 });
 
-ok('대장 — 앱 전용 칸을 뒤에 붙이면 32칸(접수번호가 그 첫 칸), 끄면 26칸', () => {
+ok('대장 — 추가 항목을 뒤에 붙이면 32개 항목(접수번호가 그 첫 칸), 끄면 26개 항목', () => {
   const d = sampleData(BASE);
   assert.deepEqual(ledgerHead(d.settings), d.settings.headers);
   assert.deepEqual(ledgerHead({ ...d.settings, ledgerExtra: true }), [...d.settings.headers, ...LEDGER_EXTRA]);
   assert.deepEqual(LEDGER_EXTRA, ['접수번호', '담당자', '협업 부서', '처리 공수(시간)', '고객사 귀책', '기한 멈춤(일)']);
-  assert.ok(!d.settings.headers.some((h) => h.includes('접수번호')), '접수번호는 대장 26칸에 넣지 않는다');
+  assert.ok(!d.settings.headers.some((h) => h.includes('접수번호')), '접수번호는 AS대장 26개 항목에 넣지 않는다');
   const rows = ledgerRows(d, BASE, '', '', true);
   assert.ok(rows.every((r) => r.length === 32));
   assert.deepEqual(rows.map((r) => r[26]), d.tickets.map((t) => t.no));
-  assert.deepEqual(rows.map((r) => r.slice(0, 26)), ledgerRows(d, BASE));        // 앞의 26칸은 그대로
+  assert.deepEqual(rows.map((r) => r.slice(0, 26)), ledgerRows(d, BASE));        // 앞의 26개 항목은 그대로
   const portal = rows.find((r) => r[3].startsWith('새 학기 조직 개편'))!;
-  assert.deepEqual(portal.slice(27), ['도한결', '', '2', '부서 이름 목록 회신이 3일 늦음', '3']);
+  assert.deepEqual(portal.slice(27), ['최민석', '', '2', '부서 이름 목록 회신이 3일 늦음', '3']);
   const kiosk = rows.find((r) => r[3].startsWith('방문자 등록 키오스크 화면이'))!;
-  assert.deepEqual(kiosk.slice(27), ['남보라', 'SO개발팀', '6', '', '0']);
+  assert.deepEqual(kiosk.slice(27), ['이수진', 'SO개발팀', '6', '', '0']);
   const t = d.tickets.find((x) => x.fault)!;
   assert.equal(ledgerRow({ ...t, faultNote: ' ' }, d.settings, BASE, true)[30], '해당');
 });
 
-ok('대장 — 내보낸 글을 다시 읽어 내보내면 같은 줄이 나온다(26칸은 모든 건, 32칸은 끝난 건)', () => {
+ok('대장 — 내보낸 글을 다시 읽어 내보내면 같은 줄이 나온다(26개 항목은 모든 건, 32개 항목은 끝난 건)', () => {
   const d = sampleData(BASE);
   const empty = { ...d, tickets: [] };
   const rows = ledgerRows(d, BASE);
@@ -305,26 +307,26 @@ ok('대장 — 내보낸 글을 다시 읽어 내보내면 같은 줄이 나온�
   // 대장의 상태는 네 가지뿐이라 앱의 상태는 그만큼만 되살아난다
   assert.deepEqual(STATUSES.map((s) => back.tickets.filter((t) => t.status === s).length), [2, 0, 4, 0, 1, 16]);
   assert.ok(back.tickets.filter((t) => t.status === 'done').every((t) => t.ledgerFixed));
-  // 같은 글을 한 번 더 넣으면 모두 「이미 있음」으로 건너뛴다
+  // 같은 글을 한 번 더 넣으면 모두 ‘이미 있음’으로 건너뛴다
   const again = parseLedger(text, back);
   assert.deepEqual([again.rows.length, again.skipped.length], [0, rows.length]);
-  // 32칸: 접수번호 · 담당자 · 협업 부서 · 공수 · 귀책이 되살아난다
+  // 32개 항목: 접수번호 · 담당자 · 협업 부서 · 공수 · 귀책이 되살아난다
   const doneOnly = { ...d, tickets: d.tickets.filter((t) => t.status === 'done'), settings: { ...d.settings, ledgerExtra: true } };
   const wide = ledgerRows(doneOnly, BASE, '', '', true);
   const p2 = parseLedger(toTsv([ledgerHead(doneOnly.settings), ...wide]), { ...doneOnly, tickets: [] });
   const back2 = applyLedger({ ...doneOnly, tickets: [] }, p2, {}, uid);
   assert.deepEqual(ledgerRows(back2, BASE, '', '', true).map((r) => r.slice(0, 31)), wide.map((r) => r.slice(0, 31)));
   const k = back2.tickets.find((t) => t.content.startsWith('방문자 등록 키오스크 화면이'))!;
-  assert.deepEqual([k.assignee, k.coDepts, k.hours, k.fault], ['남보라', ['SO개발팀'], 6, false]);
+  assert.deepEqual([k.assignee, k.coDepts, k.hours, k.fault], ['이수진', ['SO개발팀'], 6, false]);
   const f = back2.tickets.find((t) => t.content.startsWith('새 학기 조직 개편'))!;
   assert.deepEqual([f.fault, f.faultNote, f.hours], [true, '부서 이름 목록 회신이 3일 늦음', 2]);
-  // 머리 줄 없이 32칸을 붙여도 자리로 읽는다(27번째 칸이 접수번호 모양이면 4차 모양)
+  // 제목 행 없이 32개 항목을 붙여도 자리로 읽는다(27번째 칸이 접수번호 모양이면 4차 모양)
   const bare = parseLedger(toTsv(wide.slice(0, 1)), { ...doneOnly, tickets: [] });
-  assert.deepEqual([bare.headerFound, bare.rows[0].assignee, bare.rows[0].no], [false, '남보라', wide[0][26]]);
-  // 3차까지의 31칸(접수번호 없이 담당자부터)을 머리 줄 없이 붙여도 그대로 읽는다
+  assert.deepEqual([bare.headerFound, bare.rows[0].assignee, bare.rows[0].no], [false, '이수진', wide[0][26]]);
+  // 3차까지의 31개 항목(접수번호 없이 담당자부터)을 제목 행 없이 붙여도 그대로 읽는다
   const wk = wide.find((r) => r[3].startsWith('방문자 등록 키오스크 화면이'))!;
   const bare3 = parseLedger(toTsv([[...wk.slice(0, 26), ...wk.slice(27)]]), { ...doneOnly, tickets: [] });
-  assert.deepEqual([bare3.headerFound, bare3.rows[0].assignee, bare3.rows[0].coDepts, bare3.rows[0].hours, bare3.rows[0].no], [false, '남보라', ['SO개발팀'], 6, '']);
+  assert.deepEqual([bare3.headerFound, bare3.rows[0].assignee, bare3.rows[0].coDepts, bare3.rows[0].hours, bare3.rows[0].no], [false, '이수진', ['SO개발팀'], 6, '']);
 });
 
 ok('날짜 읽기 — 여러 모양, 없는 날짜는 버린다', () => {
@@ -339,15 +341,15 @@ ok('날짜 읽기 — 여러 모양, 없는 날짜는 버린다', () => {
 
 ok('이름 맞추기 — 띄어쓰기 · (주) 차이는 같은 이름, 닮은 이름은 권하고, 다른 이름은 권하지 않는다', () => {
   const m = sampleData(BASE).master;
-  assert.equal(normName('(주) 푸른별 제조'), normName('푸른별제조'));
-  assert.equal(resolve('주식회사 푸른별제조', m.customers), '푸른별 제조');
-  assert.equal(resolve('은하수물류센터', m.customers), '은하수 물류');
-  assert.equal(resolve('푸른별 제조소', m.customers), null);
-  assert.equal(suggest('푸른별 제조소', m.customers.map((c) => c.name)), '푸른별 제조');
+  assert.equal(normName('(주) 한빛정밀'), normName('한빛정밀'));
+  assert.equal(resolve('주식회사 한빛정밀', m.customers), '한빛정밀');
+  assert.equal(resolve('대성로지스 물류센터', m.customers), '대성로지스');
+  assert.equal(resolve('한빛정밀소', m.customers), null);
+  assert.equal(suggest('한빛정밀소', m.customers.map((c) => c.name)), '한빛정밀');
   assert.equal(suggest('기술지원부', m.depts.map((c) => c.name)), '기술지원팀');
   assert.equal(resolve('UI·UX 디자인팀', m.depts), 'UI/UX디자인팀');
   assert.equal(suggest('한마음 상사', m.customers.map((c) => c.name)), null);
-  assert.ok(similarity('달빛 의원', '바다숲 호텔') < 0.5);
+  assert.ok(similarity('미래내과의원', '그랜드오션호텔') < 0.5);
 });
 
 ok('대장 읽기 — 상태 네 가지와 옛 이름을 앱의 상태로', () => {
@@ -362,52 +364,52 @@ ok('대장 읽기 — 건너뛴 줄의 이유, 기준에 없는 이름, 맞추�
   const row = (o: Record<string, string>) => LEDGER_HEADERS.map((h) => o[h] ?? o[h.replace('*', '')] ?? '').join('\t');
   const text = [
     H,
-    row({ 접수일: '2026.11.02', 고객사: '푸른별 제조소', '요청자*': '담당자', 요청내용: '키오스크 소리가 나지 않음', 'H/W': '좌석예약키오스크 K200', 처리담당부서: '기술지원부', 상태: '처리완료', 처리완료일: '2026-11-03', 'SLA(일)': '2', 지연여부: '지연없음', 확인자: '담당자', 고객확인: '확인', 적합성: '적합' }),
+    row({ 접수일: '2026.11.02', 고객사: '한빛정밀소', '요청자*': '담당자', 요청내용: '키오스크 소리가 나지 않음', 'H/W': '좌석예약키오스크 K200', 처리담당부서: '기술지원부', 상태: '처리완료', 처리완료일: '2026-11-03', 'SLA(일)': '2', 지연여부: '지연없음', 확인자: '담당자', 고객확인: '확인', 적합성: '적합' }),
     row({ 접수일: '2026-11-03', 고객사: '한마음 상사', '요청자*': '담당자', 요청내용: '프로그램 설치 문의', 'S/W': '재고 프로그램', 상태: '보류' }),
-    row({ 접수일: '11월 초', 고객사: '달빛 의원', 요청내용: '날짜가 엉터리' }),
+    row({ 접수일: '11월 초', 고객사: '미래내과의원', 요청내용: '날짜가 엉터리' }),
     row({ 접수일: '2026-11-04', 요청내용: '고객사가 없음' }),
-    row({ 접수일: '2026-11-05', 고객사: '달빛 의원', '요청자*': '담당자', 요청내용: '끝났는데 완료일이 없음', 상태: '처리완료' }),
-    row({ 접수일: '2026-11-02', 고객사: '(주)푸른별제조소', '요청자*': '담당자', 요청내용: '키오스크 소리가 나지 않음' }),
-    row({ 접수일: '2026-11-06', 고객사: '달빛 의원', '요청자*': '담당자', 요청내용: '처리 중인 줄', 우선순위: '높음', 상태: '진행중', 처리시작일: '2026-11-09' }),
-    row({ 접수일: '2026-11-09', 고객사: '달빛 의원', '요청자*': '담당자', 요청내용: '1차 앱이 내보낸 줄', 우선순위: '일반', 상태: '완료', 처리시작일: '2026-11-09', 처리완료일: '2026-11-20', 'SLA(일)': '3D', 지연여부: '' }),
+    row({ 접수일: '2026-11-05', 고객사: '미래내과의원', '요청자*': '담당자', 요청내용: '끝났는데 완료일이 없음', 상태: '처리완료' }),
+    row({ 접수일: '2026-11-02', 고객사: '(주)한빛정밀소', '요청자*': '담당자', 요청내용: '키오스크 소리가 나지 않음' }),
+    row({ 접수일: '2026-11-06', 고객사: '미래내과의원', '요청자*': '담당자', 요청내용: '처리 중인 줄', 우선순위: '높음', 상태: '진행중', 처리시작일: '2026-11-09' }),
+    row({ 접수일: '2026-11-09', 고객사: '미래내과의원', '요청자*': '담당자', 요청내용: '1차 앱이 내보낸 줄', 우선순위: '일반', 상태: '완료', 처리시작일: '2026-11-09', 처리완료일: '2026-11-20', 'SLA(일)': '3D', 지연여부: '' }),
   ].join('\n');
   const p = parseLedger(text, d);
   assert.equal(p.rows.length, 4);
   assert.deepEqual(p.skipped.map((s) => s.line), [4, 5, 6, 7]);
   assert.ok(p.skipped[0].why.includes('접수일') && p.skipped[1].why.includes('고객사') && p.skipped[2].why.includes('처리완료일') && p.skipped[3].why.includes('이미 같은'));
   const u = (k: string) => p.unknown.find((x) => x.key === k)!;
-  assert.equal(u(unknownKey('customer', '푸른별 제조소')).suggest, '푸른별 제조');
+  assert.equal(u(unknownKey('customer', '한빛정밀소')).suggest, '한빛정밀');
   assert.equal(u(unknownKey('dept', '기술지원부')).suggest, '기술지원팀');
   assert.equal(u(unknownKey('customer', '한마음 상사')).suggest, null);
   assert.equal(u(unknownKey('sw', '재고 프로그램', '한마음 상사')).options.length, 0);
-  assert.equal(p.unknown.some((x) => x.kind === 'hw'), false);            // 「좌석예약키오스크 K200」은 띄어쓰기만 다른 같은 이름
+  assert.equal(p.unknown.some((x) => x.kind === 'hw'), false);            // ‘좌석예약키오스크 K200’은 띄어쓰기만 다른 같은 이름
   const out = applyLedger(d, p, { [unknownKey('customer', '한마음 상사')]: NEW }, uid);
   const a = out.tickets.find((t) => t.content === '키오스크 소리가 나지 않음')!;
-  assert.deepEqual([a.customer, a.dept, a.hw, a.status, a.sla], ['푸른별 제조', '기술지원팀', '좌석 예약 키오스크 K-200', 'done', 3]);   // 목표 기한은 우선순위 기준
+  assert.deepEqual([a.customer, a.dept, a.hw, a.status, a.sla], ['한빛정밀', '기술지원팀', '좌석 예약 키오스크 K-200', 'done', 3]);   // 목표 기한은 우선순위 기준
   assert.deepEqual(ledgerVals(a, out.settings), { days: 2, delay: '지연없음', ok: '확인', fit: '적합', fixed: true });               // 처리시작일이 없어도 대장의 값 그대로
-  assert.ok(out.master.customers.find((c) => c.name === '푸른별 제조')!.aliases.includes('푸른별 제조소'));
+  assert.ok(out.master.customers.find((c) => c.name === '한빛정밀')!.aliases.includes('한빛정밀소'));
   const b = out.tickets.find((t) => t.customer === '한마음 상사')!;
   assert.ok(out.master.customers.some((c) => c.name === '한마음 상사') && out.master.equips.some((e) => e.customer === '한마음 상사' && e.name === '재고 프로그램'));
   assert.deepEqual([b.status, b.holdPrev, b.holds.length, b.holds[0].to, slaOf(b, out.settings, BASE).paused], ['held', 'received', 1, '', true]);   // 4차: 보류 건은 기한이 멈춘다
   const c = out.tickets.find((t) => t.content === '처리 중인 줄')!;
   assert.deepEqual([c.status, c.priority, c.sla, c.ledgerFixed], ['working', '긴급', 1, false]);
-  assert.ok(c.logs.some((l) => l.text.includes('「높음」 → 「긴급」')));
+  assert.ok(c.logs.some((l) => l.text.includes('‘높음’ → ‘긴급’')));
   const e = out.tickets.find((t) => t.content === '1차 앱이 내보낸 줄')!;
-  assert.deepEqual([e.status, e.daysFixed], ['done', null]);                 // 「3D」는 목표 기한이었으므로 실제 소요일로 읽지 않는다
+  assert.deepEqual([e.status, e.daysFixed], ['done', null]);                 // ‘3D’는 목표 기한이었으므로 실제 소요일로 읽지 않는다
   assert.deepEqual([ledgerVals(e, out.settings).days, ledgerVals(e, out.settings).delay], [10, '일부지연']);
   assert.equal(strays(out).length, 0);
   assert.equal(d.tickets.length + 4, out.tickets.length);
-  // 머리 줄이 없어도 대장 순서대로 읽는다
-  const bare = parseLedger(row({ 접수일: '2026-11-09', 고객사: '달빛 의원', '요청자*': '담당자', 요청내용: '머리 줄 없이 붙여 넣음' }), d);
-  assert.deepEqual([bare.headerFound, bare.rows.length, bare.rows[0].customer, bare.rows[0].requester], [false, 1, '달빛 의원', '담당자']);
-  // 머리 줄의 「요청자*」는 별표가 없어도 같은 칸으로 읽는다
-  const plain = parseLedger([H.replace('요청자*', '요청자'), row({ 접수일: '2026-11-10', 고객사: '달빛 의원', '요청자*': '별표 없는 머리', 요청내용: '머리 줄 이름이 조금 다름' })].join('\n'), d);
+  // 제목 행이 없어도 대장 순서대로 읽는다
+  const bare = parseLedger(row({ 접수일: '2026-11-09', 고객사: '미래내과의원', '요청자*': '담당자', 요청내용: '제목 행 없이 붙여 넣음' }), d);
+  assert.deepEqual([bare.headerFound, bare.rows.length, bare.rows[0].customer, bare.rows[0].requester], [false, 1, '미래내과의원', '담당자']);
+  // 제목 행의 ‘요청자*’는 별표가 없어도 같은 칸으로 읽는다
+  const plain = parseLedger([H.replace('요청자*', '요청자'), row({ 접수일: '2026-11-10', 고객사: '미래내과의원', '요청자*': '별표 없는 머리', 요청내용: '제목 행 이름이 조금 다름' })].join('\n'), d);
   assert.deepEqual([plain.headerFound, plain.rows[0].requester], [true, '별표 없는 머리']);
 });
 
 ok('기준 정보 — 이름을 바꾸면 요청도 바뀌고, 이미 있는 이름으로는 바꾸지 않는다', () => {
   const d = sampleData(BASE);
-  const before = d.tickets.filter((t) => t.customer === '달빛 의원').length;
+  const before = d.tickets.filter((t) => t.customer === '미래내과의원').length;
   assert.equal(usedBy(d, 'customer', 'c3'), before);
   const r = rename(d, 'customer', 'c3', '달빛 내과');
   assert.ok(r.ok);
@@ -416,14 +418,14 @@ ok('기준 정보 — 이름을 바꾸면 요청도 바뀌고, 이미 있는 이
     assert.equal(r.data.master.equips.filter((e) => e.customer === '달빛 내과').length, 2);
     assert.equal(strays(r.data).length, 0);
   }
-  const clash = rename(d, 'customer', 'c3', '푸른별');
+  const clash = rename(d, 'customer', 'c3', '한빛');
   assert.ok(!clash.ok && clash.why.includes('이미 있는'));
   assert.ok(!rename(d, 'dept', 'd1', '  ').ok);
   const dp = rename(d, 'dept', 'd3', 'SO개발1팀');
   assert.ok(dp.ok && dp.data.tickets.every((t) => t.dept !== 'SO개발팀' && !t.coDepts.includes('SO개발팀')) && dp.data.master.people.some((x) => x.dept === 'SO개발1팀'));
   const p = rename(d, 'person', 'p1', '강겨울');
-  assert.ok(p.ok && p.data.tickets.every((t) => t.receiver !== '강가을') && p.data.tickets.some((t) => t.receiver === '강겨울'));
-  // 기준 정보에서 지운 장비는 「기준과 다른 이름」으로 잡히고, 맞추면 사라진다
+  assert.ok(p.ok && p.data.tickets.every((t) => t.receiver !== '김지훈') && p.data.tickets.some((t) => t.receiver === '강겨울'));
+  // 기준 정보에서 지운 장비는 ‘기준과 다른 이름’으로 잡히고, 맞추면 사라진다
   const cut = { ...d, master: { ...d.master, equips: d.master.equips.filter((e) => e.id !== 'e7') } };
   const s = strays(cut);
   assert.deepEqual([s.length, s[0].kind, s[0].name, s[0].ids.length], [1, 'hw', '방문자 등록 키오스크 V-5', 3]);
@@ -441,7 +443,7 @@ ok('분기 — 접수일로 가른다', () => {
   assert.deepEqual(quartersIn(d, '2027-01-04'), ['2027-Q1', '2026-Q4']);
 });
 
-ok('분기 KPI — 예시 자료의 여섯 값이 손으로 센 값과 같다', () => {
+ok('분기 KPI — 예시 데이터의 여섯 값이 손으로 센 값과 같다', () => {
   const d = sampleData(BASE);
   const k = kpiOf(d, '2026-Q4');
   const by = Object.fromEntries(k.map((x) => [x.id, x]));
@@ -449,13 +451,13 @@ ok('분기 KPI — 예시 자료의 여섯 값이 손으로 센 값과 같다', 
   assert.deepEqual([by.avgDays.num, by.avgDays.den, by.avgDays.value, by.avgDays.met], [58, 16, 3.6, false]);
   assert.deepEqual([by.doneRate.num, by.doneRate.den, by.doneRate.value, by.doneRate.met], [16, 23, 69.6, false]);
   assert.deepEqual([by.okRate.num, by.okRate.value], [15, 65.2]);                 // 끝난 16건 가운데 일부지연 1건
-  assert.deepEqual([by.checkRate.num, by.checkRate.value], [14, 60.9]);           // 확인자 없는 완료 2건
-  assert.deepEqual([by.fitRate.num, by.fitRate.value], [14, 60.9]);
-  assert.deepEqual([by.preventRate.num, by.preventRate.value, by.preventRate.met], [5, 21.7, false]);
+  assert.deepEqual([by.checkRate.num, by.checkRate.value], [16, 69.6]);           // 6차: 확인자 게이트 — 끝난 16건 모두 확인
+  assert.deepEqual([by.fitRate.num, by.fitRate.value], [16, 69.6]);
+  assert.deepEqual([by.preventRate.num, by.preventRate.value, by.preventRate.met], [8, 34.8, false]);   // 6차: 오류 유형 완료 건은 재발방지 필수
   assert.deepEqual(k.map((x) => x.target), [3, 95, 90, 95, 98, 80]);
   assert.deepEqual([kpiValue(by.avgDays), kpiTarget(by.avgDays), kpiMet(by.avgDays), kpiTarget(by.doneRate)], ['3.6일', '3일 이하', '미달', '95% 이상']);
   // 목표를 바꾸면 달성 여부가 바뀐다. 경계값은 달성이다.
-  const loose = kpiOf({ ...d, settings: { ...d.settings, kpi: { ...DEFAULT_KPI, avgDays: 3.6, doneRate: 69.6, preventRate: 21.8 } } }, '2026-Q4');
+  const loose = kpiOf({ ...d, settings: { ...d.settings, kpi: { ...DEFAULT_KPI, avgDays: 3.6, doneRate: 69.6, preventRate: 34.9 } } }, '2026-Q4');
   assert.deepEqual([loose[0].met, loose[1].met, loose[5].met], [true, true, false]);
   // 다른 분기의 접수는 넣지 않는다
   const q3 = { ...d, tickets: [...d.tickets, { ...d.tickets[0], id: 'q3', date: '2026-09-30', prevent: '' }] };
@@ -469,47 +471,47 @@ ok('분기 KPI — 예시 자료의 여섯 값이 손으로 센 값과 같다', 
 
 ok('분기 KPI — 한 건씩 바꾸면 그 지표만 움직인다', () => {
   const base = { ...emptyData(), tickets: [
-    T({ id: 'a', date: '2026-12-01', status: 'done', startDate: '2026-12-01', doneDate: '2026-12-01', checker: '강가을', prevent: '점검 항목 추가' }),
-    T({ id: 'b', date: '2026-12-01', status: 'done', startDate: '2026-12-01', doneDate: '2026-12-11', checker: '강가을' }),      // 9일 → 일부지연
+    T({ id: 'a', date: '2026-12-01', status: 'done', startDate: '2026-12-01', doneDate: '2026-12-01', checker: '김지훈', prevent: '점검 항목 추가' }),
+    T({ id: 'b', date: '2026-12-01', status: 'done', startDate: '2026-12-01', doneDate: '2026-12-11', checker: '김지훈' }),      // 9일 → 일부지연
     T({ id: 'c', date: '2026-12-02', status: 'done', startDate: '2026-12-02', doneDate: '2026-12-03' }),                        // 확인자 없음
     T({ id: 'd', date: '2026-12-03', status: 'held', holdPrev: 'working', startDate: '2026-12-03' }),
   ] };
   const v = (d: typeof base) => kpiOf(d, '2026-Q4').map((x) => x.value);
   assert.deepEqual(v(base), [4, 75, 50, 50, 50, 25]);     // (1+9+2)/3 = 4 · 3/4 · 2/4 · 2/4 · 2/4 · 1/4
-  const withChecker = { ...base, tickets: base.tickets.map((t) => (t.id === 'c' ? { ...t, checker: '남보라' } : t)) };
+  const withChecker = { ...base, tickets: base.tickets.map((t) => (t.id === 'c' ? { ...t, checker: '이수진' } : t)) };
   assert.deepEqual(v(withChecker), [4, 75, 50, 75, 75, 25]);
   const withPrevent = { ...base, tickets: base.tickets.map((t) => (t.id === 'b' ? { ...t, prevent: '부품 재고 확보' } : t)) };
   assert.deepEqual(v(withPrevent), [4, 75, 50, 50, 50, 50]);
 });
 
-// ── 1차 자료 옮기기 ─────────────────────────────────────────────
+// ── 1차 데이터 옮기기 ─────────────────────────────────────────────
 
 const V1_HEADERS = LEDGER_HEADERS.map((h) => h.replace('*', ''));
 const v1Ticket = (p: Record<string, unknown>) => {
   const { holdPrev: _a, holds: _b, ledgerFixed: _c, daysFixed: _d, ...rest } = blankTicket('2026-12-01');
-  return { ...rest, customer: '푸른별 제조', requester: '담당자', content: '옛 판에서 적은 요청', type: '오류', priority: '일반', sla: 3, receiver: '강가을', transferer: '강가을', ...p };
+  return { ...rest, customer: '한빛정밀', requester: '담당자', content: '이전 버전에서 적은 요청', type: '오류', priority: '일반', sla: 3, receiver: '김지훈', transferer: '김지훈', ...p };
 };
 const v1Data = () => ({
   tickets: [
-    v1Ticket({ id: 'a', no: 'AS-2612-001', priority: '높음', sla: 2, status: 'working', dept: '개발팀', assignee: '도한결', startDate: '2026-12-02', logs: [{ at: '2026-12-01', text: '접수' }] }),
-    v1Ticket({ id: 'b', no: 'AS-2611-001', date: '2026-11-02', status: 'done', doneDate: '2026-11-10', sla: 5, delayFixed: '지연', customerOk: '확인', fit: '적합', logs: [{ at: '2026-11-02', text: '옛 대장에서 가져옴' }] }),
-    v1Ticket({ id: 'c', no: 'AS-2611-002', date: '2026-11-02', status: 'done', startDate: '2026-11-02', doneDate: '2026-11-04', sla: 9, delayFixed: '지연없음', logs: [{ at: '2026-11-02', text: '옛 대장에서 가져옴' }] }),
+    v1Ticket({ id: 'a', no: 'AS-2612-001', priority: '높음', sla: 2, status: 'working', dept: '개발팀', assignee: '최민석', startDate: '2026-12-02', logs: [{ at: '2026-12-01', text: '접수' }] }),
+    v1Ticket({ id: 'b', no: 'AS-2611-001', date: '2026-11-02', status: 'done', doneDate: '2026-11-10', sla: 5, delayFixed: '지연', customerOk: '확인', fit: '적합', logs: [{ at: '2026-11-02', text: '기존 대장에서 가져옴' }] }),
+    v1Ticket({ id: 'c', no: 'AS-2611-002', date: '2026-11-02', status: 'done', startDate: '2026-11-02', doneDate: '2026-11-04', sla: 9, delayFixed: '지연없음', logs: [{ at: '2026-11-02', text: '기존 대장에서 가져옴' }] }),
     v1Ticket({ id: 'd', no: 'AS-2612-002', status: 'done', startDate: '2026-12-01', doneDate: '2026-12-02', method: '원격', result: '고침', hours: 1, customerOk: '확인', fit: '적합', waits: [{ from: '2026-12-01', to: '2026-12-02', note: '회신 대기' }] }),
   ],
   master: {
-    customers: [{ id: 'c1', name: '푸른별 제조', aliases: ['푸른별'] }], equips: [],
+    customers: [{ id: 'c1', name: '한빛정밀', aliases: ['한빛'] }], equips: [],
     depts: [{ id: 'd1', name: '기술지원팀', aliases: ['기술지원'] }, { id: 'd2', name: '개발팀', aliases: [] }],
-    people: [{ id: 'p4', name: '도한결', dept: '개발팀' }],
+    people: [{ id: 'p4', name: '최민석', dept: '개발팀' }],
     channels: ['메일', '전화', '문자', 'Teams'], kinds: ['유지보수', '하자보수', '계약 외'], methods: ['원격', '유선', '방문'],
   },
   settings: { priorities: [{ name: '긴급', sla: 1 }, { name: '높음', sla: 2 }, { name: '일반', sla: 4 }], bizDays: false, holidays: ['2026-12-25'], partial: 2, soon: 2, headers: V1_HEADERS, asOf: '2026-12-09' },
 });
 
-ok('1차 자료 옮기기 — 적혀 있던 값은 그대로, 없는 칸만 채운다', () => {
+ok('1차 데이터 옮기기 — 적혀 있던 값은 그대로, 없는 칸만 채운다', () => {
   const raw = v1Data();
   const frozen = JSON.stringify(raw);
   const m = migrate(raw, BASE);
-  assert.equal(JSON.stringify(raw), frozen);                             // 넘겨받은 자료를 고치지 않는다
+  assert.equal(JSON.stringify(raw), frozen);                             // 넘겨받은 데이터를 고치지 않는다
   assert.ok(m.changed && m.data.v === DATA_V && m.data.tickets.length === 4);
   // 요청의 내용 칸은 한 글자도 바뀌지 않는다
   for (const [i, o] of raw.tickets.entries()) {
@@ -518,7 +520,7 @@ ok('1차 자료 옮기기 — 적혀 있던 값은 그대로, 없는 칸만 채�
     assert.deepEqual([t.holdPrev, t.holds, Array.isArray(t.coDepts)], ['received', [], true]);
   }
   assert.deepEqual(m.data.tickets[3].waits, [{ from: '2026-12-01', to: '2026-12-02', note: '회신 대기' }]);
-  // 설정: 쓰던 값은 그대로, 새 칸은 처음 값
+  // 설정: 쓰던 값은 그대로, 새 칸은 기본값
   const s = m.data.settings;
   assert.deepEqual([s.bizDays, s.holidays, s.soon, s.asOf, s.ledgerHolidays, s.ledgerExtra, s.kpi], [false, ['2026-12-25'], 2, '2026-12-09', false, false, DEFAULT_KPI]);
   assert.deepEqual(s.priorities, [{ name: '긴급', sla: 1 }, { name: '일반', sla: 4 }]);     // 고쳐 쓰던 일수(4)는 그대로
@@ -535,14 +537,14 @@ ok('1차 자료 옮기기 — 적혀 있던 값은 그대로, 없는 칸만 채�
   assert.ok(!again.changed && again.notes.length === 0 && again.data === m.data);
 });
 
-ok('1차 자료 옮기기 — 뜻이 바뀐 값: 우선순위 「높음」, 지연 「지연」, 가져온 건의 SLA(일)', () => {
+ok('1차 데이터 옮기기 — 뜻이 바뀐 값: 우선순위 ‘높음’, 지연 ‘지연’, 가져온 건의 SLA(일)', () => {
   const m = migrate(v1Data(), BASE);
   const [a, b, c, d] = m.data.tickets;
-  // 「높음」 → 「긴급」, 그 건의 목표 기한 2일은 당기지 않는다. 옮긴 건을 이력과 안내에 남긴다.
+  // ‘높음’ → ‘긴급’, 그 건의 목표 기한 2일은 당기지 않는다. 옮긴 건을 이력과 안내에 남긴다.
   assert.deepEqual([a.priority, a.sla], ['긴급', 2]);
-  assert.deepEqual(a.logs.at(-1), { at: BASE, text: '우선순위 「높음」 → 「긴급」 (우선순위를 두 가지로 줄이며 옮김, 목표 기한 2일은 그대로)' });
-  assert.ok(m.notes.some((x) => x.includes('1건') && x.includes('AS-2612-001') && x.includes('「긴급」')));
-  // 가져온 건(처리시작일 없음): 대장의 SLA(일) 5 를 실제 소요일로, 「지연」은 「완전지연」으로, 목표 기한은 우선순위 기준(4)으로
+  assert.deepEqual(a.logs.at(-1), { at: BASE, text: '우선순위 ‘높음’ → ‘긴급’ (우선순위를 두 가지로 줄이며 옮김, 목표 기한 2일은 그대로)' });
+  assert.ok(m.notes.some((x) => x.includes('1건') && x.includes('AS-2612-001') && x.includes('‘긴급’')));
+  // 가져온 건(처리시작일 없음): 대장의 SLA(일) 5 를 실제 소요일로, ‘지연’은 ‘완전지연’으로, 목표 기한은 우선순위 기준(4)으로
   assert.deepEqual([b.ledgerFixed, b.daysFixed, b.delayFixed, b.sla], [true, 5, '완전지연', 4]);
   assert.deepEqual(ledgerVals(b, m.data.settings), { days: 5, delay: '완전지연', ok: '확인', fit: '적합', fixed: true });
   assert.ok(b.logs.some((l) => l.text.includes('SLA(일)') && l.text.includes('확인 필요')));
@@ -550,11 +552,11 @@ ok('1차 자료 옮기기 — 뜻이 바뀐 값: 우선순위 「높음」, 지�
   assert.deepEqual([c.ledgerFixed, c.daysFixed, c.sla], [true, null, 4]);
   assert.deepEqual([ledgerVals(c, m.data.settings).days, ledgerVals(c, m.data.settings).delay], [3, '지연없음']);
   assert.ok(m.notes.some((x) => x.includes('AS-2611-001') && x.includes('AS-2611-002') && x.includes('목표 기한')));
-  assert.ok(m.notes.some((x) => x.includes('「완전지연」') && x.includes('AS-2611-001')));
-  // 앱에서 접수한 끝난 건: 손으로 고른 「확인」 · 「적합」은 지우지 않되 쓰지 않는다(확인자가 없으므로 미확인)
+  assert.ok(m.notes.some((x) => x.includes('‘완전지연’') && x.includes('AS-2611-001')));
+  // 앱에서 접수한 끝난 건: 손으로 선택한 ‘확인’ · ‘적합’은 지우지 않되 쓰지 않는다(확인자가 없으므로 미확인)
   assert.deepEqual([d.customerOk, d.fit, d.ledgerFixed, d.sla], ['확인', '적합', false, 3]);
   assert.deepEqual([ledgerVals(d, m.data.settings).ok, ledgerVals(d, m.data.settings).fit, ledgerVals(d, m.data.settings).days], ['미확인', '부적합', 2]);
-  // 「긴급」이 없는 목록이면 「높음」을 옮기지 않고 그대로 둔다
+  // ‘긴급’이 없는 목록이면 ‘높음’을 옮기지 않고 그대로 둔다
   const odd = v1Data();
   odd.settings.priorities = [{ name: '최우선', sla: 1 }, { name: '높음', sla: 2 }, { name: '일반', sla: 3 }];
   const o = migrate(odd, BASE);
@@ -562,15 +564,15 @@ ok('1차 자료 옮기기 — 뜻이 바뀐 값: 우선순위 「높음」, 지�
   assert.ok(o.notes.some((x) => x.includes('그대로 두었습니다')));
   assert.equal(mapPriority('높음', defaultSettings()), '긴급');
   assert.equal(mapPriority('일반', defaultSettings()), '일반');
-  // 이 앱의 자료가 아니면 손대지 않는다
+  // 이 앱의 데이터가 아니면 손대지 않는다
   assert.ok(!looksLikeData({ tickets: [] }) && !looksLikeData(null) && !looksLikeData([1]));
   assert.throws(() => migrate({ hello: 1 }, BASE));
   // 적다 만 접수 초안도 지금 모양으로
-  const draft = fixDraft({ customer: '푸른별 제조', priority: '높음', sla: 2 }, defaultSettings(), BASE);
-  assert.deepEqual([draft.priority, draft.sla, draft.customer, draft.holds, draft.date], ['긴급', 2, '푸른별 제조', [], BASE]);
+  const draft = fixDraft({ customer: '한빛정밀', priority: '높음', sla: 2 }, defaultSettings(), BASE);
+  assert.deepEqual([draft.priority, draft.sla, draft.customer, draft.holds, draft.date], ['긴급', 2, '한빛정밀', [], BASE]);
 });
 
-ok('1차 자료 옮기기 — 1차 판이 실제로 만든 자료(예시 23건)를 옮겨도 쓸 수 있다', () => {
+ok('1차 데이터 옮기기 — 1차 판이 실제로 만든 데이터(예시 23건)를 옮겨도 쓸 수 있다', () => {
   // scripts/fixtures/v1-sample.json = 1차 커밋(9da4d2c)의 sampleData('2026-12-09') 를 그대로 떠 둔 것
   const raw = JSON.parse(readFileSync(new URL('./fixtures/v1-sample.json', import.meta.url), 'utf-8'));
   assert.ok(looksLikeData(raw) && raw.v === undefined && raw.tickets.length === 23);
@@ -579,7 +581,7 @@ ok('1차 자료 옮기기 — 1차 판이 실제로 만든 자료(예시 23건)�
   assert.deepEqual([d.v, d.tickets.length], [DATA_V, 23]);
   const keep = ['id', 'no', 'date', 'customer', 'requester', 'content', 'location', 'detail', 'channel', 'kind', 'hw', 'sw', 'type', 'dept', 'coDepts', 'assignee', 'receiver', 'transferer', 'status', 'prev', 'startDate', 'doneDate', 'method', 'result', 'checker', 'prevent', 'hours', 'fault', 'faultNote', 'waits', 'customerOk', 'fit'] as const;
   for (const [i, o] of raw.tickets.entries()) for (const k of keep) assert.deepEqual(d.tickets[i][k], o[k], `${o.no}.${k}`);
-  // 「높음」 6건 → 「긴급」, 목표 기한 2일은 그대로. 나머지 17건의 우선순위 · 목표 기한 · 이력은 그대로.
+  // ‘높음’ 6건 → ‘긴급’, 목표 기한 2일은 그대로. 나머지 17건의 우선순위 · 목표 기한 · 이력은 그대로.
   const high = raw.tickets.filter((t: Ticket) => t.priority === '높음').map((t: Ticket) => t.no);
   assert.equal(high.length, 6);
   for (const [i, o] of raw.tickets.entries()) {
@@ -589,12 +591,12 @@ ok('1차 자료 옮기기 — 1차 판이 실제로 만든 자료(예시 23건)�
   }
   assert.ok(m.notes.some((x) => x.includes('6건') && high.every((no: string) => x.includes(no))));
   assert.deepEqual(d.settings.priorities, [{ name: '긴급', sla: 1 }, { name: '일반', sla: 3 }]);
-  // 옛 대장에서 온 두 건은 대장의 지연여부를 그대로
+  // 기존 대장에서 온 두 건은 대장의 지연여부를 그대로
   const old = d.tickets.filter((t) => t.ledgerFixed);
   assert.deepEqual([old.length, old.map((t) => ledgerVals(t, d.settings).delay)], [2, ['지연없음', '지연없음']]);
-  // 옮긴 자료로 현황 · 대장 · KPI 가 모두 계산된다
+  // 옮긴 데이터로 현황 · 대장 · KPI 가 모두 계산된다
   const s = summarize(d, BASE);
-  assert.deepEqual([s.open.length, s.held.length, s.paused.length, s.incomplete.length], [7, 0, 1, 2]);
+  assert.deepEqual([s.open.length, s.held.length, s.paused.length, s.incomplete.length], [7, 0, 1, 10]);   // 6차: 게이트 칸(구분 · H/W · 재발방지 · 확인자)이 빈 옛 완료 건도 ‘필수 항목이 빈 건’에 잡힌다
   const rows = ledgerRows(d, BASE);
   assert.ok(rows.length === 23 && rows.every((r) => r.length === 26 && ['접수', '진행중', '처리완료'].includes(r[15]) && ['지연없음', '일부지연', '완전지연', '미처리'].includes(r[20])));
   assert.equal(rows.filter((r) => r[15] === '처리완료').length, 16);
@@ -606,15 +608,15 @@ ok('1차 자료 옮기기 — 1차 판이 실제로 만든 자료(예시 23건)�
 
 // ── AI 결과 검증 ────────────────────────────────────────────────
 
-const RAW = '안녕하세요, 달빛 의원 원무과 한 주임입니다.\n오늘 아침부터 1층 안내 데스크 옆 방문자 등록 키오스크가 방문증을 2장씩 뽑습니다. 방문객분들이 헷갈려 하셔서 빨리 봐 주시면 좋겠습니다.\n연락처 010-0000-0000';
-const GOOD = ['접수일: 2026-12-09', '고객사: 달빛 의원', '요청자: 원무과 한 주임', '요청내용: 1층 안내 데스크 옆 방문자 등록 키오스크가 방문증을 2장씩 뽑는다.', '위치: 1층', '상세위치: 안내 데스크 옆', '요청 경로: 메일', '구분: 방문자예약시스템', 'H/W: 방문자 등록 키오스크 V-5', 'S/W: 없음', '요청유형: 오류', '우선순위: 확인 필요', '', '확인 필요 목록', '- 우선순위: 원문에 급한 정도가 분명하지 않음'].join('\n');
+const RAW = '안녕하세요, 미래내과의원 원무과 한 주임입니다.\n오늘 아침부터 1층 안내 데스크 옆 방문자 등록 키오스크가 방문증을 2장씩 뽑습니다. 방문객분들이 헷갈려 하셔서 빨리 봐 주시면 좋겠습니다.\n연락처 010-0000-0000';
+const GOOD = ['접수일: 2026-12-09', '고객사: 미래내과의원', '요청자: 원무과 한 주임', '요청내용: 1층 안내 데스크 옆 방문자 등록 키오스크가 방문증을 2장씩 뽑는다.', '위치: 1층', '상세위치: 안내 데스크 옆', '요청 경로: 메일', '구분: 방문자예약시스템', 'H/W: 방문자 등록 키오스크 V-5', 'S/W: 없음', '요청유형: 오류', '우선순위: 확인 필요', '', '확인 필요 목록', '- 우선순위: 원문에 급한 정도가 분명하지 않음'].join('\n');
 
 ok('항목 뽑기 — 결과 읽기와 접수 칸 채우기', () => {
   const d = sampleData(BASE);
-  const r = parseExtract('1. **접수일**: 2026-12-09\n- 고객사 : 「달빛 의원」\n| 요청 경로 | 메일 |\n요청유형：오류\n고객사: 두 번째는 버린다');
-  assert.deepEqual(r, { 접수일: '2026-12-09', 고객사: '달빛 의원', '요청 경로': '메일', 요청유형: '오류' });
+  const r = parseExtract('1. **접수일**: 2026-12-09\n- 고객사 : ‘미래내과의원’\n| 요청 경로 | 메일 |\n요청유형：오류\n고객사: 두 번째는 버린다');
+  assert.deepEqual(r, { 접수일: '2026-12-09', 고객사: '미래내과의원', '요청 경로': '메일', 요청유형: '오류' });
   const f = fillFromExtract(GOOD, d);
-  assert.deepEqual([f.date, f.customer, f.hw, f.sw, f.type, f.priority, f.channel, f.kind, f.detail], ['2026-12-09', '달빛 의원', '방문자 등록 키오스크 V-5', '', '오류', '', '메일', '방문자예약시스템', '안내 데스크 옆']);
+  assert.deepEqual([f.date, f.customer, f.hw, f.sw, f.type, f.priority, f.channel, f.kind, f.detail], ['2026-12-09', '미래내과의원', '방문자 등록 키오스크 V-5', '', '오류', '', '메일', '방문자예약시스템', '안내 데스크 옆']);
   assert.equal(fillFromExtract(GOOD.replace('우선순위: 확인 필요', '우선순위: 긴급'), d).sla, 1);
   assert.equal(fillFromExtract(GOOD.replace('요청유형: 오류', '요청유형: 개선'), d).type, '개선');
   assert.equal(fillFromExtract(GOOD.replace('구분: 방문자예약시스템', '구분: 주차관제'), d).kind, '');
@@ -626,7 +628,7 @@ ok('항목 뽑기 검증 — 좋은 결과는 통과, 엉터리는 기준마다 
   const failed = (t: string) => runChecks(t, checks).filter((r) => !r.pass).map((r) => r.id);
   assert.deepEqual(failed(GOOD), []);
   assert.equal(retryPrompt(runChecks(GOOD, checks), 1, 2), '');
-  assert.deepEqual(failed(GOOD.replace('고객사: 달빛 의원', '고객사: 달빛 병원')), ['customer']);
+  assert.deepEqual(failed(GOOD.replace('고객사: 미래내과의원', '고객사: 달빛 병원')), ['customer']);
   assert.deepEqual(failed(GOOD.replace('H/W: 방문자 등록 키오스크 V-5', 'H/W: 좌석 예약 키오스크 K-200')), ['hw']);           // 다른 고객사의 장비
   assert.deepEqual(failed(GOOD.replace('구분: 방문자예약시스템', '구분: 유지보수')), ['kind']);                             // 1차의 예시 값은 이제 떨어진다
   assert.deepEqual(failed(GOOD.replace('요청 경로: 메일', '요청 경로: Teams')), ['channel']);
@@ -644,15 +646,15 @@ ok('항목 뽑기 검증 — 좋은 결과는 통과, 엉터리는 기준마다 
   assert.ok(junk.filter((r) => !r.pass).length >= 9);
   assert.ok(retryPrompt(junk, 1, 2).includes('다시 써줘'));
   const prompt = extractPrompt(RAW, d, BASE);
-  assert.ok(prompt.includes('달빛 의원 | H/W: 방문자 등록 키오스크 V-5') && EXTRACT_KEYS.length === 12);
-  // 지시문의 고르는 값이 기준 정보 · 설정을 그대로 따라간다
+  assert.ok(prompt.includes('미래내과의원 | H/W: 방문자 등록 키오스크 V-5') && EXTRACT_KEYS.length === 12);
+  // AI 요청문의 선택 항목이 기준 정보 · 설정을 그대로 따라간다
   assert.ok(prompt.includes('요청 경로: 전화, 문자, 메일, 현장접수, 기타') && prompt.includes('요청유형: 문의, 요청, 오류, 개선') && prompt.includes('우선순위: 긴급, 일반'));
   assert.ok(prompt.includes('구분(시스템 종류): 스마트오피스, 좌석예약시스템, 회의실예약시스템, 방문자예약시스템, 팀즈포탈, ESL시스템, 기타') && !prompt.includes('높음'));
   const changed = extractPrompt(RAW, { ...d, master: { ...d.master, kinds: ['출입통제'] } }, BASE);
   assert.ok(changed.includes('구분(시스템 종류): 출입통제') && !changed.includes('ESL시스템'));
 });
 
-ok('주간 리포트 — 집계가 서로 맞고, 글에 든 수는 모두 자료의 수다', () => {
+ok('주간 리포트 — 집계가 서로 맞고, 글에 든 수는 모두 데이터의 수다', () => {
   const d = sampleData(BASE);
   for (const from of ['2026-12-07', '2026-11-30', '2026-11-23', '2026-11-02']) {
     const w = weekOf(d, from, BASE);
@@ -682,13 +684,13 @@ ok('주간 리포트 — 집계가 서로 맞고, 글에 든 수는 모두 자�
   assert.ok(weeklyText(none, emptyData(), BASE).includes('해당 없음'));
 });
 
-ok('리포트 다듬기 검증 — 자료에 없는 수 · 번호 · 짐작 · 빠진 KPI 를 잡는다', () => {
+ok('리포트 다듬기 검증 — 데이터에 없는 수 · 번호 · 짐작 · 빠진 KPI 를 잡는다', () => {
   const d = sampleData(BASE);
   const w = weekOf(d, '2026-12-07', BASE);
   const checks = polishChecks(w, d, BASE);
   const open = w.overdue[0];
   const kpi = w.kpi.map((k) => `| ${k.name} | ${kpiValue(k)} | ${kpiTarget(k)} | ${kpiMet(k)} |`).join('\n');
-  const good = `한 줄 요약\n이번 주에는 접수가 완료보다 많았습니다. 목표 기한을 넘긴 진행 건을 먼저 챙겨야 합니다.\n\n이번 주 숫자\n| 항목 | 값 |\n|---|---|\n| 접수 | ${w.received.length}건 |\n| 처리완료 | ${w.done.length}건 |\n| 진행 중 | ${w.carried.length}건 |\n\n분기 KPI\n| 지표 | 값 | 목표 | 달성 여부 |\n|---|---|---|---|\n${kpi}\n\n먼저 볼 건\n- ${open.no} ${open.customer} 요청이 목표 기한을 넘겼습니다. 담당 부서의 진행 상황을 확인해 주세요.\n\n다음 주 제안\n1. 목표 기한을 넘긴 건의 담당자와 처리 일정을 다시 정합니다. (승인 필요)\n2. 고객 대기 건은 고객사에 회신을 다시 요청합니다. (승인 필요)\n\n확인 필요\n- 기한을 넘긴 까닭은 자료만으로 알 수 없습니다. 담당자에게 확인해 주세요.`;
+  const good = `한 줄 요약\n이번 주에는 접수가 완료보다 많았습니다. 목표 기한을 넘긴 진행 건을 먼저 챙겨야 합니다.\n\n이번 주 숫자\n| 항목 | 값 |\n|---|---|\n| 접수 | ${w.received.length}건 |\n| 처리완료 | ${w.done.length}건 |\n| 진행 중 | ${w.carried.length}건 |\n\n분기 KPI\n| 지표 | 값 | 목표 | 달성 여부 |\n|---|---|---|---|\n${kpi}\n\n먼저 볼 건\n- ${open.no} ${open.customer} 요청이 목표 기한을 넘겼습니다. 담당 부서의 진행 상황을 확인해 주세요.\n\n다음 주 제안\n1. 목표 기한을 넘긴 건의 담당자와 처리 일정을 다시 정합니다. (승인 필요)\n2. 고객 대기 건은 고객사에 회신을 다시 요청합니다. (승인 필요)\n\n확인 필요\n- 기한을 넘긴 사유은 데이터만으로 알 수 없습니다. 담당자에게 확인해 주세요.`;
   const failed = (t: string) => runChecks(t, checks).filter((r) => !r.pass).map((r) => r.id);
   assert.deepEqual(failed(good), []);
   assert.deepEqual(failed(good.replace(`접수 | ${w.received.length}건`, '접수 | 4321건')), ['numbers']);
@@ -696,41 +698,41 @@ ok('리포트 다듬기 검증 — 자료에 없는 수 · 번호 · 짐작 · �
   assert.deepEqual(failed(good.replace('다시 정합니다. (승인 필요)', '다시 정합니다.')), ['approve']);
   assert.deepEqual(failed(good.replace('먼저 챙겨야 합니다.', '인력이 부족한 것 같습니다.')), ['guess']);
   assert.deepEqual(failed(good.replace('| 재발방지 조치 기록률 |', '| 재발방지 |')), ['kpi']);
-  assert.deepEqual(failed(good.replace('69.6%', '96.9%')), ['numbers']);                // KPI 값을 바꿔 적으면 잡힌다
+  assert.deepEqual(failed(good.replace('69.6%', '96.9%')), ['numbers']);                // KPI 값을 바꿔 입력하면 잡힌다
   assert.deepEqual(failed(good.replace('분기 KPI\n', 'KPI 표\n')), ['titles']);
   assert.ok(failed('접수가 많았습니다.').length >= 4);
 });
 
 // ── 3차: 요청자 답 8가지 ────────────────────────────────────────
 
-ok('3차 ① — 「SLA(일)」은 주말만 뺀다(공휴일 설정은 꺼 둔 것이 처음 값)', () => {
+ok('3차 ① — ‘SLA(일)’은 주말만 뺀다(공휴일 설정은 꺼 둔 것이 기본값)', () => {
   assert.equal(defaultSettings().ledgerHolidays, false);
   assert.equal(emptyData().settings.ledgerHolidays, false);
-  // 금요일이 쉬는 날이어도 처음 값으로는 빼지 않는다: 목 금 월 = 3
-  const t = T({ date: '2026-12-24', status: 'done', startDate: '2026-12-24', doneDate: '2026-12-28', checker: '강가을' });
+  // 금요일이 쉬는 날이어도 기본값으로는 빼지 않는다: 목 금 월 = 3
+  const t = T({ date: '2026-12-24', status: 'done', startDate: '2026-12-24', doneDate: '2026-12-28', checker: '김지훈' });
   assert.equal(ledgerVals(t, S({ holidays: ['2026-12-25'] })).days, 3);
   assert.equal(ledgerRow(t, S({ holidays: ['2026-12-25'] }), BASE)[19], '3');
 });
 
-ok('3차 ⑥ — 처리시작일이 없으면 접수일부터 센다, 새 접수의 처음 값도 접수일', () => {
+ok('3차 ⑥ — 처리시작일이 없으면 접수일부터 센다, 새 접수의 기본값도 접수일', () => {
   // 접수 12-02(수), 완료 12-08(화): 수 목 금 월 화 = 5
-  const t = T({ date: '2026-12-02', status: 'done', startDate: '', doneDate: '2026-12-08', checker: '강가을' });
+  const t = T({ date: '2026-12-02', status: 'done', startDate: '', doneDate: '2026-12-08', checker: '김지훈' });
   assert.equal(startOf(t), '2026-12-02');
   assert.deepEqual(ledgerVals(t, S()), { days: 5, delay: '지연없음', ok: '확인', fit: '적합', fixed: false });
   // 처리시작일이 있으면 그 날부터: 12-07(월) ~ 12-08(화) = 2
   assert.equal(ledgerVals({ ...t, startDate: '2026-12-07' }, S()).days, 2);
   assert.equal(startOf({ date: '2026-12-02', startDate: '2026-12-07' }), '2026-12-07');
-  // 대장의 「처리시작일」 칸에도 접수일이 나간다(대장은 접수일을 자동으로 넣는다)
+  // 대장의 ‘처리시작일’ 칸에도 접수일이 나간다(대장은 접수일을 자동으로 넣는다)
   assert.equal(ledgerRow(t, S(), BASE)[16], '2026-12-02');
   assert.equal(ledgerRow({ ...t, startDate: '2026-12-07' }, S(), BASE)[16], '2026-12-07');
   // 접수일보다 완료일이 앞서면 세지 않는다
   assert.equal(ledgerVals({ ...t, doneDate: '2026-12-01' }, S()).days, null);
-  // 새 접수 — 처음 값은 접수일, 적어 둔 값은 건드리지 않는다
+  // 새 접수 — 기본값은 접수일, 적어 둔 값은 건드리지 않는다
   assert.equal(withStart(T({ date: '2026-12-09', startDate: '' })).startDate, '2026-12-09');
   assert.equal(withStart(T({ date: '2026-12-09', startDate: '2026-12-10' })).startDate, '2026-12-10');
   assert.equal(withStart(T({ date: '', startDate: '' })).startDate, '');
-  // 접수일이 들어간 건은 「처리 중」으로 옮겨도 처리시작일이 바뀌지 않는다
-  const moved = move(withStart(T({ date: '2026-12-07', status: 'assigned', dept: '기술지원팀', assignee: '남보라' })), 'working', '2026-12-09');
+  // 접수일이 들어간 건은 ‘처리 중’으로 옮겨도 처리시작일이 바뀌지 않는다
+  const moved = move(withStart(T({ date: '2026-12-07', status: 'assigned', dept: '기술지원팀', assignee: '이수진' })), 'working', '2026-12-09');
   assert.ok(moved.ok && moved.t.startDate === '2026-12-07');
   // 가져올 때 처리시작일이 빈 줄은 접수일로 넣는다
   const d = emptyData();
@@ -740,9 +742,9 @@ ok('3차 ⑥ — 처리시작일이 없으면 접수일부터 센다, 새 접수
   assert.equal(p.startFilled, 1);
 });
 
-ok('3차 ⑤ — 옛 대장에서 가져온 끝난 건은 날짜를 고쳐도 대장 값 그대로', () => {
+ok('3차 ⑤ — 기존 대장에서 가져온 끝난 건은 날짜를 고쳐도 대장 값 그대로', () => {
   const d = emptyData();
-  const line = ['2026-11-02', '가상 상사', '담당자', '키오스크가 켜지지 않습니다', '', '', '전화', '기타', '', '', '오류', '일반', '기술지원팀', '강가을', '강가을', '처리완료', '2026-11-02', '2026-11-04', '방문', '9', '일부지연', '교체', '', '확인', '', '적합'];
+  const line = ['2026-11-02', '가상 상사', '담당자', '키오스크가 켜지지 않습니다', '', '', '전화', '기타', '', '', '오류', '일반', '기술지원팀', '김지훈', '김지훈', '처리완료', '2026-11-02', '2026-11-04', '방문', '9', '일부지연', '교체', '', '확인', '', '적합'];
   const back = applyLedger(d, parseLedger(toTsv([LEDGER_HEADERS, line]), d), {}, uid);
   const t = back.tickets[0];
   // 날짜로 다시 세면 3일 · 지연없음 · 미확인(확인자 없음) · 부적합이지만, 대장에 적힌 값을 쓴다
@@ -773,10 +775,10 @@ ok('3차 ⑧ — H/W 여러 대: 쉼표로 이어 한 칸에 내보내고, 쉼�
   const line = (hw: string, text: string) => ['2026-12-01', '가상 상사', '담당자', text, '', '', '전화', '기타', hw, '', '오류', '일반', '', '', '', '접수', '', '', '', '', '', '', '', '', '', ''];
   const p = parseLedger(toTsv([LEDGER_HEADERS, line('kiosk , 월패드', '두 대'), line('월패드', '한 대'), line('', '없음')]), d);
   assert.deepEqual(p.rows.map((x) => x.hw), ['kiosk, 월패드', '월패드', '']);
-  assert.deepEqual(p.unknown.map((u) => [u.kind, u.name, u.count]), [['hw', '월패드', 2]]);   // 「kiosk」는 다른 이름으로 이미 안다
+  assert.deepEqual(p.unknown.map((u) => [u.kind, u.name, u.count]), [['hw', '월패드', 2]]);   // ‘kiosk’는 다른 이름으로 이미 안다
   const back = applyLedger(d, p, {}, uid);
   assert.deepEqual(back.tickets.map((t) => t.hw), ['키오스크, 월패드', '월패드', '']);
-  assert.deepEqual(back.master.equips.map((e) => e.name), ['키오스크', '월패드']);              // 「키오스크, 월패드」라는 장비가 생기지 않는다
+  assert.deepEqual(back.master.equips.map((e) => e.name), ['키오스크', '월패드']);              // ‘키오스크, 월패드’라는 장비가 생기지 않는다
   assert.equal(ledgerRows(back, BASE)[0][8], '키오스크, 월패드');
   // 다시 내보내 읽어도 같은 줄
   const again = applyLedger({ ...back, tickets: [] }, parseLedger(toTsv([LEDGER_HEADERS, ...ledgerRows(back, BASE)]), { ...back, tickets: [] }), {}, uid);
@@ -807,13 +809,13 @@ ok('3차 ⑧ — H/W 여러 대: 쉼표로 이어 한 칸에 내보내고, 쉼�
   assert.ok(extractPrompt(RAW, sd, BASE).includes('쉼표로 이어'));
 });
 
-ok('3차 ⑧ — 「처리방법」 처음 값은 방문 · 원격 · 유선 · 메일회신', () => {
+ok('3차 ⑧ — ‘처리방법’ 기본값은 방문 · 원격 · 유선 · 메일회신', () => {
   assert.deepEqual(DEFAULT_METHODS, ['방문', '원격', '유선', '메일회신']);
   assert.deepEqual(emptyData().master.methods, ['방문', '원격', '유선', '메일회신']);
   assert.deepEqual(sampleData(BASE).master.methods, ['방문', '원격', '유선', '메일회신']);
 });
 
-ok('3차 ⑦ — 「구분」이 빈 건을 센다', () => {
+ok('3차 ⑦ — ‘구분’이 빈 건을 센다', () => {
   const d = sampleData(BASE);
   assert.equal(summarize(d, BASE).noKind.length, 0);
   const blanked = { ...d, tickets: d.tickets.map((t, i) => (i < 3 ? { ...t, kind: i === 0 ? ' ' : '' } : t)) };
@@ -824,8 +826,8 @@ ok('3차 ③ — KPI 분모: 비율은 접수 건 전체, 평균처리 소요일
   const d = emptyData();
   const mk = (id: string, p: Partial<Ticket>) => T({ id, date: '2026-12-01', ...p });
   d.tickets = [
-    mk('a', { status: 'done', startDate: '2026-12-01', doneDate: '2026-12-01', checker: '강가을', prevent: '점검' }),   // 1일
-    mk('b', { status: 'done', startDate: '2026-12-01', doneDate: '2026-12-07', checker: '강가을' }),                   // 5일
+    mk('a', { status: 'done', startDate: '2026-12-01', doneDate: '2026-12-01', checker: '김지훈', prevent: '점검' }),   // 1일
+    mk('b', { status: 'done', startDate: '2026-12-01', doneDate: '2026-12-07', checker: '김지훈' }),                   // 5일
     mk('c', { status: 'working', startDate: '2026-12-01' }),                                                            // 끝나지 않음
     mk('d', { status: 'received' }),                                                                                    // 끝나지 않음
   ];
@@ -891,9 +893,9 @@ ok('3차 · 4차 — 날을 수로 바꿔 세어도 목표 기한 계산은 하�
   assert.deepEqual([slaOf(both, S(), '2026-12-09').waited, slaOf({ ...both, holds: [] }, S(), '2026-12-09').waited, slaOf({ ...both, waits: [] }, S(), '2026-12-09').waited], [6, 3, 4]);
 });
 
-// ── 3차: 2차 자료 옮기기 ─────────────────────────────────────────
+// ── 3차: 2차 데이터 옮기기 ─────────────────────────────────────────
 
-ok('2차 자료 옮기기 — 요청 · 설정은 한 칸도 바뀌지 않고, 처리방법에 없는 값만 더한다(4차까지 한 번에 온다)', () => {
+ok('2차 데이터 옮기기 — 요청 · 설정은 한 칸도 바뀌지 않고, 처리방법에 없는 값만 더한다(4차까지 한 번에 온다)', () => {
   assert.equal(DATA_V, 4);
   // scripts/fixtures/v2-sample.json = 2차 커밋(8936d0d)의 sampleData('2026-12-09') 를 그대로 떠 둔 것
   const raw = JSON.parse(readFileSync(new URL('./fixtures/v2-sample.json', import.meta.url), 'utf-8'));
@@ -901,32 +903,32 @@ ok('2차 자료 옮기기 — 요청 · 설정은 한 칸도 바뀌지 않고, �
   assert.equal(raw.v, 2);
   const m = migrate(raw, BASE);
   assert.ok(m.changed);
-  assert.deepEqual(raw, before);                                     // 넣은 자료를 고치지 않는다
+  assert.deepEqual(raw, before);                                     // 넣은 데이터를 고치지 않는다
   assert.equal(m.data.v, 4);
   assert.deepEqual(m.data.tickets, before.tickets);                  // 요청 23건 그대로
-  // 설정 그대로 — 4차가 더한 것(머리 줄의 필수 표시, 보관 · 덜어 낸 기록 빈 목록)만 다르다
+  // 설정 그대로 — 4차가 더한 것(제목 행의 필수 표시, 보관 · 덜어 낸 기록 빈 목록)만 다르다
   assert.deepEqual({ ...m.data.settings, headers: null, archives: null, pruned: null }, { ...before.settings, headers: null, archives: null, pruned: null });
   assert.deepEqual([m.data.settings.headers, m.data.settings.archives, m.data.settings.pruned], [LEDGER_HEADERS, [], []]);
   assert.deepEqual({ ...m.data.master, methods: null }, { ...before.master, methods: null });
   assert.deepEqual(before.master.methods, ['원격', '유선', '방문']);
   assert.deepEqual(m.data.master.methods, ['방문', '원격', '유선', '메일회신']);
-  assert.ok(m.notes.some((x) => x.includes('「메일회신」') && !x.includes('「방문」')));   // 더한 값만 알린다
+  assert.ok(m.notes.some((x) => x.includes('‘메일회신’') && !x.includes('‘방문’')));   // 더한 값만 알린다
   // 다시 옮기면 그대로다
   const again = migrate(m.data, BASE);
   assert.deepEqual([again.changed, again.notes.length], [false, 0]);
   assert.equal(again.data, m.data);
-  // 대장에 나가는 줄 — 처리시작일이 빈 건의 「처리시작일」 칸만 접수일로 채워진다(나머지 칸은 같다)
+  // 대장에 나가는 줄 — 처리시작일이 빈 건의 ‘처리시작일’ 칸만 접수일로 채워진다(나머지 칸은 같다)
   const out = ledgerRows(m.data, BASE);
   const sorted = [...before.tickets].sort((a: Ticket, b: Ticket) => a.date.localeCompare(b.date) || a.no.localeCompare(b.no));
   sorted.forEach((t: Ticket, i: number) => { assert.equal(out[i][16], t.startDate || t.date); assert.equal(out[i][8], t.hw); });
 });
 
-ok('2차 자료 옮기기 — 쓰던 처리방법은 남고, 처리시작일이 빈 끝난 건과 공휴일 설정을 알린다', () => {
+ok('2차 데이터 옮기기 — 쓰던 처리방법은 남고, 처리시작일이 빈 끝난 건과 공휴일 설정을 알린다', () => {
   const d = JSON.parse(JSON.stringify({ ...emptyData(), v: 2 }));
   d.master.methods = ['원격', '택배', '유선'];
   d.settings.ledgerHolidays = true;
   d.tickets = [
-    T({ id: 'a', no: 'AS-2612-001', date: '2026-12-01', status: 'done', startDate: '', doneDate: '2026-12-03', method: '택배', result: '교체', hours: 1, dept: '기술지원팀', assignee: '남보라' }),
+    T({ id: 'a', no: 'AS-2612-001', date: '2026-12-01', status: 'done', startDate: '', doneDate: '2026-12-03', method: '택배', result: '교체', hours: 1, dept: '기술지원팀', assignee: '이수진' }),
     T({ id: 'b', no: 'AS-2612-002', date: '2026-12-01', status: 'done', startDate: '', doneDate: '2026-12-03', ledgerFixed: true, daysFixed: 8, delayFixed: '일부지연' }),   // 대장 값 유지 — 다시 세지 않는다
     T({ id: 'c', no: 'AS-2612-003', date: '2026-12-01', status: 'working', startDate: '' }),
   ];
@@ -941,7 +943,7 @@ ok('2차 자료 옮기기 — 쓰던 처리방법은 남고, 처리시작일이 
   // 처리방법이 이미 네 가지면 그 알림은 없다
   const full = migrate({ ...JSON.parse(JSON.stringify({ ...emptyData(), v: 2 })) }, BASE);
   assert.ok(!full.notes.some((x) => x.includes('처리방법')));
-  // 1차 자료도 한 번에 4차까지 온다
+  // 1차 데이터도 한 번에 4차까지 온다
   const v1 = JSON.parse(readFileSync(new URL('./fixtures/v1-sample.json', import.meta.url), 'utf-8'));
   const m1 = migrate(v1, BASE);
   assert.deepEqual([m1.data.v, m1.data.master.methods.includes('메일회신'), m1.data.tickets.length, m1.data.settings.headers], [4, true, v1.tickets.length, LEDGER_HEADERS]);
@@ -981,7 +983,7 @@ await okA('엑셀 읽기 — 다른 프로그램이 만든 파일 두 가지(ope
     assert.deepEqual(memo.rows, [['시험용으로 지어낸 대장입니다'], ['123']], name);
     const sh = await wb.read(1);
     assert.deepEqual(sh.lines, [1, 3, 4, 5, 6, 7, 8, 9], name);              // 2번째 줄은 빈 줄
-    assert.deepEqual(sh.rows[1], LEDGER_HEADERS_V3, name);          // 시험용 파일의 머리 줄은 3차 모양(「요청자」에만 표시) 그대로 둔다 — 표시가 달라도 읽히는지 본다
+    assert.deepEqual(sh.rows[1], LEDGER_HEADERS_V3, name);          // 시험용 파일의 제목 행은 3차 모양(‘요청자’에만 표시) 그대로 둔다 — 표시가 달라도 읽히는지 본다
     // 날짜 서식 세 가지(yyyy-mm-dd · yyyy"년" m"월" d"일" · m/d/yyyy)가 모두 날짜로 읽힌다
     assert.deepEqual(sh.rows.slice(2, 7).map((r) => r[0]), ['2026-11-02', '2026-11-04', '2026-11-09', '2026-11-16', '2026-11-20'], name);
     assert.equal(sh.rows[2][8], '키오스크, 월패드', name);
@@ -1004,18 +1006,18 @@ await okA('엑셀 읽기 — 다른 프로그램이 만든 파일 두 가지(ope
   }
 });
 
-await okA('엑셀 읽기 — 가상 대장 1,500줄: 건수 · 날짜 · 쉼표 장비 · 빈 칸 · 대장 값 · 번호 · 저장 크기', async () => {
+await okA('엑셀 읽기 — 가상 대장 1,500줄: 건수 · 날짜 · 쉼표 장비 · 미입력 항목 · 대장 값 · 번호 · 저장 크기', async () => {
   const N = 1500;
   const made = ledgerWorkbook(N);
   const t0 = performance.now();
   const wb = await openXlsx(new Uint8Array(made));
   assert.deepEqual(wb.sheets.map((s) => s.name), ['안내', 'AS대장']);
-  // 첫 시트는 대장이 아니다(머리 줄 없음) — 화면은 머리 줄이 있는 첫 시트를 고른다
+  // 첫 시트는 대장이 아니다(제목 행 없음) — 화면은 제목 행이 있는 첫 시트를 고른다
   const guide = await wb.read(0);
   assert.equal(parseLedgerTable(guide.rows, emptyData(), { lines: guide.lines }).headerFound, false);
   const sh = await wb.read(1);
   const t1 = performance.now();
-  assert.equal(sh.rows.length, N + 2);                               // 제목 줄 + 머리 줄 + 1,500줄(빈 줄은 뺀다)
+  assert.equal(sh.rows.length, N + 2);                               // 제목 줄 + 제목 행 + 1,500줄(빈 줄은 뺀다)
   assert.deepEqual([sh.lines[0], sh.lines[1], sh.lines[2], sh.lines[N + 1]], [1, 3, 4, N + 3]);
   const d = emptyData();
   const p = parseLedgerTable(sh.rows, d, { lines: sh.lines, date1904: wb.date1904 });
@@ -1035,11 +1037,11 @@ await okA('엑셀 읽기 — 가상 대장 1,500줄: 건수 · 날짜 · 쉼표 
   });
   assert.equal(p.rows.filter((t) => /^\d{4}\.\d/.test(cellText(src[p.rows.indexOf(t)][0]))).length, 115);   // 글로 적은 날짜 115줄
   assert.equal(p.rows.filter((t) => splitEquip(t.hw).length === 2).length, 150);                              // 쉼표로 이은 두 대
-  assert.equal(p.rows.filter((t) => !t.hw).length, 375);                                                      // H/W 빈 칸
-  assert.equal(p.rows.filter((t) => !t.kind).length, 214);                                                    // 「구분」 빈 칸
-  assert.equal(p.startFilled, 167);                                                                          // 처리시작일 빈 칸
+  assert.equal(p.rows.filter((t) => !t.hw).length, 375);                                                      // H/W 미입력 항목
+  assert.equal(p.rows.filter((t) => !t.kind).length, 214);                                                    // ‘구분’ 미입력 항목
+  assert.equal(p.startFilled, 167);                                                                          // 처리시작일 미입력 항목
   assert.deepEqual(['done', 'working', 'held'].map((s) => p.rows.filter((t) => t.status === s).length), [1440, 30, 30]);
-  // 끝난 1,440건은 대장에 적혀 있던 「SLA(일)」을 그대로 둔다(날짜로 다시 센 값과 다른 줄이 있다)
+  // 끝난 1,440건은 대장에 적혀 있던 ‘SLA(일)’을 그대로 둔다(날짜로 다시 센 값과 다른 줄이 있다)
   const done = p.rows.filter((t) => t.status === 'done');
   assert.ok(done.every((t) => t.ledgerFixed && t.daysFixed === (p.rows.indexOf(t) % 6) + 1));
   assert.ok(done.some((t) => networkDays(t.startDate, t.doneDate) !== t.daysFixed));
@@ -1064,20 +1066,20 @@ await okA('엑셀 읽기 — 가상 대장 1,500줄: 건수 · 날짜 · 쉼표 
   const out = ledgerRows(back, BASE);
   assert.equal(out.length, N);
   assert.equal(out.filter((r) => r[8].includes(', ')).length, 150);
-  // 같은 파일을 한 번 더 올리면 모두 「이미 있음」
+  // 같은 파일을 한 번 더 올리면 모두 ‘이미 있음’
   const again = parseLedgerTable(sh.rows, back, { lines: sh.lines });
   assert.deepEqual([again.rows.length, again.skipped.length, again.skipped.every((s) => s.kind === 'dup')], [0, N, true]);
-  // 저장 크기 — 어림 한도 안에 든다
+  // 저장 크기 — 최대 용량 안에 든다
   const chars = sizeOf('ahp05_data', back);
   const room = roomFor(0, 0, chars);
   assert.ok(room.fits && !room.near, `저장 크기 ${chars}`);
   const sum0 = performance.now();
   summarize(back, BASE); kpiOf(back, '2025-Q3'); byUrgency(back.tickets.filter((t) => t.status !== 'done'), back.settings, BASE);
   const sum1 = performance.now();
-  console.log(`    1,500줄: 파일 ${made.length}바이트 · 풀어 읽기 ${Math.round(t1 - t0)}ms · 대장으로 읽기 ${Math.round(t2 - t1)}ms · 넣기 ${Math.round(t3 - t2)}ms · 집계 ${Math.round(sum1 - sum0)}ms · 저장 ${chars}자(${fmtSize(chars)}, 어림 한도의 ${room.pct}%)`);
+  console.log(`    1,500줄: 파일 ${made.length}바이트 · 풀어 읽기 ${Math.round(t1 - t0)}ms · 대장으로 읽기 ${Math.round(t2 - t1)}ms · 넣기 ${Math.round(t3 - t2)}ms · 집계 ${Math.round(sum1 - sum0)}ms · 저장 ${chars}자(${fmtSize(chars)}, 최대 용량의 ${room.pct}%)`);
 });
 
-await okA('엑셀 읽기 — 머리 줄 찾기 · 접수번호 겹침 · 건너뛴 까닭 · 1904 날짜 체계', async () => {
+await okA('엑셀 읽기 — 제목 행 찾기 · 접수번호 겹침 · 건너뛴 사유 · 1904 날짜 체계', async () => {
   const d = emptyData();
   d.tickets = [T({ id: 'old', no: 'AS-2612-001', date: '2026-12-01', content: '이미 있는 요청' })];
   const row = (date: Cell, text: string, extra: Partial<Record<number, Cell>> = {}): Cell[] => { const r: Cell[] = [date, '가상 상사', '담당자', text, null, null, '전화', '기타', null, null, '오류', '일반', null, null, null, '접수', null, null, null, null, null, null, null, null, null, null, null]; for (const [k, v] of Object.entries(extra)) r[Number(k)] = v as Cell; return r; };
@@ -1092,27 +1094,27 @@ await okA('엑셀 읽기 — 머리 줄 찾기 · 접수번호 겹침 · 건너�
     row({ date: '2026-12-03' }, '고객사가 빈 줄', { 1: null }),
     row({ date: '2026-12-03' }, '', {}),
     row({ date: '2026-12-03' }, '완료인데 완료일 없음', { 15: '처리완료' }),
-    row({ date: '2026-12-01' }, '이미 있는 요청', { 1: '푸른별 제조' }),
+    row({ date: '2026-12-01' }, '이미 있는 요청', { 1: '한빛정밀' }),
   ] }], { date1904: true });
   const wb = await openXlsx(new Uint8Array(made));
   assert.equal(wb.date1904, true);
   const sh = await wb.read(0);
   const p = parseLedgerTable(sh.rows, d, { lines: sh.lines, date1904: wb.date1904 });
-  assert.deepEqual([p.headerFound, p.headerLine, p.total, p.rows.length], [true, 4, 9, 4]);   // 제목 두 줄 · 빈 줄 아래의 머리 줄
+  assert.deepEqual([p.headerFound, p.headerLine, p.total, p.rows.length], [true, 4, 9, 4]);   // 제목 두 줄 · 빈 줄 아래의 제목 행
   assert.deepEqual(p.rows.map((t) => t.date), ['2026-12-01', '2026-12-01', '2026-12-02', '2026-12-02']);   // 1904 체계의 일련번호
   assert.deepEqual(p.skipped.map((s) => [s.line, s.kind]), [[9, 'date'], [10, 'customer'], [11, 'content'], [12, 'done'], [13, 'dup']]);
   assert.deepEqual(p.renumbered, [{ line: 5, no: 'AS-2612-001' }, { line: 7, no: 'AS-2612-007' }]);
   const back = applyLedger(d, p, {}, uid);
   assert.deepEqual(back.tickets.map((t) => t.no), ['AS-2612-001', 'AS-2612-008', 'AS-2612-007', 'AS-2612-009', 'AS-2612-010']);   // 겹친 번호는 새 번호, 파일의 번호는 그대로
-  // 붙여 넣은 글도 같은 규칙으로 머리 줄을 찾는다
+  // 붙여 넣은 글도 같은 규칙으로 제목 행을 찾는다
   const pasted = parseLedger(toTsv([['AS 대장'], LEDGER_HEADERS, ['2026-12-05', '가상 상사', '담당자', '붙여 넣은 줄']]), d);
   assert.deepEqual([pasted.headerFound, pasted.headerLine, pasted.rows.length], [true, 2, 1]);
-  // 머리 줄이 처음 20줄 안에 없으면 찾지 않는다(칸 순서대로 읽는다)
+  // 제목 행이 처음 20줄 안에 없으면 찾지 않는다(칸 순서대로 읽는다)
   const far = parseLedgerTable([...Array.from({ length: HEAD_SCAN }, () => ['안내']), LEDGER_HEADERS], d);
   assert.equal(far.headerFound, false);
 });
 
-await okA('엑셀 읽기 — 엑셀 파일이 아니면 까닭을 알리고 멈춘다', async () => {
+await okA('엑셀 읽기 — 엑셀 파일이 아니면 사유을 알리고 멈춘다', async () => {
   const fails = async (buf: Uint8Array, word: string) => { await assert.rejects(() => openXlsx(buf), (e: unknown) => e instanceof XlsxError && e.message.includes(word)); };
   await fails(new TextEncoder().encode('접수일\t고객사\n2026-12-01\t가상 상사\n'), '엑셀 파일(.xlsx)이 아닙니다');
   await fails(new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1, 0, 0, 0, 0]), '옛 형식(.xls)');
@@ -1136,10 +1138,10 @@ ok('저장 공간 — 크기를 계산해 들어가는지 · 가까운지 · 넘
   assert.deepEqual([fmtBytes(137804), fmtBytes(9614)], ['0.1MB', '9KB']);
 });
 
-// 화면에 내는 지시문은 채점기 60점 이상(수업 사이트의 엔진을 시험에서만 빌려 쓴다)
+// 화면에 내는 AI 요청문은 채점기 60점 이상(수업 사이트의 엔진을 시험에서만 빌려 쓴다)
 // ── 4차 ─────────────────────────────────────────────────────────
 
-ok('4차 — 「보류」도 목표 기한을 멈춘다(고객 대기와 같은 방식), 대장에 나가는 값은 그대로', () => {
+ok('4차 — ‘보류’도 목표 기한을 멈춘다(고객 대기와 같은 방식), 대장에 나가는 값은 그대로', () => {
   const s = S();
   // 12-01(화) 접수 · 목표 3일. 12-09(수) 기준 영업일 6일이 지났다
   const t0 = T({ date: '2026-12-01', sla: 3 });
@@ -1151,8 +1153,8 @@ ok('4차 — 「보류」도 목표 기한을 멈춘다(고객 대기와 같은 
   const held = slaOf(h.t, s, BASE);
   assert.deepEqual([held.elapsed, held.waited, held.net, held.over, held.paused, held.due], [6, 5, 1, 0, true, null]);
   assert.equal(urgency(h.t, s, BASE), 'paused');
-  assert.deepEqual(slaOf(h.t, s, '2026-12-30').net, 1);                     // 날이 더 지나도 쓴 날은 늘지 않는다
-  assert.equal(ledgerRow(h.t, s, BASE)[15], '보류');                         // 대장의 상태는 그대로 「보류」
+  assert.deepEqual(slaOf(h.t, s, '2026-12-30').net, 1);                     // 날이 더 지나도 소요일은 늘지 않는다
+  assert.equal(ledgerRow(h.t, s, BASE)[15], '보류');                         // 대장의 상태는 그대로 ‘보류’
   // 12-04 에 풀면 12-03 · 12-04 이틀을 빼고 다시 센다 → 기한은 12-08
   const r = move(h.t, 'received', '2026-12-04');
   assert.ok(r.ok);
@@ -1160,9 +1162,9 @@ ok('4차 — 「보류」도 목표 기한을 멈춘다(고객 대기와 같은 
   const rel = slaOf(r.t, s, BASE);
   assert.deepEqual([rel.elapsed, rel.waited, rel.net, rel.over, rel.paused, rel.due], [6, 2, 4, 1, false, '2026-12-08']);
   assert.equal(urgency(r.t, s, BASE), 'late');
-  assert.equal(ledgerRow(r.t, s, BASE, true)[31], '2');                     // 앱 전용 칸 「기한 멈춤(일)」
+  assert.equal(ledgerRow(r.t, s, BASE, true)[31], '2');                     // 추가 항목 ‘기한 멈춤(일)’
   assert.equal(LEDGER_EXTRA[5], '기한 멈춤(일)');
-  // 끝난 건 — 보류로 둔 날을 빼고 넘겼는지 본다. 대장의 「SLA(일)」 · 「지연여부」는 보류와 상관없다
+  // 끝난 건 — 보류로 둔 날을 빼고 넘겼는지 본다. 대장의 ‘SLA(일)’ · ‘지연여부’는 보류와 상관없다
   const done = T({ date: '2026-11-23', sla: 3, status: 'done', startDate: '2026-11-23', doneDate: '2026-12-03', holds: [{ from: '2026-11-24', to: '2026-11-30', note: '' }] });
   assert.deepEqual([slaOf(done, s, BASE).waited, slaOf(done, s, BASE).over, slaOf({ ...done, holds: [] }, s, BASE).over], [4, 1, 5]);
   assert.deepEqual(ledgerVals(done, s), ledgerVals({ ...done, holds: [] }, s));
@@ -1172,7 +1174,7 @@ ok('4차 — 「보류」도 목표 기한을 멈춘다(고객 대기와 같은 
   const wh = w.ok ? move(w.t, 'held', '2026-12-03') : w;
   assert.ok(wh.ok);
   if (wh.ok) assert.deepEqual([slaOf(wh.t, s, BASE).waited, slaOf(wh.t, s, BASE).net, slaOf(wh.t, s, BASE).paused], [5, 1, true]);
-  // 현황 — 보류 건은 「고객 대기」 수에 섞이지 않는다
+  // 현황 — 보류 건은 ‘고객 대기’ 수에 섞이지 않는다
   const sum = summarize({ ...emptyData(), tickets: [{ ...h.t, id: 'h' }, ...(w.ok ? [{ ...w.t, id: 'w', no: 'AS-2612-002' }] : [])] }, BASE);
   assert.deepEqual([sum.paused.map((x) => x.id), sum.held.map((x) => x.id), sum.late.length], [['w'], ['h'], 0]);
   // 주간 리포트 글도 같은 말을 한다
@@ -1180,13 +1182,13 @@ ok('4차 — 「보류」도 목표 기한을 멈춘다(고객 대기와 같은 
   assert.ok(/5\. 보류 \d+건 \(목표 기한 계산을 멈춘 건\)/.test(text) && text.includes('고객 대기 · 보류 기간 제외') && !text.includes('목표 기한은 계속'));
 });
 
-ok('4차 — 대장 머리 줄: 필수 일곱 칸에 모두 같은 표시(*), 표시가 있든 없든 읽는다', () => {
+ok('4차 — 대장 제목 행: 필수 일곱 칸에 모두 같은 표시(*), 표시가 있든 없든 읽는다', () => {
   assert.equal(REQUIRED_MARK, '*');
   assert.deepEqual(REQUIRED_HEADS, ['접수일', '고객사', '요청자', '요청내용', '요청유형', '접수자', '이관자']);
   const starred = LEDGER_HEADERS.filter((h) => h.endsWith('*'));
   assert.deepEqual(starred, REQUIRED_HEADS.map((h) => h + '*'));
   assert.ok(LEDGER_HEADERS.every((h) => !h.slice(0, -1).includes('*')));
-  assert.deepEqual(LEDGER_HEADERS.map((h) => h.replace('*', '')), LEDGER_HEADERS_V3.map((h) => h.replace('*', '')));   // 칸 이름과 순서는 그대로
+  assert.deepEqual(LEDGER_HEADERS.map((h) => h.replace('*', '')), LEDGER_HEADERS_V3.map((h) => h.replace('*', '')));   // 항목명과 순서는 그대로
   assert.deepEqual([defaultSettings().headers, emptyData().settings.headers, sampleData(BASE).settings.headers], [LEDGER_HEADERS, LEDGER_HEADERS, LEDGER_HEADERS]);
   assert.deepEqual(ledgerHead(S()).slice(0, 4), ['접수일*', '고객사*', '요청자*', '요청내용*']);
   const d = sampleData(BASE);
@@ -1207,13 +1209,13 @@ ok('4차 — 대장 머리 줄: 필수 일곱 칸에 모두 같은 표시(*), �
   }
 });
 
-ok('4차 — 접수번호는 대장 26칸 뒤 앱 전용 칸의 첫 칸, 다시 올리면 같은 건으로 알아본다', () => {
+ok('4차 — 접수번호는 AS대장 26개 항목 뒤 추가 항목의 첫 칸, 다시 올리면 같은 건으로 알아본다', () => {
   const d = sampleData(BASE);
   const wideSet = { ...d.settings, ledgerExtra: true };
   const head = ledgerHead(wideSet);
   assert.deepEqual([head.length, head.indexOf(NO_HEADER), NO_HEADER], [32, 26, '접수번호']);
   assert.ok(!ledgerHead(d.settings).includes(NO_HEADER));
-  assert.ok(ledgerRows(d, BASE).every((r) => !r.some((c) => /^AS-\d{4}-\d{3}$/.test(c))));   // 26칸에는 번호가 없다
+  assert.ok(ledgerRows(d, BASE).every((r) => !r.some((c) => /^AS-\d{4}-\d{3}$/.test(c))));   // 26개 항목에는 번호가 없다
   const wide = ledgerRows(d, BASE, '', '', true);
   // ① 그대로 다시 올리면 한 건도 늘지 않는다
   const same = parseLedger(toTsv([head, ...wide]), d);
@@ -1223,13 +1225,13 @@ ok('4차 — 접수번호는 대장 26칸 뒤 앱 전용 칸의 첫 칸, 다시 
   const edited = wide.map((r) => r.map((c, i) => (i === 3 ? c + ' (파일에서 고침)' : i === 2 ? c + ' 님' : c)));
   const p2 = parseLedger(toTsv([head, ...edited]), d);
   assert.deepEqual([p2.rows.length, p2.skipped.filter((x) => x.kind === 'same').length], [0, 23]);
-  assert.ok(p2.skipped.every((x) => x.why.includes('덮어쓰지 않습니다') && x.why.includes('요청내용이 지금 자료와 다릅니다')));
+  assert.ok(p2.skipped.every((x) => x.why.includes('덮어쓰지 않습니다') && x.why.includes('요청내용이 지금 데이터와 다릅니다')));
   assert.ok(!same.skipped.some((x) => x.why.includes('다릅니다')));
   assert.deepEqual(applyLedger(d, p2, {}, uid).tickets, d.tickets);
-  // 견줌: 접수번호 칸이 없으면(26칸) 고친 줄은 새 건으로 읽힌다 — 번호가 있어야 같은 건임을 안다
+  // 견줌: 접수번호 칸이 없으면(26개 항목) 고친 줄은 새 건으로 읽힌다 — 번호가 있어야 같은 건임을 안다
   const p26 = parseLedger(toTsv([ledgerHead(d.settings), ...edited.map((r) => r.slice(0, 26))]), d);
   assert.equal(p26.rows.length, 23);
-  // ③ 머리 줄 없이 32칸을 붙여도 27번째 칸의 번호를 읽는다
+  // ③ 제목 행 없이 32개 항목을 붙여도 27번째 칸의 번호를 읽는다
   const bare = parseLedger(toTsv(edited), d);
   assert.deepEqual([bare.headerFound, bare.rows.length, bare.skipped.filter((x) => x.kind === 'same').length], [false, 0, 23]);
   // ④ 번호는 같은데 접수일이나 고객사가 다르면 다른 건이다 — 넣되 새 번호를 붙인다(3차와 같다)
@@ -1254,10 +1256,10 @@ ok('4차 — 접수번호는 대장 26칸 뒤 앱 전용 칸의 첫 칸, 다시 
 
 ok('4차 — S/W 도 여러 개: 쉼표로 이어 한 칸에 내보내고, 쉼표로 나눠 읽는다(옛 한 개짜리 값은 한 개 목록)', () => {
   const s = S();
-  // 옛 자료의 한 개짜리 값은 그대로 한 개 목록이다
+  // 옛 데이터의 한 개짜리 값은 그대로 한 개 목록이다
   assert.deepEqual([splitEquip('좌석예약 관리자 웹'), joinEquip(['좌석예약 관리자 웹']), ledgerRow(T({ sw: '좌석예약 관리자 웹' }), s, BASE)[9]], [['좌석예약 관리자 웹'], '좌석예약 관리자 웹', '좌석예약 관리자 웹']);
   assert.equal(ledgerRow(T({ sw: joinEquip(['관리자 웹 2.0', '알림 앱 1.3']) }), s, BASE)[9], '관리자 웹 2.0, 알림 앱 1.3');
-  // 예시 자료에 S/W 두 개짜리 요청이 있고, 대장에 한 칸으로 나간다
+  // 예시 데이터에 S/W 두 개짜리 요청이 있고, 대장에 한 칸으로 나간다
   const sd = sampleData(BASE);
   const two = sd.tickets.filter((t) => splitEquip(t.sw).length === 2);
   assert.equal(two.length, 1);
@@ -1273,7 +1275,7 @@ ok('4차 — S/W 도 여러 개: 쉼표로 이어 한 칸에 내보내고, 쉼�
   assert.deepEqual(p.unknown.map((u) => [u.kind, u.name, u.count]), [['sw', '알림 앱 1.3', 2]]);
   const back = applyLedger(d, p, {}, uid);
   assert.deepEqual(back.tickets.map((t) => t.sw), ['관리자 웹 2.0, 알림 앱 1.3', '알림 앱 1.3', '']);
-  assert.deepEqual(back.master.equips.map((e) => [e.kind, e.name]), [['sw', '관리자 웹 2.0'], ['sw', '알림 앱 1.3']]);   // 「관리자 웹 2.0, 알림 앱 1.3」이라는 S/W 가 생기지 않는다
+  assert.deepEqual(back.master.equips.map((e) => [e.kind, e.name]), [['sw', '관리자 웹 2.0'], ['sw', '알림 앱 1.3']]);   // ‘관리자 웹 2.0, 알림 앱 1.3’이라는 S/W 가 생기지 않는다
   assert.equal(ledgerRows(back, BASE)[0][9], '관리자 웹 2.0, 알림 앱 1.3');
   // 기준 정보 — 여러 개 가운데 그 S/W 만 센다 · 바꾼다, 이름에 쉼표는 받지 않는다
   const [web, app] = back.master.equips;
@@ -1296,7 +1298,7 @@ ok('4차 — S/W 도 여러 개: 쉼표로 이어 한 칸에 내보내고, 쉼�
   assert.ok(extractPrompt(RAW, sd, BASE).includes('H/W 나 S/W 가 여러 개면'));
 });
 
-ok('4차 — 기준 정보 한꺼번에 올리기: 새로 · 이미 있음 · 건너뜀을 가르고, 있던 값은 바꾸지 않는다', () => {
+ok('4차 — 기준 정보 일괄 등록: 새로 · 이미 있음 · 건너뜀을 가르고, 있던 값은 바꾸지 않는다', () => {
   const d = emptyData();
   d.master.customers = [{ id: 'c1', name: '가상 상사', aliases: [] }];
   d.master.equips = [{ id: 'e1', customer: '가상 상사', kind: 'hw', name: '키오스크 K-1', location: '본관', detail: '로비', aliases: ['KIOSK'] }];
@@ -1327,14 +1329,14 @@ ok('4차 — 기준 정보 한꺼번에 올리기: 새로 · 이미 있음 · �
   assert.ok(why(10).includes('쉼표') && why(11).includes('종류') && why(11).includes('펌웨어') && why(12).includes('고객사가 비어'));
   assert.deepEqual(plan.rows.find((r) => r.line === 4)!.customer, '가상 상사');
   assert.deepEqual([plan.rows.find((r) => r.line === 7)!.newCustomer, plan.rows.find((r) => r.line === 5)!.newCustomer], [true, false]);
-  assert.deepEqual(d, before);                                           // 읽기만으로는 자료가 바뀌지 않는다
+  assert.deepEqual(d, before);                                           // 읽기만으로는 데이터가 바뀌지 않는다
   const out = applyBulk(d, plan, uid);
   assert.deepEqual(d, before);
   assert.deepEqual(out.master.customers.map((c) => c.name), ['가상 상사', '새 학원', '두 번째 의원']);
   assert.deepEqual(out.master.customers[0], before.master.customers[0]);
   assert.deepEqual(out.master.equips[0], before.master.equips[0]);       // 있던 장비는 위치도 그대로
   assert.deepEqual(out.master.equips.slice(1).map((e) => [e.customer, e.kind, e.name, e.location, e.detail, e.aliases]), [
-    ['가상 상사', 'sw', '예약 관리자 웹 2.1', '', '', ['관리자웹']],       // 제 이름과 같은 「다른 이름」은 버린다
+    ['가상 상사', 'sw', '예약 관리자 웹 2.1', '', '', ['관리자웹']],       // 제 이름과 같은 ‘다른 이름’은 버린다
     ['새 학원', 'hw', '출입 패널 P-3', '1층', '현관', []],
     ['가상 상사', 'sw', '키오스크 K-1', '', '', []],
   ]);
@@ -1345,7 +1347,7 @@ ok('4차 — 기준 정보 한꺼번에 올리기: 새로 · 이미 있음 · �
   const again = planBulk(table, out);
   assert.deepEqual([again.newCustomers, again.newEquips, again.exists, again.skipped], [[], 0, 8, 3]);
   assert.deepEqual(applyBulk(out, plan, uid).master, out.master);
-  // 머리 줄이 없으면 정해 둔 순서로, 머리 줄이 있으면 칸 이름으로(순서가 달라도) 읽는다
+  // 제목 행이 없으면 정해 둔 순서로, 제목 행이 있으면 항목명으로(순서가 달라도) 읽는다
   const bare = planBulk([['가상 상사', 'S/W', '알림 앱 3.0']], d);
   assert.deepEqual([bare.headerFound, bare.newEquips, bare.rows[0].kind, bare.rows[0].line], [false, 1, 'sw', 1]);
   const swapped = planBulk([['장비명', '고객사명', '구분'], ['알림 앱 3.0', '가상 상사', '소프트웨어']], d);
@@ -1356,12 +1358,12 @@ ok('4차 — 기준 정보 한꺼번에 올리기: 새로 · 이미 있음 · �
   assert.deepEqual(planBulk([], d).total, 0);
 });
 
-await okA('4차 — 기준 정보 한꺼번에 올리기: 엑셀 파일(.xlsx)로도 같은 결과', async () => {
+await okA('4차 — 기준 정보 일괄 등록: 엑셀 파일(.xlsx)로도 같은 결과', async () => {
   const d = emptyData();
   d.master.customers = [{ id: 'c1', name: '가상 상사', aliases: [] }];
   const made = buildXlsx([{ name: '안내', rows: [['지어낸 목록입니다']] }, { name: '설치장비', rows: [['설치장비 목록'], null, BULK_ORDER, ['가상 상사', 'S/W', '예약 관리자 웹 2.1', null, null, null], ['새 학원', 'H/W', '출입 패널 P-3', '1층', '현관', 'P3'], ['새 학원', 'H/W', '패널, 대형', null, null, null]] }]);
   const wb = await openXlsx(new Uint8Array(made));
-  assert.equal(planBulk((await wb.read(0)).rows, d).headerFound, false);     // 첫 시트는 목록이 아니다 — 화면은 「고객사」 칸이 있는 첫 시트를 고른다
+  assert.equal(planBulk((await wb.read(0)).rows, d).headerFound, false);     // 첫 시트는 목록이 아니다 — 화면은 ‘고객사’ 칸이 있는 첫 시트를 고른다
   const sh = await wb.read(1);
   const plan = planBulk(sh.rows, d, { lines: sh.lines });
   assert.deepEqual([plan.headerFound, plan.headerLine, plan.newCustomers, plan.newEquips, plan.skipped, plan.rows.map((r) => r.line)], [true, 3, ['새 학원'], 2, 1, [4, 5, 6]]);
@@ -1372,8 +1374,8 @@ await okA('4차 — 기준 정보 한꺼번에 올리기: 엑셀 파일(.xlsx)�
 ok('4차 — 연도별 보관 · 덜어 내기: 대장 파일을 내보내고 확인한 해의 끝난 건만 지운다', () => {
   assert.deepEqual([KEEP_YEARS, lastOldYear(BASE), lastOldYear('2027-01-05')], [2, 2024, 2025]);
   const d = emptyData();
-  d.master.customers = [{ id: 'c1', name: '푸른별 제조', aliases: [] }];
-  const fin = { status: 'done' as const, method: '원격', result: '조치함', hours: 1, dept: '기술지원팀', assignee: '남보라', checker: '담당자' };
+  d.master.customers = [{ id: 'c1', name: '한빛정밀', aliases: [] }];
+  const fin = { status: 'done' as const, method: '원격', result: '조치함', hours: 1, dept: '기술지원팀', assignee: '이수진', checker: '담당자' };
   d.tickets = [
     T({ id: 'a', no: 'AS-2403-001', date: '2024-03-04', startDate: '2024-03-04', doneDate: '2024-03-06', content: '2024년에 끝난 건', ...fin }),
     T({ id: 'b', no: 'AS-2411-001', date: '2024-11-20', startDate: '2024-11-20', doneDate: '2025-01-08', content: '2024년에 받아 2025년에 끝난 건', ...fin }),
@@ -1387,7 +1389,7 @@ ok('4차 — 연도별 보관 · 덜어 내기: 대장 파일을 내보내고 �
   const before = JSON.parse(JSON.stringify(d));
   assert.deepEqual(oldYears(d, BASE).map((y) => [y.year, y.closed, y.open, y.archive, y.fresh]), [['2023', 1, 0, null, false], ['2024', 2, 3, null, false]]);
   assert.deepEqual(closedOf(d, '2024').map((t) => t.id), ['a', 'b']);          // 접수한 해로 가른다(끝난 해가 아니다)
-  // 보관 파일 — 대장 26칸 + 앱 전용 칸(접수번호가 그 첫 칸)
+  // 보관 파일 — AS대장 26개 항목 + 추가 항목(접수번호가 그 첫 칸)
   const head = archiveHead(d);
   const rows = archiveRows(d, '2024', BASE);
   assert.deepEqual([head.length, head[26], rows.length, rows.map((r) => r.length), rows.map((r) => r[26])], [32, '접수번호', 2, [32, 32], ['AS-2403-001', 'AS-2411-001']]);
@@ -1404,7 +1406,7 @@ ok('4차 — 연도별 보관 · 덜어 내기: 대장 파일을 내보내고 �
   // ③ 올해 · 지난해는 지우지 않는다(내보낸 기록이 있어도)
   for (const y of ['2025', '2026', '2027', '']) { const r = prune(markArchived(m, y, BASE), y, BASE, true); assert.ok(!r.ok, y); }
   assert.ok((prune(markArchived(m, '2025', BASE), '2025', BASE, true) as { why: string }).why.includes('올해와 지난해'));
-  // ④ 내보낸 뒤 자료가 바뀌면(한 칸이라도 · 건이 늘어도) 다시 내보내야 한다
+  // ④ 내보낸 뒤 데이터가 바뀌면(한 칸이라도 · 건이 늘어도) 다시 내보내야 한다
   const edited = { ...m, tickets: m.tickets.map((t) => (t.id === 'a' ? { ...t, result: '다시 적음' } : t)) };
   const r4 = prune(edited, '2024', BASE, true);
   assert.ok(!r4.ok && r4.why.includes('바뀌었습니다') && oldYears(edited, BASE)[1].fresh === false);
@@ -1424,7 +1426,7 @@ ok('4차 — 연도별 보관 · 덜어 내기: 대장 파일을 내보내고 �
   assert.deepEqual(ok6.data.tickets.map((t) => t.id), ['c', 'd', 'e', 'f', 'g', 'h']);
   assert.deepEqual(ok6.data.tickets, m.tickets.filter((t) => !['a', 'b'].includes(t.id)));
   assert.deepEqual([ok6.data.master, ok6.data.settings.pruned, { ...ok6.data.settings, pruned: null }], [m.master, [{ year: '2024', at: '2026-12-10', n: 2 }], { ...m.settings, pruned: null }]);
-  assert.equal(m.tickets.length, 8);                                           // 넣은 자료는 고치지 않는다
+  assert.equal(m.tickets.length, 8);                                           // 넣은 데이터는 고치지 않는다
   assert.deepEqual(oldYears(ok6.data, BASE).map((y) => [y.year, y.closed, y.open]), [['2023', 1, 0], ['2024', 0, 3]]);
   assert.ok(!prune(ok6.data, '2024', BASE, true).ok);                          // 한 번 더 눌러도 더 지우지 않는다
   // ⑦ 보관 파일을 다시 넣으면 같은 번호 · 같은 줄로 돌아온다
@@ -1438,14 +1440,14 @@ ok('4차 — 연도별 보관 · 덜어 내기: 대장 파일을 내보내고 �
   assert.deepEqual(oldYears(emptyData(), BASE), []);
 });
 
-ok('4차 자료 옮기기 — 3차 자료의 요청 · 기준 정보는 한 칸도 바뀌지 않고, 없는 칸만 채운다', () => {
+ok('4차 데이터 옮기기 — 3차 데이터의 요청 · 기준 정보는 한 칸도 바뀌지 않고, 없는 칸만 채운다', () => {
   // scripts/fixtures/v3-sample.json = 3차 커밋의 sampleData('2026-12-09') 를 그대로 떠 둔 것
   const raw = JSON.parse(readFileSync(new URL('./fixtures/v3-sample.json', import.meta.url), 'utf-8'));
   const before = JSON.parse(JSON.stringify(raw));
   assert.deepEqual([raw.v, raw.tickets.length, raw.settings.headers, 'archives' in raw.settings], [3, 23, LEDGER_HEADERS_V3, false]);
   const m = migrate(raw, BASE);
   assert.ok(m.changed);
-  assert.deepEqual(raw, before);                                     // 넣은 자료를 고치지 않는다
+  assert.deepEqual(raw, before);                                     // 넣은 데이터를 고치지 않는다
   assert.equal(m.data.v, 4);
   assert.deepEqual(m.data.tickets, before.tickets);                  // 요청 23건 그대로(S/W 한 개짜리 글도 그대로)
   assert.deepEqual(m.data.master, before.master);                    // 기준 정보 그대로
@@ -1456,7 +1458,7 @@ ok('4차 자료 옮기기 — 3차 자료의 요청 · 기준 정보는 한 칸�
   assert.ok(m.notes.some((x) => x.includes('4차 판')) && !m.notes.some((x) => x.includes('쉼표가 든 S/W')));
   // 옛 한 개짜리 S/W 는 한 개 목록으로 읽힌다
   assert.ok(m.data.tickets.every((t) => splitEquip(t.sw).length <= 1 && joinEquip(splitEquip(t.sw)) === t.sw));
-  // 대장에 나가는 줄은 3차와 같다(머리 줄의 표시만 다르다)
+  // 대장에 나가는 줄은 3차와 같다(제목 행의 표시만 다르다)
   assert.deepEqual(ledgerRows(m.data, BASE), ledgerRows(before, BASE));
   // 목표 기한 — 보류 건만 달라진다
   const held = m.data.tickets.find((t) => t.no === 'AS-2612-004')!;
@@ -1465,7 +1467,7 @@ ok('4차 자료 옮기기 — 3차 자료의 요청 · 기준 정보는 한 칸�
   const again = migrate(m.data, BASE);
   assert.deepEqual([again.changed, again.notes.length], [false, 0]);
   assert.equal(again.data, m.data);
-  // 사람이 고쳐 둔 칸 이름은 건드리지 않는다(3차의 처음 이름 그대로인 칸에만 표시를 붙인다)
+  // 사람이 고쳐 둔 항목명은 건드리지 않는다(3차의 처음 이름 그대로인 칸에만 표시를 붙인다)
   const custom = JSON.parse(JSON.stringify(before));
   custom.settings.headers[0] = '접수일자';
   custom.settings.headers[2] = '요청하신 분';
@@ -1473,7 +1475,7 @@ ok('4차 자료 옮기기 — 3차 자료의 요청 · 기준 정보는 한 칸�
   const mc = migrate(custom, BASE);
   assert.deepEqual([mc.data.settings.headers[0], mc.data.settings.headers[1], mc.data.settings.headers[2], mc.data.settings.headers[3], mc.data.settings.headers[4], mc.data.settings.headers[14]], ['접수일자', '고객사*', '요청하신 분', '요청내용*', '설치 위치', '이관자*']);
   assert.ok(mc.notes.some((x) => x.includes('필수 칸 5개')));
-  // 이미 4차인 자료의 머리 줄은 표시가 없어도 손대지 않는다(사람이 지운 것일 수 있다)
+  // 이미 4차인 데이터의 제목 행은 표시가 없어도 손대지 않는다(사람이 지운 것일 수 있다)
   const v4plain = { ...m.data, settings: { ...m.data.settings, headers: LEDGER_HEADERS.map((h) => h.replace('*', '')) } };
   assert.equal(migrate(v4plain, BASE).data, v4plain);
   // 이름에 쉼표가 든 S/W 는 고치지 않고 알리기만 한다
@@ -1481,9 +1483,9 @@ ok('4차 자료 옮기기 — 3차 자료의 요청 · 기준 정보는 한 칸�
   withComma.master.equips.push({ id: 'ex', customer: withComma.master.customers[0].name, kind: 'sw', name: '예약 앱, 관리자용', location: '', detail: '', aliases: [] });
   withComma.tickets[0].sw = '예약 앱, 관리자용';
   const mw = migrate(withComma, BASE);
-  assert.ok(mw.notes.some((x) => x.includes('쉼표가 든 S/W 1개') && x.includes('「예약 앱, 관리자용」')));
+  assert.ok(mw.notes.some((x) => x.includes('쉼표가 든 S/W 1개') && x.includes('‘예약 앱, 관리자용’')));
   assert.deepEqual([mw.data.master.equips, mw.data.tickets], [withComma.master.equips, withComma.tickets]);
-  // 4차 판에서 내보낸 자료 파일(보관 기록이 있는)을 다시 가져와도 기록이 남는다
+  // 4차 판에서 내보낸 데이터 파일(보관 기록이 있는)을 다시 가져와도 기록이 남는다
   const kept = { ...m.data, settings: { ...m.data.settings, archives: [{ year: '2024', at: '2026-12-09', n: 2, sig: 'x' }], pruned: [{ year: '2024', at: '2026-12-10', n: 2 }] } };
   assert.equal(migrate(JSON.parse(JSON.stringify(kept)), BASE).data.settings.pruned.length, 1);
   assert.deepEqual(migrate(JSON.parse(JSON.stringify({ ...kept, v: 3 })), BASE).data.settings.archives, kept.settings.archives);
@@ -1491,17 +1493,17 @@ ok('4차 자료 옮기기 — 3차 자료의 요청 · 기준 정보는 한 칸�
 
 // ── 5차(마무리) ──────────────────────────────────────────────────
 
-ok('5차 — 대장 26칸 머리 줄을 글자 그대로 잠근다(필수 일곱 칸에 * 를 띄어 쓰지 않고 붙임, 요청자가 원래 대장과 맞춰 봄)', () => {
+ok('5차 — AS대장 26개 항목 제목 행을 글자 그대로 잠근다(필수 일곱 칸에 * 를 띄어 쓰지 않고 붙임, 요청자가 원래 대장과 맞춰 봄)', () => {
   assert.deepEqual(LEDGER_HEADERS, ['접수일*', '고객사*', '요청자*', '요청내용*', '위치', '상세위치', '요청 경로', '구분', 'H/W', 'S/W', '요청유형*', '우선순위', '처리담당부서', '접수자*', '이관자*', '상태', '처리시작일', '처리완료일', '처리방법', 'SLA(일)', '지연여부', '처리결과', '확인자', '고객확인', '재발방지', '적합성']);
   assert.ok(LEDGER_HEADERS.every((h) => !/\s\*|＊/.test(h)));                 // 띄어 쓰거나 전각으로 쓰지 않는다
-  // 앱 전용 칸 — 접수번호가 27번째, 「기한 멈춤(일)」은 고객 대기와 보류를 함께 담는다
+  // 추가 항목 — 접수번호가 27번째, ‘기한 멈춤(일)’은 고객 대기와 보류를 함께 담는다
   assert.deepEqual(LEDGER_EXTRA, ['접수번호', '담당자', '협업 부서', '처리 공수(시간)', '고객사 귀책', '기한 멈춤(일)']);
   const head = ledgerHead(S(), true);
   assert.deepEqual([head.length, head.indexOf(NO_HEADER) + 1, head[31]], [32, 27, '기한 멈춤(일)']);
   assert.deepEqual(ledgerHead(S(), false), LEDGER_HEADERS);
 });
 
-ok('5차 — 한꺼번에 올리기: 종류 칸이 비면 H/W 로 읽는다(요청자 확인)', () => {
+ok('5차 — 일괄 등록: 종류 칸이 비면 H/W 로 읽는다(요청자 확인)', () => {
   const d = emptyData();
   const plan = planBulk([BULK_ORDER, ['가상 상사', '', '출입 패널 P-3', '1층', '현관', ''], ['가상 상사', 'S/W', '예약 관리자 웹 1.0', '', '', ''], ['가상 상사', 'h/w', '키오스크 K-1', '', '', '']], d);
   assert.deepEqual([plan.headerFound, plan.newEquips, plan.kindGuessed, plan.skipped], [true, 3, 1, 0]);
@@ -1509,7 +1511,7 @@ ok('5차 — 한꺼번에 올리기: 종류 칸이 비면 H/W 로 읽는다(요�
   assert.deepEqual(out.master.equips.map((e) => [e.name, e.kind]), [['출입 패널 P-3', 'hw'], ['예약 관리자 웹 1.0', 'sw'], ['키오스크 K-1', 'hw']]);
 });
 
-ok('5차 — S/W 새 판: 버전이 오르면 새 값을 더하고, 지난 요청은 그때의 버전을 지킨다 · 접수에서는 그 고객사의 S/W 만 보인다', () => {
+ok('5차 — S/W 새 버전: 버전이 오르면 새 값을 더하고, 지난 요청은 그때의 버전을 지킨다 · 접수에서는 그 고객사의 S/W 만 보인다', () => {
   const d = emptyData();
   d.master.customers = [{ id: 'c1', name: '가상 상사', aliases: [] }, { id: 'c2', name: '새 학원', aliases: [] }];
   d.master.equips = [
@@ -1520,24 +1522,24 @@ ok('5차 — S/W 새 판: 버전이 오르면 새 값을 더하고, 지난 요�
   d.tickets = [T({ id: 'old', customer: '가상 상사', sw: '예약 관리자 웹 1.0', hw: '키오스크 K-1' })];
   const before = JSON.parse(JSON.stringify(d));
   const rowBefore = ledgerRow(d.tickets[0], d.settings, BASE);
-  // 새 판을 더한다 — 옛 판 바로 뒤에, 같은 고객사 · 종류 · 위치로
+  // 새 버전을 더한다 — 이전 버전 바로 뒤에, 같은 고객사 · 종류 · 위치로
   const v = addVersion(d, 'e1', 'e9')!;
-  assert.deepEqual(d, before);                                                   // 넣은 자료는 고치지 않는다
-  assert.deepEqual(v.master.equips.map((e) => [e.id, e.customer, e.kind, e.name, e.location]), [['e1', '가상 상사', 'sw', '예약 관리자 웹 1.0', '본관'], ['e9', '가상 상사', 'sw', '예약 관리자 웹 1.0 새 판', '본관'], ['e2', '새 학원', 'sw', '예약 관리자 웹 3.0', ''], ['e3', '가상 상사', 'hw', '키오스크 K-1', '본관']]);
-  assert.deepEqual(addVersion(v, 'e1', 'e10')!.master.equips.slice(0, 3).map((e) => e.name), ['예약 관리자 웹 1.0', '예약 관리자 웹 1.0 새 판 2', '예약 관리자 웹 1.0 새 판']);   // 이름이 겹치면 번호
+  assert.deepEqual(d, before);                                                   // 넣은 데이터는 고치지 않는다
+  assert.deepEqual(v.master.equips.map((e) => [e.id, e.customer, e.kind, e.name, e.location]), [['e1', '가상 상사', 'sw', '예약 관리자 웹 1.0', '본관'], ['e9', '가상 상사', 'sw', '예약 관리자 웹 1.0 새 버전', '본관'], ['e2', '새 학원', 'sw', '예약 관리자 웹 3.0', ''], ['e3', '가상 상사', 'hw', '키오스크 K-1', '본관']]);
+  assert.deepEqual(addVersion(v, 'e1', 'e10')!.master.equips.slice(0, 3).map((e) => e.name), ['예약 관리자 웹 1.0', '예약 관리자 웹 1.0 새 버전 2', '예약 관리자 웹 1.0 새 버전']);   // 이름이 겹치면 번호
   assert.equal(addVersion(d, 'none', 'x'), null);
-  // 새 판의 이름을 새 버전으로 고쳐도(아직 쓰인 곳이 없으므로) 지난 요청은 한 글자도 바뀌지 않는다
+  // 새 버전의 이름을 새 버전으로 고쳐도(아직 쓰인 곳이 없으므로) 지난 요청은 한 글자도 바뀌지 않는다
   const r = rename(v, 'equip', 'e9', '예약 관리자 웹 2.0');
   assert.ok(r.ok);
   if (!r.ok) return;
   assert.deepEqual(r.data.tickets, before.tickets);
   assert.deepEqual(ledgerRow(r.data.tickets[0], r.data.settings, BASE), rowBefore);
-  assert.deepEqual(strays(r.data), []);                                          // 옛 판이 기준 정보에 남아 있어 「기준과 다른 이름」도 생기지 않는다
-  // 접수에서 고르는 목록 — 고른 고객사의 것만(다른 고객사의 같은 이름 다른 버전은 보이지 않는다)
+  assert.deepEqual(strays(r.data), []);                                          // 이전 버전이 기준 정보에 남아 있어 ‘기준과 다른 이름’도 생기지 않는다
+  // 접수에서 고르는 목록 — 선택한 고객사의 것만(다른 고객사의 같은 이름 다른 버전은 보이지 않는다)
   assert.deepEqual(equipsFor(r.data.master, '가상 상사', 'sw').map((e) => e.name), ['예약 관리자 웹 1.0', '예약 관리자 웹 2.0']);
   assert.deepEqual(equipsFor(r.data.master, '새 학원', 'sw').map((e) => e.name), ['예약 관리자 웹 3.0']);
   assert.deepEqual([equipsFor(r.data.master, '', 'sw'), equipsFor(r.data.master, '가상 상사', 'hw').map((e) => e.name)], [[], ['키오스크 K-1']]);
-  // 대조 — 쓰던 이름을 바꾸면 지난 요청까지 바뀐다(그래서 새 판을 더한다)
+  // 대조 — 쓰던 이름을 바꾸면 지난 요청까지 바뀐다(그래서 새 버전을 더한다)
   const bad = rename(d, 'equip', 'e1', '예약 관리자 웹 2.0');
   assert.ok(bad.ok && bad.data.tickets[0].sw === '예약 관리자 웹 2.0');
 });
@@ -1550,8 +1552,8 @@ await okA('5차 — 보관 파일 엑셀(.xlsx): 이 앱이 다시 읽으면 CSV
   assert.deepEqual([sheetName('AS대장 2024'), sheetName('가/나:다[라]*?'), sheetName(''), sheetName('가'.repeat(40)).length], ['AS대장 2024', '가 나 다 라', 'Sheet1', 31]);
   // 보관할 해의 끝난 건 — 쉼표 · 줄바꿈 · 따옴표 · & · < 가 든 글, 앞자리 0, 소수 공수
   const d = emptyData();
-  d.master.customers = [{ id: 'c1', name: '푸른별 제조', aliases: [] }];
-  const fin = { status: 'done' as const, method: '원격', result: '조치함', dept: '기술지원팀', assignee: '남보라', checker: '담당자' };
+  d.master.customers = [{ id: 'c1', name: '한빛정밀', aliases: [] }];
+  const fin = { status: 'done' as const, method: '원격', result: '조치함', dept: '기술지원팀', assignee: '이수진', checker: '담당자' };
   d.tickets = [
     T({ id: 'a', no: 'AS-2403-001', date: '2024-03-04', startDate: '2024-03-04', doneDate: '2024-03-06', hours: 1.5, content: '화면이 멈춤, "재시작" 뒤에도\n같은 증상 & <오류 12>', detail: '012', ...fin }),
     T({ id: 'b', no: 'AS-2411-001', date: '2024-11-20', startDate: '2024-11-20', doneDate: '2025-01-08', hours: 2, sw: '예약 관리자 웹 1.0, 예약 앱 2.0', ...fin }),
@@ -1574,7 +1576,7 @@ await okA('5차 — 보관 파일 엑셀(.xlsx): 이 앱이 다시 읽으면 CSV
   assert.deepEqual(back.rows, [head, ...rows].map(trim));
   assert.deepEqual(back.lines, [1, 2, 3]);
   assert.ok(back.rows[1].includes('012') && back.rows[1].includes('1.5') && back.rows[1].includes('2024-03-04'));   // 앞자리 0 · 소수 · 날짜가 글 그대로
-  // 덜어 낸 뒤 그 엑셀 파일을 「옛 대장 가져오기」로 다시 넣으면 같은 번호 · 같은 줄로 돌아온다
+  // 덜어 낸 뒤 그 엑셀 파일을 ‘기존 대장 가져오기’로 다시 넣으면 같은 번호 · 같은 줄로 돌아온다
   const m = markArchived(d, '2024', '2026-12-10', 'xlsx');
   assert.deepEqual(m.settings.archives.map((a) => [a.year, a.n, a.fmt]), [['2024', 2, 'xlsx']]);
   const pr = prune(m, '2024', BASE, true, '2026-12-10');
@@ -1592,7 +1594,7 @@ await okA('5차 — 보관 파일 엑셀(.xlsx): 이 앱이 다시 읽으면 CSV
 
 ok('5차 — 덜어 내기 조건은 엑셀로 받았든 CSV 로 받았든 같다(4차 기록에는 형식이 없다)', () => {
   const d = emptyData();
-  const fin = { status: 'done' as const, method: '원격', result: '조치함', hours: 1, dept: '기술지원팀', assignee: '남보라', checker: '담당자' };
+  const fin = { status: 'done' as const, method: '원격', result: '조치함', hours: 1, dept: '기술지원팀', assignee: '이수진', checker: '담당자' };
   d.tickets = [T({ id: 'a', no: 'AS-2403-001', date: '2024-03-04', startDate: '2024-03-04', doneDate: '2024-03-06', ...fin })];
   const forms = { xlsx: markArchived(d, '2024', '2026-12-10', 'xlsx'), csv: markArchived(d, '2024', '2026-12-10', 'csv'), old: markArchived(d, '2024', '2026-12-10') };
   const v4 = { ...forms.csv, settings: { ...forms.csv.settings, archives: forms.csv.settings.archives.map(({ fmt: _f, ...a }) => a) } };
@@ -1606,7 +1608,7 @@ ok('5차 — 덜어 내기 조건은 엑셀로 받았든 CSV 로 받았든 같�
   }
 });
 
-ok('5차 — 4차 판의 자료(보관 기록 포함)는 그대로 열린다 · 자료 판(DATA_V)은 4 그대로', () => {
+ok('5차 — 4차 판의 데이터(보관 기록 포함)는 그대로 열린다 · 데이터 판(DATA_V)은 4 그대로', () => {
   // scripts/fixtures/v4-sample.json = 4차 커밋(04b151a)의 sampleData('2026-12-09') + 4차 모양의 보관 · 덜어 낸 기록(형식 칸 없음)
   const raw = JSON.parse(readFileSync(new URL('./fixtures/v4-sample.json', import.meta.url), 'utf-8'));
   const before = JSON.parse(JSON.stringify(raw));
@@ -1616,7 +1618,7 @@ ok('5차 — 4차 판의 자료(보관 기록 포함)는 그대로 열린다 · 
   assert.deepEqual(m.data, before);
   assert.deepEqual(ledgerRows(m.data, BASE), ledgerRows(before, BASE));
   assert.deepEqual(oldYears(m.data, BASE).map((y) => y.year), oldYears(before, BASE).map((y) => y.year));
-  // 1 · 2 · 3차 자료도 4 로 옮겨진다
+  // 1 · 2 · 3차 데이터도 4 로 옮겨진다
   for (const f of ['v1-sample.json', 'v2-sample.json', 'v3-sample.json']) {
     const r = migrate(JSON.parse(readFileSync(new URL('./fixtures/' + f, import.meta.url), 'utf-8')), BASE);
     assert.equal(r.data.v, 4, f);
@@ -1624,11 +1626,11 @@ ok('5차 — 4차 판의 자료(보관 기록 포함)는 그대로 열린다 · 
   }
 });
 
-// 채점기는 리포 밖(수업 사이트) 파일이다 — 없으면(소스를 zip 으로 받아 돌릴 때) 이 시험만 「건너뜀」으로 알리고 나머지는 그대로 본다. 있으면 60점 이상을 엄격하게 본다.
+// 채점기는 리포 밖(수업 사이트) 파일이다 — 없으면(소스를 zip 으로 받아 돌릴 때) 이 시험만 ‘건너뜀’으로 알리고 나머지는 그대로 본다. 있으면 60점 이상을 엄격하게 본다.
 const ENGINE = new URL('../../01-edu-sites/agent-harness/src/lib/scoreEngine.ts', import.meta.url);
 const engine = existsSync(ENGINE) ? ((await import(/* @vite-ignore */ ENGINE.href)) as { analyzePrompt: (p: string) => { total: number } }) : null;
-if (!engine) console.log('  건너뜀 지시문 점수 60 이상 — 채점기 파일이 없습니다(' + ENGINE.pathname + ')');
-else ok('지시문 점수 60 이상', () => {
+if (!engine) console.log('  건너뜀 AI 요청문 점수 60 이상 — 채점기 파일이 없습니다(' + ENGINE.pathname + ')');
+else ok('AI 요청문 점수 60 이상', () => {
   const { analyzePrompt } = engine;
   const d = sampleData(BASE);
   const a = analyzePrompt(extractPrompt(RAW, d, BASE)).total;

@@ -10,7 +10,7 @@ export type Kpi = {
   num: number;             // 분자(평균은 합계)
   den: number;             // 분모
   target: number;
-  atMost: boolean;         // 참이면 「이하」가 목표, 거짓이면 「이상」
+  atMost: boolean;         // 참이면 ‘이하’가 목표, 거짓이면 ‘이상’
   met: boolean | null;
   how: string;             // 무엇을 무엇으로 나눴는지
 };
@@ -30,7 +30,7 @@ export function quarterRange(q: string): { from: string; to: string } {
 
 export const quarterLabel = (q: string) => `${q.slice(0, 4)}년 ${q.slice(6)}분기`;
 
-/** 자료에 접수가 있는 분기와 기준일이 든 분기(새 분기가 앞) */
+/** 데이터에 접수가 있는 분기와 기준일이 든 분기(새 분기가 앞) */
 export function quartersIn(data: Data, asOf: string): string[] {
   const set = new Set<string>([quarterOf(asOf)]);
   for (const t of data.tickets) if (/^\d{4}-\d{2}/.test(t.date)) set.add(quarterOf(t.date));
@@ -61,12 +61,12 @@ export function kpiOf(data: Data, quarter: string): Kpi[] {
   };
   const avg = timed.length ? r1(sum / timed.length) : null;
   return [
-    { id: 'avgDays', name: KPI_NAMES.avgDays, unit: '일', value: avg, num: sum, den: timed.length, target: s.kpi.avgDays, atMost: true, met: avg == null ? null : avg <= s.kpi.avgDays, how: '처리가 끝난 건의 「SLA(일)」(실제 소요일) 합계 ÷ 끝난 건수' },
-    rate('doneRate', list.filter((t) => t.status === 'done').length, '상태가 「처리완료」인 건 ÷ 접수 건'),
-    rate('okRate', vals.filter((x) => x.v.delay === LEDGER_DELAY.ok).length, '지연여부가 「지연없음」인 건 ÷ 접수 건'),
-    rate('checkRate', vals.filter((x) => x.v.ok === CHECK.yes).length, '고객확인이 「확인」인 건 ÷ 접수 건'),
-    rate('fitRate', vals.filter((x) => x.v.fit === FIT.yes).length, '적합성이 「적합」인 건 ÷ 접수 건'),
-    rate('preventRate', list.filter((t) => !!t.prevent.trim()).length, '「재발방지」 칸을 적은 건 ÷ 접수 건'),
+    { id: 'avgDays', name: KPI_NAMES.avgDays, unit: '일', value: avg, num: sum, den: timed.length, target: s.kpi.avgDays, atMost: true, met: avg == null ? null : avg <= s.kpi.avgDays, how: '처리가 끝난 건의 ‘SLA(일)’(실제 소요일) 합계 ÷ 끝난 건수' },
+    rate('doneRate', list.filter((t) => t.status === 'done').length, '상태가 ‘처리완료’인 건 ÷ 접수 건'),
+    rate('okRate', vals.filter((x) => x.v.delay === LEDGER_DELAY.ok).length, '지연여부가 ‘지연없음’인 건 ÷ 접수 건'),
+    rate('checkRate', vals.filter((x) => x.v.ok === CHECK.yes).length, '고객확인이 ‘확인’인 건 ÷ 접수 건'),
+    rate('fitRate', vals.filter((x) => x.v.fit === FIT.yes).length, '적합성이 ‘적합’인 건 ÷ 접수 건'),
+    rate('preventRate', list.filter((t) => !!t.prevent.trim()).length, '‘재발방지’ 칸을 적은 건 ÷ 접수 건'),
   ];
 }
 

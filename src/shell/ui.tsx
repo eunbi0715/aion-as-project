@@ -16,19 +16,19 @@ export function CopyButton({ text, label = '복사', className = 'btn' }: { text
   );
 }
 
-/** AI 에게 줄 지시문 상자 — 복사해서 AI 챗봇에 붙여 넣는다. */
+/** AI 요청문 — 복사해 사내에서 쓰는 AI 도구에 붙여 넣는다. 요청문 원문은 펼쳐 볼 때만 보인다(6차). */
 export function PromptBox({ title, text, note, rows = 14 }: { title: string; text: string; note?: ReactNode; rows?: number }) {
   return (
     <section className="card prompt">
       <div className="card__head">
         <h3>{title}</h3>
         <div className="row">
-          <CopyButton text={text} label="지시문 복사" className="btn btn--pri" />
-          <a className="btn" href={CHATBOT_URL} target="_blank" rel="noreferrer">AI 챗봇 열기</a>
+          <CopyButton text={text} label="AI 요청문 복사" className="btn btn--pri" />
+          {CHATBOT_URL && <a className="btn" href={CHATBOT_URL} target="_blank" rel="noreferrer">AI 도구 열기</a>}
         </div>
       </div>
       {note && <p className="hint">{note}</p>}
-      <textarea className="prompt__text" readOnly rows={rows} value={text} aria-label={title} />
+      <Tip label="요청문 원문 보기"><textarea className="prompt__text" readOnly rows={rows} value={text} aria-label={title} /></Tip>
     </section>
   );
 }
@@ -52,7 +52,7 @@ export function Stat({ label, value, sub, tone }: { label: string; value: ReactN
 }
 
 /** 되돌릴 수 없는 일은 두 번 눌러야 한다(브라우저 확인 창을 띄우지 않는다). */
-export function ConfirmButton({ label, confirm = '한 번 더 누르면 실행합니다', onConfirm, className = 'btn btn--danger' }: { label: string; confirm?: string; onConfirm: () => void; className?: string }) {
+export function ConfirmButton({ label, confirm = '다시 누르면 실행됩니다', onConfirm, className = 'btn btn--danger' }: { label: string; confirm?: string; onConfirm: () => void; className?: string }) {
   const [armed, setArmed] = useState(false);
   useEffect(() => {
     if (!armed) return;
@@ -85,5 +85,15 @@ export function Field({ label, children, hint }: { label: string; children: Reac
       {children}
       {hint && <span className="field__hint">{hint}</span>}
     </label>
+  );
+}
+
+/** 6차 — 긴 설명은 화면에 펼쳐 두지 않고 「도움말」을 눌러 볼 때만 보인다 */
+export function Tip({ children, label = '도움말' }: { children: ReactNode; label?: string }) {
+  return (
+    <details className="tip">
+      <summary>{label}</summary>
+      <div className="tip__body">{children}</div>
+    </details>
   );
 }

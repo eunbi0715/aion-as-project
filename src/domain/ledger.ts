@@ -1,26 +1,26 @@
-// 기존 AS 대장(엑셀)과 같은 26칸으로 내보내고, 대장에서 복사한 줄을 읽어 들인다. 이름이 조금씩 다른 고객사 · 부서 · 장비는 기준 정보에 맞춘다.
+// 기존 AS 대장(엑셀)과 같은 26개 항목으로 내보내고, 대장에서 복사한 줄을 읽어 들인다. 이름이 조금씩 다른 고객사 · 부서 · 장비는 기준 정보에 맞춘다.
 // 대장에 나가는 값은 엑셀 대장의 방식 그대로다(as.ts 의 ledgerVals). 앱 안의 목표 기한은 대장에 나가지 않는다.
 import { parseTsv } from '../lib/io';
-import { LEDGER_HEADERS, LEDGER_HEADERS_V3, LEDGER_STATUS, REQUIRED_HEADS, REQUIRED_MARK, blankTicket, isYmd, joinEquip, ledgerVals, slaFor, slaOf, splitEquip, startOf, type Data, type Equip, type Named, type Settings, type Status, type Ticket } from './as';
+import { HW_NONE, LEDGER_HEADERS, LEDGER_HEADERS_V3, LEDGER_STATUS, REQUIRED_HEADS, REQUIRED_MARK, blankTicket, isYmd, joinEquip, ledgerVals, slaFor, slaOf, splitEquip, startOf, type Data, type Equip, type Named, type Settings, type Status, type Ticket } from './as';
 import { mapPriority } from './migrate';
 import { serialToYmd } from './xlsx';
 
-// 대장 26칸의 머리 줄 이름은 as.ts 에 둔다(옮기기 규칙 migrate.ts 도 쓰는데, 이 파일이 migrate.ts 를 불러 쓰므로 서로 물리지 않게)
+// AS대장 26개 항목의 제목 행 이름은 as.ts 에 둔다(옮기기 규칙 migrate.ts 도 쓰는데, 이 파일이 migrate.ts 를 불러 쓰므로 서로 물리지 않게)
 export { LEDGER_HEADERS, LEDGER_HEADERS_V3, REQUIRED_HEADS, REQUIRED_MARK };
-/** 대장에는 없는 접수번호 — 26칸 뒤 앱 전용 칸의 첫 칸으로 나가고, 파일에 이 이름의 칸이 있으면 접수번호로 읽는다 */
+/** 대장에는 없는 접수번호 — 26개 항목 뒤 추가 항목의 첫 칸으로 나가고, 파일에 이 이름의 칸이 있으면 접수번호로 읽는다 */
 export const NO_HEADER = '접수번호';
-/** 대장 26칸 뒤에 붙일 수 있는 앱 전용 칸(대장에는 자리가 없는 값). 「기한 멈춤(일)」은 고객 대기 · 보류로 목표 기한에서 뺀 날 */
+/** AS대장 26개 항목 뒤에 붙일 수 있는 추가 항목(대장에는 자리가 없는 값). ‘기한 멈춤(일)’은 고객 대기 · 보류로 목표 기한에서 뺀 날 */
 export const LEDGER_EXTRA = [NO_HEADER, '담당자', '협업 부서', '처리 공수(시간)', '고객사 귀책', '기한 멈춤(일)'];
-/** 가져올 때 읽는 앱 전용 칸(접수번호는 따로 읽고, 「기한 멈춤(일)」은 구간 기록에서 다시 계산하므로 읽지 않는다) */
+/** 가져올 때 읽는 추가 항목(접수번호는 따로 읽고, ‘기한 멈춤(일)’은 구간 기록에서 다시 계산하므로 읽지 않는다) */
 const EXTRA_READ = ['담당자', '협업 부서', '처리 공수(시간)', '고객사 귀책'];
 
 export const headersOf = (s: Settings) => (s.headers.length === LEDGER_HEADERS.length ? s.headers : LEDGER_HEADERS);
-/** 내보내는 머리 줄 — 26칸, 붙이기를 켜면 32칸 */
+/** 내보내는 제목 행 — 26개 항목, 붙이기를 켜면 32개 항목 */
 export const ledgerHead = (s: Settings, extra = s.ledgerExtra) => (extra ? [...headersOf(s), ...LEDGER_EXTRA] : headersOf(s));
 
 /**
- * 대장 한 줄(26칸, 대장과 같은 순서). extra 가 참이면 앱 전용 여섯 칸(접수번호부터)을 뒤에 붙인다.
- * 「H/W」 · 「S/W」는 여러 개면 쉼표로 이어 한 칸에, 「처리시작일」은 비어 있으면 접수일로 나간다(대장은 접수일을 자동으로 넣는다).
+ * 대장 한 줄(26개 항목, 대장과 같은 순서). extra 가 참이면 앱 전용 여섯 칸(접수번호부터)을 뒤에 붙인다.
+ * ‘H/W’ · ‘S/W’는 여러 개면 쉼표로 이어 한 칸에, ‘처리시작일’은 비어 있으면 접수일로 나간다(대장은 접수일을 자동으로 넣는다).
  */
 export function ledgerRow(t: Ticket, s: Settings, asOf: string, extra = false): string[] {
   const v = ledgerVals(t, s);
@@ -110,14 +110,14 @@ export function dateIn(raw: string, date1904 = false): string {
   return n >= SERIAL_MIN && n <= SERIAL_MAX ? serialToYmd(n, date1904) : '';
 }
 
-/** 대장의 「상태」 네 가지(접수 · 진행중 · 처리완료 · 보류)와, 1차 앱이 내보내던 이름을 앱의 상태로 */
+/** 대장의 ‘상태’ 네 가지(접수 · 진행중 · 처리완료 · 보류)와, 1차 앱이 내보내던 이름을 앱의 상태로 */
 const STATUS_IN: Record<string, Status> = {
   접수: 'received', 진행중: 'working', 처리완료: 'done', 보류: 'held',
   담당배정: 'assigned', 처리중: 'working', 고객대기: 'waiting', 완료: 'done', 처리: 'working', 진행: 'working',
 };
 export const statusFrom = (raw: string): Status | null => STATUS_IN[raw.replace(/\s/g, '')] ?? null;
 
-/** 「5」 · 「5일」 → 5. 1차 앱이 내보내던 「2D」(목표 기한)는 실제 소요일이 아니므로 읽지 않는다. */
+/** ‘5’ · ‘5일’ → 5. 1차 앱이 내보내던 ‘2D’(목표 기한)는 실제 소요일이 아니므로 읽지 않는다. */
 const daysFrom = (raw: string): number | null => { const m = raw.replace(/\s/g, '').match(/^(\d+(?:\.\d+)?)일?$/); return m ? Number(m[1]) : null; };
 const NO_WORDS = ['', '-', 'n', 'x', '아니오', '없음', '해당없음'];
 
@@ -133,20 +133,20 @@ export type ParsedLedger = {
   skipped: Skipped[];
   unknown: Unknown[];
   headerFound: boolean;
-  headerLine: number;                          // 머리 줄이 있던 줄(없으면 0)
-  total: number;                               // 머리 줄 아래에서 읽은 줄 수(넣을 수 있는 줄 + 건너뛴 줄)
+  headerLine: number;                          // 제목 행이 있던 줄(없으면 0)
+  total: number;                               // 제목 행 아래에서 읽은 줄 수(넣을 수 있는 줄 + 건너뛴 줄)
   renumbered: { line: number; no: string }[];  // 파일에 적힌 접수번호가 이미 있거나 파일 안에서 겹쳐, 새 번호를 붙일 건
   startFilled: number;                         // 처리시작일이 비어 있어 접수일로 넣은 건
 };
 export const NEW = '+new';
 export const KIND_LABEL: Record<UnknownKind, string> = { customer: '고객사', dept: '부서', hw: 'H/W', sw: 'S/W' };
 export const SKIP_LABEL: Record<SkipKind, string> = { date: '접수일을 읽을 수 없음', customer: '고객사가 빈 줄', content: '요청내용이 빈 줄', done: '처리완료인데 처리완료일이 없음', dup: '이미 같은 요청이 있음', same: '이미 같은 접수번호의 요청이 있음' };
-/** 머리 줄을 찾아볼 줄 수 — 대장 위에 제목 · 안내 줄이 있어도 찾는다 */
+/** 제목 행을 찾아볼 줄 수 — 대장 위에 제목 · 안내 줄이 있어도 찾는다 */
 export const HEAD_SCAN = 20;
 
 const dupKey = (t: Pick<Ticket, 'date' | 'customer' | 'requester' | 'content'>) => [t.date, normName(t.customer), normName(t.requester), t.content.replace(/\s/g, '')].join('|');
 
-/** 대장에서 복사한 글을 읽는다. 아직 자료에 넣지는 않는다. */
+/** 대장에서 복사한 글을 읽는다. 아직 데이터에 넣지는 않는다. */
 export const parseLedger = (text: string, data: Data): ParsedLedger => parseLedgerTable(parseTsv(text), data);
 
 export type TableOpts = {
@@ -154,7 +154,7 @@ export type TableOpts = {
   date1904?: boolean;    // 엑셀 파일의 날짜 체계
 };
 
-/** 줄 · 칸으로 나뉜 대장을 읽는다(붙여 넣은 글과 엑셀 파일이 같은 규칙을 쓴다). 아직 자료에 넣지는 않는다. */
+/** 줄 · 칸으로 나뉜 대장을 읽는다(붙여 넣은 글과 엑셀 파일이 같은 규칙을 쓴다). 아직 데이터에 넣지는 않는다. */
 export function parseLedgerTable(table: string[][], data: Data, opts: TableOpts = {}): ParsedLedger {
   const H = headersOf(data.settings);
   const skipped: Skipped[] = [];
@@ -163,20 +163,20 @@ export function parseLedgerTable(table: string[][], data: Data, opts: TableOpts 
   if (!table.length) return empty;
   const norm = (s: string) => s.replace(/[\s*＊]/g, '');
   const lineOf = (i: number) => opts.lines?.[i] ?? i + 1;
-  // 머리 줄 — 처음 몇 줄 가운데 대장의 칸 이름이 네 개 이상 든 첫 줄
+  // 제목 행 — 처음 몇 줄 가운데 대장의 항목명이 네 개 이상 든 첫 줄
   const known = new Set([...H, ...LEDGER_HEADERS].map(norm));
   let hi = -1;
   for (let i = 0; i < Math.min(table.length, HEAD_SCAN); i++) if (table[i].map(norm).filter((c) => known.has(c)).length >= 4) { hi = i; break; }
   const headerFound = hi >= 0;
   const first = headerFound ? table[hi].map(norm) : [];
-  // 머리 줄이 있으면 칸 이름으로, 없으면 대장 순서대로 읽는다
+  // 제목 행이 있으면 항목명으로, 없으면 대장 순서대로 읽는다
   const col = (i: number) => {
     if (!headerFound) return i;
     const a = first.indexOf(norm(H[i]));
     return a >= 0 ? a : first.indexOf(norm(LEDGER_HEADERS[i]));
   };
   const idx = LEDGER_HEADERS.map((_, i) => col(i));
-  // 앱 전용 칸 — 머리 줄이 있으면 이름으로 읽는다. 머리 줄이 없으면 26칸 바로 뒤 자리로 읽는데,
+  // 추가 항목 — 제목 행이 있으면 이름으로 읽는다. 제목 행이 없으면 26개 항목 바로 뒤 자리로 읽는데,
   // 27번째 칸이 접수번호 모양이면 4차 판(접수번호가 맨 앞), 아니면 3차 판(담당자가 맨 앞)이 내보낸 줄로 본다.
   const N = LEDGER_HEADERS.length;
   const xdxHead = EXTRA_READ.map((h) => first.indexOf(norm(h)));
@@ -200,7 +200,7 @@ export function parseLedgerTable(table: string[][], data: Data, opts: TableOpts 
     const x = (i: number) => (xcol(i) >= 0 ? (r[xcol(i)] ?? '').trim() : '');
     const noCol = headerFound ? noColHead : hasNoFirst ? N : -1;
     const date = day(v(0));
-    if (!date) { skipped.push({ line, kind: 'date', why: `접수일을 읽을 수 없습니다(「${v(0)}」)` }); continue; }
+    if (!date) { skipped.push({ line, kind: 'date', why: `접수일을 읽을 수 없습니다(‘${v(0)}’)` }); continue; }
     if (!v(1)) { skipped.push({ line, kind: 'customer', why: '고객사가 비어 있습니다' }); continue; }
     if (!v(3)) { skipped.push({ line, kind: 'content', why: '요청내용이 비어 있습니다' }); continue; }
     const status = statusFrom(v(15));
@@ -211,7 +211,7 @@ export function parseLedgerTable(table: string[][], data: Data, opts: TableOpts 
       ...blankTicket(date),
       customer: v(1), requester: v(2), content: v(3), location: v(4), detail: v(5), channel: v(6), kind: v(7), hw: joinEquip([v(8)]), sw: joinEquip([v(9)]), type: v(10), priority,
       dept: v(12), receiver: v(13), transferer: v(14), status: status ?? 'received',
-      startDate: rawStart || date,   // 대장은 처리시작일에 접수일을 자동으로 넣는다 — 빈 칸이면 접수일
+      startDate: rawStart || date,   // 대장은 처리시작일에 접수일을 자동으로 넣는다 — 미입력 항목이면 접수일
       doneDate, method: v(18), result: v(21), checker: v(22), prevent: v(24),
       sla: slaFor(data.settings, priority),   // 목표 기한은 대장에 없다 — 우선순위의 값으로 넣는다
       assignee: x(0), coDepts: x(1).split(',').map((d) => d.trim()).filter(Boolean),
@@ -222,19 +222,19 @@ export function parseLedgerTable(table: string[][], data: Data, opts: TableOpts 
     if (t.status === 'done' && !t.doneDate) { skipped.push({ line, kind: 'done', why: '상태는 처리완료인데 처리완료일이 없습니다' }); continue; }
     // 끝난 건은 대장에 적혀 있던 네 값(SLA(일) · 지연여부 · 고객확인 · 적합성)을 그대로 둔다. 끝나지 않은 건은 끝날 때 앱이 정한다.
     if (t.status === 'done') { t.ledgerFixed = true; t.daysFixed = daysFrom(v(19)); t.delayFixed = v(20); t.customerOk = v(23); t.fit = v(25); }
-    else if (t.doneDate) t.logs = [{ at: date, text: `대장의 상태는 「${v(15) || '빈 칸'}」인데 처리완료일 ${t.doneDate} 이(가) 적혀 있습니다 — 확인 필요` }];
+    else if (t.doneDate) t.logs = [{ at: date, text: `대장의 상태는 ‘${v(15) || '미입력 항목'}’인데 처리완료일 ${t.doneDate} 이(가) 적혀 있습니다 — 확인 필요` }];
     // 대장에는 고객 대기 · 보류 구간이 없다. 접수일부터 걸린 것으로 넣고, 시작일을 사람이 고치게 한다.
     const stage: Status = rawStart ? 'working' : 'received';
     if (t.status === 'waiting') { t.prev = stage; t.waits = [{ from: date, to: '', note: '대장에서 가져옴 — 대기 시작일 확인 필요' }]; }
     if (t.status === 'held') { t.holdPrev = stage; t.holds = [{ from: date, to: '', note: '대장에서 가져옴 — 보류 시작일 확인 필요' }]; }
-    if (!status && v(15)) t.logs = [...t.logs, { at: date, text: `대장의 상태 「${v(15)}」을(를) 알 수 없어 「접수」로 넣었습니다` }];
-    if (priority !== v(11)) t.logs = [...t.logs, { at: date, text: `대장의 우선순위 「${v(11)}」 → 「${priority}」` }];
+    if (!status && v(15)) t.logs = [...t.logs, { at: date, text: `대장의 상태 ‘${v(15)}’을(를) 알 수 없어 ‘접수’로 넣었습니다` }];
+    if (priority !== v(11)) t.logs = [...t.logs, { at: date, text: `대장의 우선순위 ‘${v(11)}’ → ‘${priority}’` }];
     // 파일의 접수번호가 이미 있는 건의 번호이고 접수일 · 고객사도 같으면 같은 건이다 — 다시 넣지 않고, 파일에서 고친 내용으로 덮어쓰지도 않는다
     const no = noCol >= 0 ? (r[noCol] ?? '').trim() : '';
     const twin = no ? byNo.get(no) : undefined;
     if (twin && twin.date === date && custKey(twin.customer) === custKey(t.customer)) {
       const edited = twin.content.replace(/\s/g, '') !== t.content.replace(/\s/g, '');
-      skipped.push({ line, kind: 'same', why: `이미 같은 접수번호의 요청이 있습니다(${no}) — 파일의 내용으로 덮어쓰지 않습니다` + (edited ? '. 요청내용이 지금 자료와 다릅니다 — 다른 건이라면 파일의 접수번호 칸을 비우고 다시 올려 주세요' : '') });
+      skipped.push({ line, kind: 'same', why: `이미 같은 접수번호의 요청이 있습니다(${no}) — 파일의 내용으로 덮어쓰지 않습니다` + (edited ? '. 요청내용이 지금 데이터와 다릅니다 — 다른 건이라면 파일의 접수번호 칸을 비우고 다시 올려 주세요' : '') });
       continue;
     }
     const key = dupKey(t);
@@ -268,7 +268,7 @@ export function parseLedgerTable(table: string[][], data: Data, opts: TableOpts 
       const names = splitEquip(kind === 'hw' ? t.hw : t.sw);
       if (!names.length) continue;
       const mine = m.equips.filter((e) => e.kind === kind && e.customer === owner);
-      for (const name of names) if (!resolve(name, mine)) add(kind, name, t.customer, () => mine.map((e) => e.name));
+      for (const name of names) if (name !== HW_NONE && !resolve(name, mine)) add(kind, name, t.customer, () => mine.map((e) => e.name));
     }
   }
   return { rows, skipped, unknown: [...un.values()], headerFound, headerLine: headerFound ? lineOf(hi) : 0, total: table.length - from, renumbered, startFilled };
@@ -295,7 +295,7 @@ export function numberer(tickets: Pick<Ticket, 'no'>[]): { next: (date: string) 
 }
 
 /**
- * 읽은 줄을 자료에 넣는다. choice[키] 가 기준 이름이면 그 이름으로 맞추고(다른 이름으로 기억), NEW 이면 기준 정보에 새로 올린다.
+ * 읽은 줄을 데이터에 넣는다. choice[키] 가 기준 이름이면 그 이름으로 맞추고(다른 이름으로 기억), NEW 이면 기준 정보에 새로 올린다.
  * 고르지 않은 이름은 권한 이름이 있으면 그것으로, 없으면 새로 올린다.
  */
 export function applyLedger(data: Data, parsed: ParsedLedger, choice: Record<string, string>, uid: () => string): Data {
@@ -324,6 +324,7 @@ export function applyLedger(data: Data, parsed: ParsedLedger, choice: Record<str
     const memoKey = [kind, customer, raw].join('\u0001');
     const done = equipMemo.get(memoKey);
     if (done != null) return done;
+    if (raw === HW_NONE) return raw;   // 6차: ‘해당 없음’은 장비 이름이 아니다
     const mine = equips.filter((e) => e.kind === kind && e.customer === customer);
     let name = resolve(raw, mine);
     if (!name) {
@@ -350,7 +351,7 @@ export function applyLedger(data: Data, parsed: ParsedLedger, choice: Record<str
     t.sw = joinEquip(splitEquip(t.sw).map((raw) => fixEquip('sw', raw, t.customer, rawCustomer, t)));
     t.id = uid();
     t.no = keepNo.has(row) ? row.no : num.next(t.date);
-    t.logs = [...t.logs, { at: t.date, text: '옛 대장에서 가져옴' }];
+    t.logs = [...t.logs, { at: t.date, text: '기존 대장에서 가져옴' }];
     tickets.push(t);
   }
   return { ...data, tickets, master: { ...data.master, customers, depts, equips } };
