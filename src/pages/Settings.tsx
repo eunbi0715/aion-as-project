@@ -61,7 +61,7 @@ export function Settings() {
   const [prio, setPrio] = useState(false);
   const file = useRef<HTMLInputElement>(null);
   // 시스템이 새 버전으로 바뀔 때 따로 남겨 둔, 변환 전 데이터
-  const olds = ([['data_v1', '1차 판'], ['data_v2', '2차 판'], ['data_v3', '3차 판']] as const).map(([k, label]) => ({ label, raw: load<unknown>(k, null) })).filter((x) => x.raw != null);
+  const olds = ([['data_v1', '1차 버전'], ['data_v2', '2차 버전'], ['data_v3', '3차 버전']] as const).map(([k, label]) => ({ label, raw: load<unknown>(k, null) })).filter((x) => x.raw != null);
   const room = roomFor(usedChars(), 0, 0);
   const up = (p: Partial<S>) => setData((d) => ({ ...d, settings: { ...d.settings, ...p } }));
   const num = (v: string, min = 0) => { const n = Math.floor(Number(v || 0)); return Number.isFinite(n) && n >= min ? n : null; };
@@ -172,7 +172,7 @@ export function Settings() {
             </Row>
             {olds.length > 0 && (
               <Row title="변환 전 데이터" desc="시스템이 새 버전으로 바뀌기 전의 데이터를 이 브라우저에 따로 남겨 두었습니다.">
-                <span className="row">{olds.map((o) => <button key={o.label} type="button" className="btn btn--sm" onClick={() => download(`AS관리_데이터_옮기기전_${o.label.replace(' ', '')}.json`, JSON.stringify(o.raw, null, 2), 'application/json')}>{o.label} (JSON)</button>)}</span>
+                <span className="row">{olds.map((o) => <button key={o.label} type="button" className="btn btn--sm" onClick={() => download(`AS관리_데이터_변환전_${o.label.replace(' ', '')}.json`, JSON.stringify(o.raw, null, 2), 'application/json')}>{o.label} (JSON)</button>)}</span>
               </Row>
             )}
             <Row title="사용 용량" desc={room.near ? '저장 공간이 거의 찼습니다. 백업 후 AS대장 > 연도별 보관 · 정리를 진행해 주세요.' : undefined}>

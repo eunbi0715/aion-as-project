@@ -67,7 +67,7 @@ export function BulkMaster({ data, setData }: { data: Data; setData: (n: Data | 
     <section className="card" data-card="bulk">
       <div className="card__head"><h3>일괄 등록</h3><span className="hint">고객사 · 설치장비를 엑셀에서 정리한 표로 한 번에 등록합니다</span></div>
       {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
-      <Tip label="등록 양식 안내"><p>한 줄에 장비 하나씩, 칸은 <strong>{BULK_ORDER.join(' · ')}</strong> 순서입니다. 첫 줄에 항목명(‘고객사’ · ‘종류’ · ‘장비 이름’ …)을 입력하면 순서가 달라도 이름으로 읽습니다. 종류는 H/W 또는 S/W 로 적고, 비워 두면 H/W 로 읽습니다. 장비 이름을 비운 줄은 고객사만 올립니다. S/W 는 이름과 버전을 함께 적은 값(예: 좌석예약 관리자 웹 2.1)으로 올려 두면 접수할 때 그대로 선택합니다. 장비 이름에는 쉼표를 쓰지 않습니다.</p></Tip>
+      <Tip label="등록 양식 안내"><p>한 줄에 장비 하나씩, 열은 <strong>{BULK_ORDER.join(' · ')}</strong> 순서입니다. 첫 줄에 항목명(‘고객사’ · ‘종류’ · ‘장비 이름’ …)을 입력하면 순서가 달라도 이름으로 읽습니다. 종류는 H/W 또는 S/W 로 적고, 비워 두면 H/W 로 읽습니다. 장비 이름을 비운 줄은 고객사만 올립니다. S/W 는 이름과 버전을 함께 입력한 값(예: 좌석예약 관리자 웹 2.1)으로 올려 두면 접수할 때 그대로 선택합니다. 장비 이름에는 쉼표를 쓰지 않습니다.</p></Tip>
       <div className="stack">
         <div className="row">
           <button type="button" className="btn btn--pri" disabled={busy} onClick={() => file.current?.click()}>{busy ? '읽는 중…' : '엑셀 파일 선택 (.xlsx)'}</button>
@@ -77,7 +77,7 @@ export function BulkMaster({ data, setData }: { data: Data; setData: (n: Data | 
         </div>
         {src && src.sheets.length > 1 && (
           <div className="form">
-            <Field label="읽을 시트" hint="‘고객사’ 칸이 있는 첫 시트를 선택해 두었습니다">
+            <Field label="읽을 시트" hint="‘고객사’ 열이 있는 첫 시트를 선택해 두었습니다">
               <select className="input" value={src.idx} aria-label="기준 정보 읽을 시트" disabled={busy} onChange={(e) => void pickSheet(Number(e.target.value))}>
                 {src.sheets.map((s, i) => <option key={i} value={i}>{s.name}{s.hidden ? ' (숨긴 시트)' : ''}</option>)}
               </select>

@@ -91,13 +91,13 @@ export function Ledger() {
     if (!parsed || !plan) return;
     // 실제로 저장해 본다 — 공간이 모자라면 옛 데이터가 그대로 남고, 가져오지 않는다
     if (!plan.room.fits || !trySave('data', plan.json)) {
-      setMsg({ tone: 'bad', text: `저장 공간이 모자라 가져오지 않았습니다. 지금 데이터는 그대로입니다. 가져온 뒤 필요한 용량은 약 ${fmtSize(plan.room.after)}인데 이 브라우저의 최대 용량은 ${fmtSize(plan.room.quota)}입니다. 기간을 나눠 가져오거나, 먼저 ‘설정’에서 데이터를 내보낸 뒤 오래된 건을 덜어 주세요.` });
+      setMsg({ tone: 'bad', text: `저장 공간이 모자라 가져오지 않았습니다. 지금 데이터는 그대로입니다. 가져온 뒤 필요한 용량은 약 ${fmtSize(plan.room.after)}인데 이 브라우저의 최대 용량은 ${fmtSize(plan.room.quota)}입니다. 기간을 나눠 가져오거나, 먼저 ‘설정’에서 데이터를 내보낸 뒤 오래된 건을 정리해 주세요.` });
       return;
     }
     kept = { data, count: parsed.rows.length };
     setUndo(kept);
     setData(plan.next);
-    setMsg({ tone: 'ok', text: `${parsed.rows.length}건을 가져왔습니다(사용 용량 약 ${fmtSize(plan.room.after)}, 최대 용량의 ${plan.room.pct}%). ‘요청 관리’에서 ‘미입력 항목 있는 건만’ · ‘구분이 빈 건만’으로 채울 칸을 확인해 주세요.` });
+    setMsg({ tone: 'ok', text: `${parsed.rows.length}건을 가져왔습니다(사용 용량 약 ${fmtSize(plan.room.after)}, 최대 용량의 ${plan.room.pct}%). ‘요청 관리’에서 ‘미입력 항목 있는 건만’ · ‘구분이 빈 건만’으로 채울 항목을 확인해 주세요.` });
     clearImport();
   };
 
@@ -300,7 +300,7 @@ export function Ledger() {
           </div>
           <div>
             <strong>방법 2 — 복사해서 붙여 넣기</strong>
-            <p className="hint">엑셀 대장에서 제목 행과 함께 줄을 복사해 붙여 넣습니다. 몇 줄만 옮길 때 편합니다.</p>
+            <p className="hint">엑셀 대장에서 제목 행과 함께 줄을 복사해 붙여 넣습니다. 몇 줄만 가져올 때 편합니다.</p>
             <textarea className="input area" rows={4} value={paste} aria-label="대장에서 복사한 줄" placeholder="엑셀에서 복사한 줄을 여기에 붙여 넣습니다" onChange={(e) => { setPaste(e.target.value); setParsed(null); setSrc(null); book.current = null; }} />
             <div className="row">
               <button type="button" className="btn" disabled={!paste.trim()} onClick={() => { setParsed(parseLedger(paste, data)); setSrc(null); book.current = null; setPick({}); setMsg(null); }}>미리보기</button>
@@ -313,9 +313,9 @@ export function Ledger() {
           <div className="stack" data-preview>
             <Notice tone={parsed.rows.length ? 'info' : 'warn'}>
               <strong>미리보기</strong> — 읽은 줄 {parsed.total}줄 가운데 <strong>가져올 수 있는 줄 {parsed.rows.length}건</strong> · 건너뛴 줄 {parsed.skipped.length}건 · 기준에 없는 이름 {parsed.unknown.length}개 · 접수번호가 겹치는 건 {parsed.renumbered.length}건.
-              {parsed.headerFound ? ` 제목 행은 ${parsed.headerLine}번째 줄에서 찾았습니다.` : ' 제목 행을 찾지 못해 대장의 칸 순서대로 읽었습니다.'}
+              {parsed.headerFound ? ` 제목 행은 ${parsed.headerLine}번째 줄에서 찾았습니다.` : ' 제목 행을 찾지 못해 대장의 항목 순서대로 읽었습니다.'}
               {parsed.startFilled > 0 && ` 처리시작일이 빈 ${parsed.startFilled}건은 대장처럼 접수일로 넣습니다.`}
-              {' '}끝난 건은 대장에 적힌 ‘SLA(일)’ · ‘지연여부’ · ‘고객확인’ · ‘적합성’을 그대로 둡니다.
+              {' '}끝난 건은 대장에 입력된 ‘SLA(일)’ · ‘지연여부’ · ‘고객확인’ · ‘적합성’을 그대로 둡니다.
             </Notice>
             {parsed.skipped.length > 0 && (
               <div data-skipped>
@@ -328,7 +328,7 @@ export function Ledger() {
             )}
             {parsed.renumbered.length > 0 && (
               <div data-renumbered>
-                <p className="hint"><strong>접수번호가 겹치는 건</strong> — 파일의 ‘{NO_HEADER}’ 칸에 적힌 번호를 다른 건(접수일이나 고객사가 다른 건)이 이미 쓰고 있어, 가져올 때 새 번호를 붙입니다. (번호 · 접수일 · 고객사가 모두 같은 줄은 같은 건으로 보고 건너뜁니다.)</p>
+                <p className="hint"><strong>접수번호가 겹치는 건</strong> — 파일의 ‘{NO_HEADER}’ 열에 입력된 번호를 다른 건(접수일이나 고객사가 다른 건)이 이미 쓰고 있어, 가져올 때 새 번호를 붙입니다. (번호 · 접수일 · 고객사가 모두 같은 줄은 같은 건으로 보고 건너뜁니다.)</p>
                 <ul className="logs">
                   {parsed.renumbered.slice(0, LIST).map((r) => <li key={r.line}><span className="nowrap">{r.line}번째 줄</span><span>{r.no}</span></li>)}
                   {parsed.renumbered.length > LIST && <li><span className="nowrap">외</span><span>{parsed.renumbered.length - LIST}건</span></li>}
@@ -338,7 +338,7 @@ export function Ledger() {
             {parsed.unknown.length > 0 && (
               <div className="tablewrap tablewrap--tall" data-unknown tabIndex={0} role="region" aria-label="기준에 없는 이름">
                 <table className="tbl">
-                  <thead><tr><th>종류</th><th className="l">대장에 적힌 이름</th><th className="l">고객사</th><th>줄</th><th className="l">어떻게 넣을까요</th></tr></thead>
+                  <thead><tr><th>종류</th><th className="l">대장에 입력된 이름</th><th className="l">고객사</th><th>줄</th><th className="l">어떻게 넣을까요</th></tr></thead>
                   <tbody>
                     {parsed.unknown.map((u) => (
                       <tr key={u.key}>
@@ -358,7 +358,7 @@ export function Ledger() {
             {plan && (
               <Notice tone={!plan.room.fits ? 'bad' : plan.room.near ? 'warn' : 'info'}>
                 <span data-room>가져온 뒤 사용 용량 약 <strong>{fmtSize(plan.room.after)}</strong> / 최대 용량 {fmtSize(plan.room.quota)} ({plan.room.pct}%) — 지금은 {fmtSize(plan.room.now)}를 쓰고 있습니다.</span>
-                {!plan.room.fits && ' 한도를 넘어 가져올 수 없습니다. 기간을 나눠 가져오거나, 먼저 데이터를 내보낸 뒤 오래된 건을 덜어 주세요.'}
+                {!plan.room.fits && ' 한도를 넘어 가져올 수 없습니다. 기간을 나눠 가져오거나, 먼저 데이터를 내보낸 뒤 오래된 건을 정리해 주세요.'}
                 {plan.room.fits && plan.room.near && ' 한도에 가깝습니다. 가져온 뒤 ‘설정’에서 파일로도 받아 두세요.'}
               </Notice>
             )}

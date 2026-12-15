@@ -78,7 +78,7 @@ export function ArchiveCard({ data, setData, asOf }: { data: Data; setData: (n: 
           </table>
         </div>
       )}
-      <Tip><p>대장 파일에는 AS대장 26개 항목과 추가 항목({LEDGER_EXTRA.join(' · ')})이 들어갑니다. 엑셀 파일은 시트 하나에 제목 행(굵게)과 끝난 건이 들어 있고, 날짜는 대장처럼 2024-03-05 모양의 글자로 적힙니다. 엑셀과 CSV 의 내용은 같으니 편한 쪽으로 받으세요. 상태를 옮긴 기록과 메모는 대장 파일에 없습니다 — 남겨 두려면 정리 전에 ‘설정’의 ‘데이터 백업 (JSON)’도 받아 두세요.</p></Tip>
+      <Tip><p>대장 파일에는 AS대장 26개 항목과 추가 항목({LEDGER_EXTRA.join(' · ')})이 들어갑니다. 엑셀 파일은 시트 하나에 제목 행(굵게)과 끝난 건이 들어 있고, 날짜는 대장처럼 2024-03-05 모양의 글자로 적힙니다. 엑셀과 CSV 의 내용은 같으니 편한 쪽으로 받으세요. 상태 변경 이력과 메모는 대장 파일에 없습니다 — 남겨 두려면 정리 전에 ‘설정’의 ‘데이터 백업 (JSON)’도 받아 두세요.</p></Tip>
       {data.settings.pruned.length > 0 && (
         <ul className="logs" data-pruned>
           {data.settings.pruned.map((p, i) => <li key={i}><span className="nowrap">{p.at}</span><span>{p.year}년에 접수한 끝난 건 {p.n}건을 정리했습니다</span></li>)}

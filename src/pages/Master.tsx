@@ -4,13 +4,15 @@ import { uid } from '../lib/store';
 import { ChoiceGroup, ConfirmButton, Field, Modal, Notice, PageHead, Segmented, Tip } from '../shell/ui';
 import { TYPES, type Data, type Equip, type Master as M } from '../domain/as';
 import { KIND_LABEL, NEW, resolve } from '../domain/ledger';
-import { COMMA_WHY, addVersion, fixStray, hasComma, rename, strays, usedBy } from '../domain/master';
+import { addVersion, fixStray, hasComma, rename, strays, usedBy } from '../domain/master';
 import { useData } from '../useData';
 import { SaveAlert } from './parts';
 import { BulkMaster } from './BulkMaster';
 
 const toList = (s: string) => s.split(',').map((x) => x.trim()).filter(Boolean);
 const KIND_TXT = { hw: 'H/W', sw: 'S/W' } as const;
+/** 화면 문구(용어 사전) — 쉼표를 막는 규칙 자체는 master.ts 의 hasComma · rename 그대로 */
+const COMMA_MSG = '장비 이름에는 쉼표를 쓸 수 없습니다. AS대장의 한 항목에 여러 장비를 쉼표로 이어 입력하기 때문입니다.';
 type Who = 'customer' | 'dept' | 'person';
 type EquipEdit = { mode: 'add' } | { mode: 'edit'; id: string };
 type NameEdit = { kind: Who; id?: string };
@@ -201,7 +203,7 @@ function EquipModal({ data, edit, defCustomer, onClose, apply }: { data: Data; e
     const d1 = { ...data, master: { ...m, equips: m.equips.map((e) => (e.id === cur.id ? { ...e, ...patch } : e)) } };
     const r = rename(d1, 'equip', cur.id, name);
     if (!r.ok) { setErr(r.why); return; }
-    const warn = cur.kind === 'sw' && n > 0 && cur.name !== name ? `‘${cur.name}’을(를) 쓰던 지난 요청 ${n}건의 기록도 ‘${name}’(으)로 바뀌었습니다. 버전이 오른 것이라면 이름을 ‘${cur.name}’(으)로 되돌린 뒤 ‘새 버전’을 쓰세요 — 지난 요청에는 그때의 버전이 남아야 합니다.` : '';
+    const warn = cur.kind === 'sw' && n > 0 && cur.name !== name ? `‘${cur.name}’을(를) 쓰던 지난 요청 ${n}건의 기록도 ‘${name}’ 이름으로 바뀌었습니다. 버전이 오른 것이라면 이름을 ‘${cur.name}’ 그대로 되돌린 뒤 ‘새 버전’을 쓰세요 — 지난 요청에는 그때의 버전이 남아야 합니다.` : '';
     apply(r.data, warn);
     onClose();
   };
@@ -238,7 +240,7 @@ function EquipModal({ data, edit, defCustomer, onClose, apply }: { data: Data; e
       {(name || err) && (
         <p className={'vcheck' + (comma || dup || err ? ' is-bad' : '')} role="status">
           {comma || dup || err ? <CircleAlert size={16} strokeWidth={1.7} aria-hidden="true" /> : <CircleCheck size={16} strokeWidth={1.7} aria-hidden="true" />}
-          {err || (comma ? COMMA_WHY : dup ? `${f.customer}에 ‘${dup}’(이)가 이미 등록되어 있습니다(같은 이름 또는 다른 이름).` : `${f.customer}에 같은 이름이나 다른 이름으로 등록된 장비가 없습니다.`)}
+          {err || (comma ? COMMA_MSG : dup ? `${f.customer}에 ‘${dup}’(이)가 이미 등록되어 있습니다(같은 이름 또는 다른 이름).` : `${f.customer}에 같은 이름이나 다른 이름으로 등록된 장비가 없습니다.`)}
         </p>
       )}
     </Modal>
