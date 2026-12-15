@@ -15,10 +15,13 @@ export function SaveAlert({ on }: { on: boolean }) {
 export const isLedgerKept = (t: Ticket) => t.ledgerFixed && isYmd(t.doneDate);
 export const KeptBadge = ({ t }: { t: Ticket }) => (isLedgerKept(t) ? <Badge tone="blue">대장 값 유지</Badge> : null);
 
-const ST_TONE: Record<Status, 'mute' | 'blue' | 'warn' | 'ok'> = { received: 'mute', assigned: 'blue', working: 'blue', waiting: 'warn', held: 'warn', done: 'ok' };
+/** 1안 상태 점 색(가이드 3.2). 라벨은 언제나 STATUS_LABEL */
+export const STATUS_DOT: Record<Status, string> = { received: '#94A3B8', assigned: '#38BDF8', working: '#2563EB', waiting: '#A855F7', held: '#78716C', done: '#16A34A' };
 const UR_TONE: Record<Urgency, 'mute' | 'bad' | 'warn' | 'ok'> = { done: 'mute', paused: 'mute', late: 'bad', soon: 'warn', ok: 'ok' };
 
-export const StatusBadge = ({ s }: { s: Status }) => <Badge tone={ST_TONE[s]}>{STATUS_LABEL[s]}</Badge>;
+export const StatusBadge = ({ s }: { s: Status }) => (
+  <span className="sbadge" data-status={s}><i className="sbadge__dot" style={{ background: STATUS_DOT[s] }} aria-hidden="true" />{STATUS_LABEL[s]}</span>
+);
 
 export const delayTone = (d: string): 'ok' | 'warn' | 'bad' | 'mute' => (d === LEDGER_DELAY.ok ? 'ok' : d === LEDGER_DELAY.partial ? 'warn' : d === LEDGER_DELAY.full ? 'bad' : 'mute');
 
