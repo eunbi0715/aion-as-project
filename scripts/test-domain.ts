@@ -1649,12 +1649,13 @@ ok('1안 — 갱신 필요 건: 기간 중 처리완료 · 기간 중 보류 전
   const rf = move(f, 'done', '2026-12-16'); assert.ok(rf.ok); if (rf.ok) f = rf.t;
   d.tickets = [m, c, b, e, a, f];
   const got = staleRows(d, FROM, TO, AS);
-  assert.deepEqual(got.map((x) => [x.t.id, x.why]), [['a', STALE_WHY.done], ['b', STALE_WHY.moved]]);   // 접수일 순
+  assert.deepEqual(got.map((x) => [x.ticket.id, x.reason]), [['a', STALE_WHY.done], ['b', STALE_WHY.moved]]);   // 접수일 순
   assert.deepEqual(got[0].row, ledgerRow(a, d.settings, AS));                                         // 지금 기준 대장 행 그대로
   assert.equal(got[1].row[15], '보류');
-  assert.equal(staleRows(d, FROM, TO, AS, true)[0].row.length, 32);                                  // 추가 항목 포함
+  assert.equal(got[0].row.length, LEDGER_HEADERS.length);                                            // 대장 26개 항목
+  assert.deepEqual(staleRows({ ...d, settings: { ...d.settings, ledgerExtra: true } }, FROM, TO, AS)[0].row.length, 26);   // 추가 항목 설정과 상관없이 26개
   assert.deepEqual(staleRows(d, '', TO, AS), []);                                                     // 시작일이 없으면(전체 기간) 갱신할 건이 없다
-  assert.deepEqual(staleRows(d, FROM, '', AS).map((x) => x.t.id), ['a', 'b']);                       // 끝 날짜가 없으면 기준일까지
+  assert.deepEqual(staleRows(d, FROM, '', AS).map((x) => x.ticket.id), ['a', 'b']);                       // 끝 날짜가 없으면 기준일까지
 });
 
 // 채점기는 리포 밖(수업 사이트) 파일이다 — 없으면(소스를 zip 으로 받아 돌릴 때) 이 시험만 ‘건너뜀’으로 알리고 나머지는 그대로 본다. 있으면 60점 이상을 엄격하게 본다.

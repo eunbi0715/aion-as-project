@@ -43,16 +43,16 @@ export function ledgerRows(data: Data, asOf: string, from = '', to = '', extra =
 
 /** 갱신 필요 건의 사유(1안 5.1) */
 export const STALE_WHY = { done: '기간 중 처리완료', moved: '기간 중 상태 변경' } as const;
-export type Stale = { t: Ticket; why: (typeof STALE_WHY)[keyof typeof STALE_WHY]; row: string[] };
+export type Stale = { ticket: Ticket; reason: (typeof STALE_WHY)[keyof typeof STALE_WHY]; row: string[] };
 /** move() 가 남기는 상태 변경 이력의 머리 */
 const STATUS_LOG = '상태: ';
 
 /**
  * 갱신 필요 건(1안 5.1, 누적 붙여넣기 방식에서만 쓴다) — 접수일이 기간 시작일보다 앞서 지난번에 이미 대장에 나갔지만,
  * 기간 안에 대장 값이 바뀌었을 수 있는 건. 처리완료일이 기간 안이면 ‘기간 중 처리완료’, 아니고 이력에 기간 안 날짜의
- * 상태 변경 기록이 있으면 ‘기간 중 상태 변경’. row 는 지금 기준 대장 행이다(지난 시점의 대장 값은 다시 만들지 않는다).
+ * 상태 변경 기록이 있으면 ‘기간 중 상태 변경’. row 는 지금 기준 대장 행(26개 항목)이다(지난 시점의 대장 값은 다시 만들지 않는다).
  */
-export function staleRows(data: Data, from: string, to: string, asOf: string, extra = false): Stale[] {
+export function staleRows(data: Data, from: string, to: string, asOf: string): Stale[] {
   if (!isYmd(from)) return [];
   const end = isYmd(to) ? to : asOf;
   const inP = (d: string) => isYmd(d) && d >= from && d <= end;
@@ -60,8 +60,8 @@ export function staleRows(data: Data, from: string, to: string, asOf: string, ex
     .filter((t) => isYmd(t.date) && t.date < from)
     .sort((a, b) => a.date.localeCompare(b.date) || a.no.localeCompare(b.no))
     .flatMap((t) => {
-      const why = inP(t.doneDate) ? STALE_WHY.done : t.logs.some((l) => inP(l.at) && l.text.startsWith(STATUS_LOG)) ? STALE_WHY.moved : null;
-      return why ? [{ t, why, row: ledgerRow(t, data.settings, asOf, extra) }] : [];
+      const reason = inP(t.doneDate) ? STALE_WHY.done : t.logs.some((l) => inP(l.at) && l.text.startsWith(STATUS_LOG)) ? STALE_WHY.moved : null;
+      return reason ? [{ ticket: t, reason, row: ledgerRow(t, data.settings, asOf) }] : [];
     });
 }
 

@@ -6,7 +6,7 @@ import { fmtSize, roomFor } from '../domain/storage';
 import { usedChars } from '../saveRoom';
 import { SaveAlert } from './parts';
 import { ConfirmButton, Notice, PageHead, Segmented, Tip, Toggle } from '../shell/ui';
-import { DEFAULT_KPI, DELAY_OK_MAX, DELAY_PARTIAL_MAX, isYmd, type Settings as S } from '../domain/as';
+import { DEFAULT_KPI, DELAY_OK_MAX, DELAY_PARTIAL_MAX, isYmd, type Data, type Settings as S } from '../domain/as';
 import { KPI_NAMES, type KpiId } from '../domain/kpi';
 import { looksLikeData, migrate } from '../domain/migrate';
 import { emptyData, sampleData } from '../data/sample';
@@ -59,6 +59,8 @@ export function Settings() {
   const admin = me.role === 'admin';
   const [msg, setMsg] = useState('');
   const [prio, setPrio] = useState(false);
+  const [askAsOf, setAskAsOf] = useState<boolean | null>(null);   // 기준일 고정을 켜거나 끄기 전 확인(가이드 SET-01 — 위험 작업은 확인 단계)
+  const [restore, setRestore] = useState<{ name: string; data: Data; notes: string[] } | null>(null);   // 복원 전 확인
   const file = useRef<HTMLInputElement>(null);
   // 시스템이 새 버전으로 바뀔 때 따로 남겨 둔, 변환 전 데이터
   const olds = ([['data_v1', '1차 버전'], ['data_v2', '2차 버전'], ['data_v3', '3차 버전']] as const).map(([k, label]) => ({ label, raw: load<unknown>(k, null) })).filter((x) => x.raw != null);
@@ -72,8 +74,8 @@ export function Settings() {
       const raw: unknown = JSON.parse(await f.text());
       if (!looksLikeData(raw)) throw new Error('형식');
       const m = migrate(raw, today());   // 이전 버전에서 내보낸 파일이면 지금 판으로 변환해서 넣는다
-      setData(m.data);
-      setMsg(`복원했습니다. 요청 ${m.data.tickets.length}건 · 고객사 ${m.data.master.customers.length}곳 · 설치장비 ${m.data.master.equips.length}개.${m.changed ? ' 이전 버전 파일이라 지금 버전으로 변환했습니다: ' + m.notes.join(' ') : ''}`);
+      setMsg('');
+      setRestore({ name: f.name, data: m.data, notes: m.changed ? m.notes : [] });   // 바로 바꾸지 않고 확인을 받는다
     } catch {
       setMsg('이 시스템에서 내보낸 JSON 파일이 아닙니다. 복원하지 않았습니다.');
     }
@@ -170,6 +172,15 @@ export function Settings() {
               <button type="button" className="btn" disabled={!admin} onClick={() => file.current?.click()}>파일 선택</button>
               <input ref={file} type="file" accept="application/json,.json" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) void importJson(f); e.target.value = ''; }} />
             </Row>
+            {restore && (
+              <Notice tone="warn">
+                <strong>{restore.name}</strong> — 요청 {restore.data.tickets.length}건 · 고객사 {restore.data.master.customers.length}곳 · 설치장비 {restore.data.master.equips.length}개. 복원하면 지금 데이터(요청 {data.tickets.length}건)를 이 파일 내용으로 통째로 바꿉니다.
+                <span className="row">
+                  <button type="button" className="btn btn--sm btn--danger-line" onClick={() => { setData(restore.data); setMsg(`복원했습니다. 요청 ${restore.data.tickets.length}건 · 고객사 ${restore.data.master.customers.length}곳 · 설치장비 ${restore.data.master.equips.length}개.${restore.notes.length ? ' 이전 버전 파일이라 지금 버전으로 변환했습니다: ' + restore.notes.join(' ') : ''}`); setRestore(null); }}>복원</button>
+                  <button type="button" className="btn btn--sm" onClick={() => setRestore(null)}>취소</button>
+                </span>
+              </Notice>
+            )}
             {olds.length > 0 && (
               <Row title="변환 전 데이터" desc="시스템이 새 버전으로 바뀌기 전의 데이터를 이 브라우저에 따로 남겨 두었습니다.">
                 <span className="row">{olds.map((o) => <button key={o.label} type="button" className="btn btn--sm" onClick={() => download(`AS관리_데이터_변환전_${o.label.replace(' ', '')}.json`, JSON.stringify(o.raw, null, 2), 'application/json')}>{o.label} (JSON)</button>)}</span>
@@ -187,10 +198,19 @@ export function Settings() {
             <Row title="기준일 고정 (테스트용)" desc="기한 · KPI를 특정 날짜 기준으로 다시 계산합니다. 켜 둔 동안에는 실제 현황과 다르게 보이므로 운영 중에는 끄세요.">
               <span className="row">
                 {s.asOf && <input className="input input--sm input--auto" type="date" aria-label="기준일" value={s.asOf} onChange={(e) => e.target.value && up({ asOf: e.target.value })} />}
-                <Toggle checked={!!s.asOf} label="기준일 고정" onChange={(v) => up({ asOf: v ? today() : '' })} />
+                <Toggle checked={askAsOf ?? !!s.asOf} label="기준일 고정" onChange={(v) => setAskAsOf(v === !!s.asOf ? null : v)} />
                 {!s.asOf && <span className="hint">오늘 날짜 사용</span>}
               </span>
             </Row>
+            {askAsOf != null && (
+              <Notice tone="warn">
+                {askAsOf ? `기준일을 오늘(${today()})로 고정합니다. 기한 · KPI가 이 날짜 기준으로 다시 계산되고, 모든 화면에 ‘기준일 고정 중’ 표시가 나옵니다.` : '기준일 고정을 해제합니다. 오늘 날짜 기준으로 다시 계산합니다.'}
+                <span className="row">
+                  <button type="button" className="btn btn--sm btn--danger-line" onClick={() => { up({ asOf: askAsOf ? today() : '' }); setAskAsOf(null); }}>{askAsOf ? '고정' : '해제'}</button>
+                  <button type="button" className="btn btn--sm" onClick={() => setAskAsOf(null)}>취소</button>
+                </span>
+              </Notice>
+            )}
             <Row title="예시 데이터 불러오기" desc="현재 데이터를 지우고 교육용 예시 데이터를 넣습니다.">
               <ConfirmButton className="btn btn--danger-line" label="예시 데이터 불러오기" confirm="지금 데이터를 지우고 예시를 넣습니다" onConfirm={() => { clearAll(); setData(sampleData(today())); setMsg('예시 데이터를 다시 넣었습니다.'); }} />
             </Row>

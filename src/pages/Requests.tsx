@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { ChevronDown, SquarePlus } from 'lucide-react';
 import { useStore } from '../lib/store';
 import { Badge, ConfirmButton, Field, Notice, PageHead } from '../shell/ui';
@@ -29,9 +29,11 @@ function Detail({ t, back, ctx }: { t: Ticket; back: () => void; ctx: ReturnType
   const setDate = (k: 'startDate', v: string) => set({ [k]: v });
   const r = slaOf(t, s, asOf);
   const lv = ledgerVals(t, s);
+  const btns = useRef<HTMLDivElement>(null);
   const go = (to: Status) => {
     const res = move(t, to, on, note.trim());
-    if (res.ok) { upTicket(res.t); setErr(null); setNote(''); } else setErr({ why: res.why, missing: res.missing });
+    // 누른 버튼은 상태가 바뀌면 사라지므로, 키보드 사용자가 자리를 잃지 않게 새 버튼 줄의 첫 버튼으로 포커스를 옮긴다
+    if (res.ok) { upTicket(res.t); setErr(null); setNote(''); requestAnimationFrame(() => btns.current?.querySelector('button')?.focus()); } else setErr({ why: res.why, missing: res.missing });
   };
   const people = m.people.map((p) => p.name);
   const deptPeople = t.dept ? m.people.filter((p) => p.dept === t.dept).map((p) => p.name) : people;
@@ -81,7 +83,7 @@ function Detail({ t, back, ctx }: { t: Ticket; back: () => void; ctx: ReturnType
         <div className="actionbar__row">
           <input className="input actionbar__date" type="date" value={on} aria-label="처리 날짜" title="상태를 변경하는 날짜" onChange={(e) => setOn(e.target.value)} />
           <input className="input actionbar__memo" value={note} aria-label="상태 메모" placeholder="메모 (고객 대기 · 보류 · 다시 열기 사유)" onChange={(e) => setNote(e.target.value)} />
-          <div className="row">
+          <div className="row" ref={btns}>
             {nexts.map((to) => <button key={to} type="button" className={'btn' + (to === fwd ? ' btn--pri' : '')} onClick={() => go(to)}>{label(to)}</button>)}
           </div>
         </div>

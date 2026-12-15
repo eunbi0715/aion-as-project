@@ -70,7 +70,7 @@ export function Ledger() {
   const inRange = useMemo(() => data.tickets.filter((t) => (!range.from || t.date >= range.from) && (!range.to || t.date <= range.to)), [data.tickets, range.from, range.to]);
   const byStatus = useMemo(() => { const o: Record<string, number> = {}; for (const r of rows) o[r[15]] = (o[r[15]] ?? 0) + 1; return o; }, [rows]);
   // 누적 붙여넣기에서만 — 이전 기간에 접수돼 이번 기간에 대장 값이 바뀐 건(1안 5.1)
-  const stale = useMemo(() => (mode === 'two' ? staleRows(data, range.from, range.to, asOf, extra) : []), [mode, data, range.from, range.to, asOf, extra]);
+  const stale = useMemo(() => (mode === 'two' ? staleRows(data, range.from, range.to, asOf) : []), [mode, data, range.from, range.to, asOf]);
   const blank = inRange.filter((t) => missing(t).length > 0).length;
   const cols = allCols ? HEAD.map((_, i) => i) : BRIEF;
   const setHead = (i: number, v: string) => setData((d) => ({ ...d, settings: { ...d.settings, headers: headersOf(d.settings).map((h, k) => (k === i ? v : h)) } }));
@@ -211,7 +211,7 @@ export function Ledger() {
                 <div className="callout callout--bad" data-stale>
                   <strong>갱신 필요 {stale.length}건</strong>
                   <ul><li>이전 기간에 접수돼 이미 대장에 있는 건 가운데, 이번 기간에 처리완료되거나 상태가 바뀐 건입니다. 누적 붙여넣기로는 반영되지 않습니다.</li>
-                  <li>엑셀에서 같은 접수일 · 고객사 · 요청내용 줄을 찾아 ‘갱신용 복사’ 내용으로 덮어쓰세요. 번거로우면 ‘올해 전체 · 덮어쓰기’를 쓰세요.</li></ul>
+                  <li>엑셀에서 같은 접수일 · 고객사 · 요청내용 줄을 찾아 ‘갱신용 복사’(현재 대장 값, 26개 항목) 내용으로 덮어쓰세요. 번거로우면 ‘올해 전체 · 덮어쓰기’를 쓰세요.</li></ul>
                   <div className="row">
                     <button type="button" className="btn btn--sm" aria-expanded={staleOpen} onClick={() => setStaleOpen(!staleOpen)}>{staleOpen ? '목록 닫기' : '목록 보기'}</button>
                     <CopyButton text={toTsv(stale.map((x) => x.row))} label="갱신용 복사" className="btn btn--sm" />
@@ -219,8 +219,8 @@ export function Ledger() {
                   {staleOpen && (
                     <div className="tablewrap">
                       <table className="tbl">
-                        <thead><tr><th className="l">접수일</th><th className="l">고객사</th><th className="l">요청내용</th><th className="l">사유</th><th className="l">현재 상태</th></tr></thead>
-                        <tbody>{stale.map((x) => <tr key={x.t.id}><td className="l">{x.t.date}</td><td className="l">{x.t.customer}</td><td className="l wrapcell">{x.t.content}</td><td className="l">{x.why}</td><td className="l">{x.row[15]}</td></tr>)}</tbody>
+                        <thead><tr><th className="l">접수일</th><th className="l">고객사</th><th className="l">요청내용</th><th className="l">사유</th><th className="l">현재 대장 상태</th></tr></thead>
+                        <tbody>{stale.map((x) => <tr key={x.ticket.id}><td className="l">{x.ticket.date}</td><td className="l">{x.ticket.customer}</td><td className="l wrapcell">{x.ticket.content}</td><td className="l">{x.reason}</td><td className="l">{x.row[15]}</td></tr>)}</tbody>
                       </table>
                     </div>
                   )}

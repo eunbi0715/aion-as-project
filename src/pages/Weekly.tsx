@@ -1,7 +1,6 @@
 import { useMemo, useState } from 'react';
 import { ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
 import { addDays, download } from '../lib/io';
-import { useStore } from '../lib/store';
 import { BarRow, CopyButton, KpiBar, PageHead, PromptBox, Stat } from '../shell/ui';
 import { ResultCheck } from '../shell/ResultCheck';
 import { missing, slaOf, weekStart, type Ticket } from '../domain/as';
@@ -30,8 +29,8 @@ export function Weekly() {
   const { data, asOf } = useData();
   const s = data.settings;
   const thisWeek = weekStart(asOf);
-  // 기본은 지난 주(끝난 주). 저장된 값이 있으면 그 주.
-  const [fromRaw, setFrom] = useStore<string>('week', '');
+  // 기본은 지난 주(끝난 주, 가이드 RPT-01) — 화면을 열 때마다 지난 주에서 시작한다(고른 주를 저장해 두지 않는다)
+  const [fromRaw, setFrom] = useState('');
   const from = fromRaw ? weekStart(fromRaw) : addDays(thisWeek, -7);
   const [full, setFull] = useState(false);
   const w = useMemo(() => weekOf(data, from, asOf), [data, from, asOf]);

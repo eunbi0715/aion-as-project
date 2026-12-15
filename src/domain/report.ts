@@ -100,7 +100,7 @@ export function weeklyText(w: Week, data: Data, asOf: string): string {
     `5. 보류 ${w.held.length}건 (목표 기한 계산을 멈춘 건)`,
     ...(w.held.length ? w.held.map(line) : ['- 없음']),
     '',
-    `6. 고객사 귀책으로 적힌 완료 건 ${w.fault.length}건`,
+    `6. 고객사 귀책으로 입력된 완료 건 ${w.fault.length}건`,
     ...(w.fault.length ? w.fault.map((t) => `- ${t.no} | ${t.customer} | ${t.faultNote || '사유 미기재'} | 공수 ${t.hours}시간`) : ['- 없음']),
     '',
     `7. 필수 항목이 빈 건 ${w.incomplete.length}건`,
