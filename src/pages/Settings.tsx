@@ -1,164 +1,205 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
+import { X } from 'lucide-react';
 import { download, today } from '../lib/io';
 import { clearAll, load } from '../lib/store';
 import { fmtSize, roomFor } from '../domain/storage';
 import { usedChars } from '../saveRoom';
 import { SaveAlert } from './parts';
-import { ConfirmButton, Field, Notice, PageHead, Tip } from '../shell/ui';
+import { ConfirmButton, Notice, PageHead, Segmented, Tip, Toggle } from '../shell/ui';
 import { DEFAULT_KPI, DELAY_OK_MAX, DELAY_PARTIAL_MAX, isYmd, type Settings as S } from '../domain/as';
 import { KPI_NAMES, type KpiId } from '../domain/kpi';
 import { looksLikeData, migrate } from '../domain/migrate';
 import { emptyData, sampleData } from '../data/sample';
 import { useData } from '../useData';
-
-function Holidays({ value, onCommit }: { value: string[]; onCommit: (v: string[]) => void }) {
-  const joined = value.join(', ');
-  const [v, setV] = useState(joined);
-  useEffect(() => setV(joined), [joined]);
-  const list = v.split(/[,\s]+/).filter(Boolean);
-  const bad = list.filter((d) => !isYmd(d));
-  return (
-    <Field label="쉬는 날" hint={bad.length ? `읽을 수 없는 날짜: ${bad.join(', ')}` : '쉼표로 나눠 YYYY-MM-DD 로 입력합니다. 주말은 적지 않아도 됩니다.'}>
-      <input className="input" aria-label="쉬는 날" value={v} onChange={(e) => setV(e.target.value)} onBlur={() => onCommit([...new Set(list.filter(isYmd))].sort())} />
-    </Field>
-  );
-}
+import { useMe } from '../me';
 
 const KPI_ROWS: { id: KpiId; unit: string; word: string }[] = [
   { id: 'avgDays', unit: '일', word: '이하' }, { id: 'doneRate', unit: '%', word: '이상' }, { id: 'okRate', unit: '%', word: '이상' },
   { id: 'checkRate', unit: '%', word: '이상' }, { id: 'fitRate', unit: '%', word: '이상' }, { id: 'preventRate', unit: '%', word: '이상' },
 ];
+const SECTIONS = [
+  { id: 'set-target', label: '목표 기한' }, { id: 'set-ledger', label: 'AS대장 계산' }, { id: 'set-kpi', label: '분기 KPI 목표' },
+  { id: 'set-data', label: '데이터 백업 · 복원' }, { id: 'set-reset', label: '초기화 · 테스트', danger: true },
+];
+
+/** 설정 한 줄 — 제목 + 설명 | 입력 */
+function Row({ title, desc, children }: { title: ReactNode; desc?: ReactNode; children?: ReactNode }) {
+  return (
+    <div className="srow">
+      <div className="srow__text"><strong>{title}</strong>{desc && <span>{desc}</span>}</div>
+      {children && <div className="srow__ctl">{children}</div>}
+    </div>
+  );
+}
+
+function Holidays({ value, onCommit }: { value: string[]; onCommit: (v: string[]) => void }) {
+  const [adding, setAdding] = useState(false);
+  const [v, setV] = useState('');
+  const add = () => { if (isYmd(v)) onCommit([...new Set([...value, v])].sort()); setV(''); setAdding(false); };
+  return (
+    <div className="hdays">
+      {value.map((d) => (
+        <span key={d} className="hday">{d}<button type="button" aria-label={`${d} 휴일 삭제`} onClick={() => onCommit(value.filter((x) => x !== d))}><X size={12} strokeWidth={2} /></button></span>
+      ))}
+      {adding ? (
+        <span className="row">
+          <input className="input input--sm input--auto" type="date" aria-label="추가할 휴일" value={v} onChange={(e) => setV(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') add(); if (e.key === 'Escape') setAdding(false); }} />
+          <button type="button" className="btn btn--sm" disabled={!isYmd(v)} onClick={add}>추가</button>
+          <button type="button" className="btn btn--ghost btn--sm" onClick={() => { setAdding(false); setV(''); }}>취소</button>
+        </span>
+      ) : <button type="button" className="btn btn--sm" onClick={() => setAdding(true)}>+ 휴일 추가</button>}
+    </div>
+  );
+}
 
 export function Settings() {
   const { data, setData, asOf, saveFailed } = useData();
   const s = data.settings;
+  const me = useMe();
+  const admin = me.role === 'admin';
   const [msg, setMsg] = useState('');
+  const [prio, setPrio] = useState(false);
   const file = useRef<HTMLInputElement>(null);
-  // 시스템이 새 버전으로 바뀔 때 따로 남겨 둔, 옮기기 전 데이터(1차 판 · 2차 판)
+  // 시스템이 새 버전으로 바뀔 때 따로 남겨 둔, 변환 전 데이터
   const olds = ([['data_v1', '1차 판'], ['data_v2', '2차 판'], ['data_v3', '3차 판']] as const).map(([k, label]) => ({ label, raw: load<unknown>(k, null) })).filter((x) => x.raw != null);
   const room = roomFor(usedChars(), 0, 0);
   const up = (p: Partial<S>) => setData((d) => ({ ...d, settings: { ...d.settings, ...p } }));
   const num = (v: string, min = 0) => { const n = Math.floor(Number(v || 0)); return Number.isFinite(n) && n >= min ? n : null; };
+  const go = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 
   const importJson = async (f: File) => {
     try {
       const raw: unknown = JSON.parse(await f.text());
       if (!looksLikeData(raw)) throw new Error('형식');
-      const m = migrate(raw, today());   // 이전 버전에서 내보낸 파일이면 지금 판으로 옮겨서 넣는다
+      const m = migrate(raw, today());   // 이전 버전에서 내보낸 파일이면 지금 판으로 변환해서 넣는다
       setData(m.data);
-      setMsg(`가져왔습니다. 요청 ${m.data.tickets.length}건 · 고객사 ${m.data.master.customers.length}곳 · 설치장비 ${m.data.master.equips.length}개.${m.changed ? ' 이전 버전 파일이라 지금 판으로 옮겼습니다: ' + m.notes.join(' ') : ''}`);
+      setMsg(`복원했습니다. 요청 ${m.data.tickets.length}건 · 고객사 ${m.data.master.customers.length}곳 · 설치장비 ${m.data.master.equips.length}개.${m.changed ? ' 이전 버전 파일이라 지금 버전으로 변환했습니다: ' + m.notes.join(' ') : ''}`);
     } catch {
-      setMsg('이 시스템에서 내보낸 JSON 파일이 아닙니다. 가져오지 않았습니다.');
+      setMsg('이 시스템에서 내보낸 JSON 파일이 아닙니다. 복원하지 않았습니다.');
     }
   };
 
   return (
     <>
-      <PageHead title="설정" lead="기한 계산 기준, KPI 목표, 데이터 백업을 관리합니다." />
+      <PageHead title="설정" lead="변경하면 바로 저장되고, 모든 사용자의 계산에 적용됩니다." right={<span className="pill">관리자만 변경 가능</span>} />
       <SaveAlert on={saveFailed} />
+      {!admin && <Notice tone="info">지금 역할은 ‘{me.role === 'intake' ? '접수 담당' : '처리 담당'}’이라 설정을 볼 수만 있습니다. 변경하려면 사이드바 아래에서 관리자 역할을 선택하세요.</Notice>}
       {msg && <Notice tone={msg.includes('아닙니다') ? 'bad' : 'ok'}>{msg}</Notice>}
 
-      <section className="card" data-card="ledger-rule">
-        <div className="card__head"><h3>AS대장 계산 방식</h3></div>
-        <Tip label="항목별 계산 규칙 보기"><dl className="kv">
-          <dt>SLA(일)</dt><dd>처리시작일부터 처리완료일까지 <strong>실제로 걸린 날</strong>. <strong>주말만 빼고</strong> 시작일과 완료일을 모두 넣어 셉니다(엑셀 NETWORKDAYS 와 같습니다 — 당일 처리 1일, 수요일에 시작해 다음 화요일에 끝내면 5일). 공휴일은 빼지 않습니다. 처리시작일이 비어 있으면 접수일부터 셉니다.</dd>
-          <dt>지연여부</dt><dd>{DELAY_OK_MAX}일 이하 ‘지연없음’ · {DELAY_OK_MAX + 1}~{DELAY_PARTIAL_MAX}일 ‘일부지연’ · {DELAY_PARTIAL_MAX + 1}일 이상 ‘완전지연’ · 완료일이 없으면 ‘미처리’</dd>
-          <dt>고객확인</dt><dd>처리완료일과 확인자가 모두 있으면 ‘확인’, 아니면 ‘미확인’</dd>
-          <dt>적합성</dt><dd>미확인이거나 완료일이 없거나 보류이면 ‘부적합’, 나머지는 ‘적합’</dd>
-          <dt>상태</dt><dd>접수 · 담당 배정 → ‘접수’, 처리 중 · 고객 대기 → ‘진행중’, 처리완료 → ‘처리완료’, 보류 → ‘보류’</dd>
-          <dt>기존 대장의 끝난 건</dt><dd>대장에 적혀 있던 ‘SLA(일)’ · ‘지연여부’ · ‘고객확인’ · ‘적합성’을 그대로 둡니다. 이미 보고한 실적과 숫자가 달라지지 않게 하려는 것이고, 그런 건에는 ‘대장 값 유지’ 표시가 붙습니다.</dd>
-        </dl></Tip>
-        <label className="checkline"><input type="checkbox" checked={s.ledgerHolidays} onChange={(e) => up({ ledgerHolidays: e.target.checked })} />SLA(일) 계산 시 공휴일 제외 <span className="hint">(기본: 사용 안 함 — 기존 대장은 주말만 제외)</span></label>
-        {s.ledgerHolidays && <Notice tone="warn">켜 둔 동안에는 ‘SLA(일)’ · ‘지연여부’가 <strong>대장과 달라집니다</strong>. 대장은 주말만 빼기 때문입니다. 대장과 같은 값을 쓰려면 꺼 주세요.</Notice>}
-      </section>
+      <div className="setgrid">
+        <nav className="setnav" aria-label="설정 구역">
+          {SECTIONS.map((x) => <button key={x.id} type="button" className={'setnav__item' + (x.danger ? ' is-danger' : '')} onClick={() => go(x.id)}>{x.label}</button>)}
+        </nav>
 
-      <section className="card" data-card="target-rule">
-        <div className="card__head"><h3>목표 기한</h3><span className="hint">시스템 내부 관리용 · AS대장 미반영</span></div>
-        <div className="grid grid--side">
-          <div className="stack">
-            <div className="tablewrap">
-              <table className="tbl tbl--edit">
-                <thead><tr><th>우선순위</th><th>목표 기한(일)</th><th className="l" /></tr></thead>
-                <tbody>
-                  {s.priorities.map((p, i) => (
-                    <tr key={i}>
-                      <td><input className="cellin" style={{ textAlign: 'left' }} aria-label={`우선순위 ${i + 1} 이름`} value={p.name} onChange={(e) => up({ priorities: s.priorities.map((x, k) => (k === i ? { ...x, name: e.target.value } : x)) })} /></td>
-                      <td><input className="cellin" inputMode="numeric" aria-label={`${p.name} 목표 기한(일)`} value={String(p.sla)} onChange={(e) => { const n = num(e.target.value); if (n != null) up({ priorities: s.priorities.map((x, k) => (k === i ? { ...x, sla: n } : x)) }); }} /></td>
-                      <td className="l">{s.priorities.length > 1 && <ConfirmButton className="btn btn--sm btn--danger" label="삭제" confirm="삭제 확인" onConfirm={() => up({ priorities: s.priorities.filter((_, k) => k !== i) })} />}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            <div className="row"><button type="button" className="btn btn--sm" onClick={() => up({ priorities: [...s.priorities, { name: `우선순위 ${s.priorities.length + 1}`, sla: 3 }] })}>우선순위 추가</button></div>
-            <Tip label="우선순위 안내"><p>대장의 우선순위는 ‘긴급’ · ‘일반’ 두 가지입니다. 여기서 일수를 바꿔도 이미 접수한 요청의 목표 기한은 바뀌지 않습니다(요청마다 따로 고칠 수 있습니다).</p></Tip>
-          </div>
-          <div className="stack">
-            <div className="form">
-              <div className="field">
-                <span className="field__label">날 세는 방법</span>
-                <div className="seg" role="group" aria-label="날 세는 방법">
-                  <button type="button" className={s.bizDays ? 'is-on' : ''} onClick={() => up({ bizDays: true })}>영업일</button>
-                  <button type="button" className={!s.bizDays ? 'is-on' : ''} onClick={() => up({ bizDays: false })}>달력일</button>
-                </div>
-                <span className="field__hint">영업일은 주말과 쉬는 날을 세지 않습니다.</span>
+        <div className="stack stack--cards">
+          <fieldset className="card setcard" id="set-target" data-card="target-rule" disabled={!admin}>
+            <h3>목표 기한</h3>
+            <p className="setcard__lead">화면의 ‘기한 넘김 · 오늘 마감’ 표시에만 쓰이는 시스템 내부 기준입니다. <strong>AS대장의 SLA(일) · 지연여부에는 영향을 주지 않습니다.</strong></p>
+            <Row title="우선순위별 목표 기한" desc="바꿔도 이미 접수한 요청의 기한은 그대로입니다. 새로 접수하는 요청부터 적용됩니다.">
+              <span className="prio">
+                {s.priorities.map((p, i) => (
+                  <label key={i} className="prio__item"><span>{p.name}</span><input className="input input--sm input--num" inputMode="numeric" aria-label={`${p.name} 목표 기한(일)`} value={String(p.sla)} onChange={(e) => { const n = num(e.target.value); if (n != null) up({ priorities: s.priorities.map((x, k) => (k === i ? { ...x, sla: n } : x)) }); }} /><span className="hint">일</span></label>
+                ))}
+                <button type="button" className="linkbtn" aria-expanded={prio} onClick={() => setPrio(!prio)}>{prio ? '닫기' : '편집'}</button>
+              </span>
+            </Row>
+            {prio && (
+              <div className="subpanel">
+                {s.priorities.map((p, i) => (
+                  <div key={i} className="row">
+                    <input className="input input--sm" style={{ maxWidth: 200 }} aria-label={`우선순위 ${i + 1} 이름`} value={p.name} onChange={(e) => up({ priorities: s.priorities.map((x, k) => (k === i ? { ...x, name: e.target.value } : x)) })} />
+                    {s.priorities.length > 1 && <ConfirmButton className="btn btn--ghost btn--sm btn--del" label="삭제" confirm="삭제 확인" onConfirm={() => up({ priorities: s.priorities.filter((_, k) => k !== i) })} />}
+                  </div>
+                ))}
+                <div className="row"><button type="button" className="btn btn--sm" onClick={() => up({ priorities: [...s.priorities, { name: `우선순위 ${s.priorities.length + 1}`, sla: 3 }] })}>우선순위 추가</button></div>
+                <p className="hint">대장의 우선순위는 ‘긴급’ · ‘일반’ 두 가지입니다.</p>
               </div>
-              <Field label="‘기한 임박’으로 보는 남은 날" hint={`남은 날이 ${s.soon}일 이하면 임박`}>
-                <input className="input input--num" inputMode="numeric" aria-label="기한 임박 기준" value={String(s.soon)} onChange={(e) => { const n = num(e.target.value); if (n != null) up({ soon: n }); }} />
-              </Field>
-            </div>
-            <Holidays value={s.holidays} onCommit={(v) => up({ holidays: v })} />
-            <div className="form">
-              <Field label="기준일" hint={s.asOf ? '이 날짜를 오늘로 보고 계산합니다' : `비워 두면 오늘(${today()})`}>
-                <input className="input" type="date" aria-label="기준일" value={s.asOf} onChange={(e) => up({ asOf: e.target.value })} />
-              </Field>
-              <div className="row"><button type="button" className="btn" disabled={!s.asOf} onClick={() => up({ asOf: '' })}>오늘로 되돌리기</button></div>
-            </div>
-          </div>
-        </div>
-        <Tip label="목표 기한 계산 방법"><p>목표 기한은 <strong>접수 다음 날부터</strong> 처리완료일(진행 중이면 기준일 {asOf})까지 세고, ‘고객 대기’와 ‘보류’로 둔 기간은 뺍니다(건 다음 날부터 푼 날까지, 겹친 날은 한 번만). 넘기면 ‘기한 넘김’으로 표시할 뿐, 대장의 ‘지연여부’와는 다른 값입니다.</p></Tip>
-      </section>
+            )}
+            <Row title="날짜 세는 방법" desc="영업일은 주말과 아래 휴일을 세지 않습니다.">
+              <Segmented label="날짜 세는 방법" value={s.bizDays ? 'biz' : 'cal'} onChange={(v) => up({ bizDays: v === 'biz' })} options={[{ id: 'biz', label: '영업일' }, { id: 'cal', label: '달력일' }]} />
+            </Row>
+            <Row title="‘오늘 마감 · 임박’ 기준" desc="남은 날이 이 값 이하이면 임박으로 표시합니다.">
+              <span className="row"><input className="input input--sm input--num" inputMode="numeric" aria-label="기한 임박 기준" value={String(s.soon)} onChange={(e) => { const n = num(e.target.value); if (n != null) up({ soon: n }); }} /><span className="hint">일 이하</span></span>
+            </Row>
+            <Row title="휴일" desc="목표 기한 계산에서 제외할 날입니다. 주말은 입력하지 않아도 됩니다.">
+              <Holidays value={s.holidays} onCommit={(v) => up({ holidays: v })} />
+            </Row>
+            <Tip label="목표 기한 계산 방법"><p>목표 기한은 <strong>접수 다음 날부터</strong> 처리완료일(진행 중이면 기준일 {asOf})까지 세고, ‘고객 대기’와 ‘보류’로 둔 기간은 뺍니다(건 다음 날부터 해제한 날까지, 겹친 날은 한 번만). 넘기면 ‘기한 넘김’으로 표시할 뿐, 대장의 ‘지연여부’와는 다른 값입니다.</p></Tip>
+          </fieldset>
 
-      <section className="card" data-card="kpi-target">
-        <div className="card__head"><h3>분기 KPI 목표</h3><span className="hint">대시보드 · 리포트의 달성 여부 기준</span></div>
-        <div className="tablewrap">
-          <table className="tbl tbl--edit">
-            <thead><tr><th>지표</th><th>목표</th><th className="l" /></tr></thead>
-            <tbody>
+          <fieldset className="card setcard" id="set-ledger" data-card="ledger-rule" disabled={!admin}>
+            <h3>AS대장 계산</h3>
+            <p className="setcard__lead">QP-910-1 AS대장 엑셀 수식과 같은 방식으로 SLA(일) · 지연여부 · 고객확인 · 적합성을 계산합니다.</p>
+            <Row title="SLA(일) 계산 시 휴일 제외" desc="기본값은 사용 안 함입니다. 켜면 기존 대장(주말만 제외)과 값이 달라져 보고 실적이 바뀝니다.">
+              <Toggle checked={s.ledgerHolidays} label="SLA(일) 계산 시 휴일 제외" onChange={(v) => up({ ledgerHolidays: v })} />
+            </Row>
+            {s.ledgerHolidays && <Notice tone="warn">켜 둔 동안에는 ‘SLA(일)’ · ‘지연여부’가 <strong>대장과 달라집니다</strong>. 대장은 주말만 빼기 때문입니다. 대장과 같은 값을 쓰려면 꺼 주세요.</Notice>}
+            <Row title="계산 규칙" desc={`SLA(일) = 처리시작일~처리완료일, 주말 제외 · 양 끝 포함 / 지연여부 ${DELAY_OK_MAX}일 이하 지연없음 · ${DELAY_PARTIAL_MAX}일 이하 일부지연 · 그 이상 완전지연`} />
+            <Tip label="자세히"><dl className="kv">
+              <dt>SLA(일)</dt><dd>처리시작일부터 처리완료일까지 <strong>실제로 걸린 날</strong>. <strong>주말만 빼고</strong> 시작일과 완료일을 모두 넣어 셉니다(엑셀 NETWORKDAYS 와 같습니다 — 당일 처리 1일, 수요일에 시작해 다음 화요일에 끝내면 5일). 공휴일은 빼지 않습니다. 처리시작일이 비어 있으면 접수일부터 셉니다.</dd>
+              <dt>지연여부</dt><dd>{DELAY_OK_MAX}일 이하 ‘지연없음’ · {DELAY_OK_MAX + 1}~{DELAY_PARTIAL_MAX}일 ‘일부지연’ · {DELAY_PARTIAL_MAX + 1}일 이상 ‘완전지연’ · 완료일이 없으면 ‘미처리’</dd>
+              <dt>고객확인</dt><dd>처리완료일과 확인자가 모두 있으면 ‘확인’, 아니면 ‘미확인’</dd>
+              <dt>적합성</dt><dd>미확인이거나 완료일이 없거나 보류이면 ‘부적합’, 나머지는 ‘적합’</dd>
+              <dt>상태</dt><dd>접수 · 담당 배정 → ‘접수’, 처리 중 · 고객 대기 → ‘진행중’, 처리완료 → ‘처리완료’, 보류 → ‘보류’</dd>
+              <dt>기존 대장의 끝난 건</dt><dd>대장에 입력되어 있던 ‘SLA(일)’ · ‘지연여부’ · ‘고객확인’ · ‘적합성’을 그대로 둡니다. 이미 보고한 실적과 숫자가 달라지지 않게 하려는 것이고, 그런 건에는 ‘대장 값 유지’ 표시가 붙습니다.</dd>
+            </dl></Tip>
+          </fieldset>
+
+          <fieldset className="card setcard" id="set-kpi" data-card="kpi-target" disabled={!admin}>
+            <h3>분기 KPI 목표</h3>
+            <p className="setcard__lead">QP-930 품질목표와 같은 값으로 유지합니다. 대시보드 · 리포트의 달성 여부에 쓰입니다.</p>
+            <div className="kpiset">
               {KPI_ROWS.map((k) => (
-                <tr key={k.id}>
-                  <td>{KPI_NAMES[k.id]}</td>
-                  <td><input className="cellin" inputMode="decimal" aria-label={`${KPI_NAMES[k.id]} 목표`} value={String(s.kpi[k.id])} onChange={(e) => { const n = Number(e.target.value || 0); if (Number.isFinite(n) && n >= 0 && (k.unit === '일' || n <= 100)) up({ kpi: { ...s.kpi, [k.id]: n } }); }} /></td>
-                  <td className="l">{k.unit} {k.word}</td>
-                </tr>
+                <label key={k.id} className="kpiset__item">
+                  <span>{KPI_NAMES[k.id]}</span>
+                  <input className="input input--sm input--num" inputMode="decimal" aria-label={`${KPI_NAMES[k.id]} 목표`} value={String(s.kpi[k.id])} onChange={(e) => { const n = Number(e.target.value || 0); if (Number.isFinite(n) && n >= 0 && (k.unit === '일' || n <= 100)) up({ kpi: { ...s.kpi, [k.id]: n } }); }} />
+                  <span className="hint">{k.unit} {k.word}</span>
+                </label>
               ))}
-            </tbody>
-          </table>
-        </div>
-        <div className="row"><button type="button" className="btn btn--sm" onClick={() => up({ kpi: { ...DEFAULT_KPI } })}>기본값으로</button></div>
-      </section>
+            </div>
+            <div className="row"><ConfirmButton className="linkbtn" label="QP-930 기준값으로 되돌리기" confirm="다시 누르면 기준값으로" onConfirm={() => up({ kpi: { ...DEFAULT_KPI } })} /></div>
+          </fieldset>
 
-      <section className="card">
-        <div className="card__head"><h3>데이터 백업 · 복원</h3></div>
-        <div className="row">
-          <button type="button" className="btn btn--pri" onClick={() => download(`AS관리_데이터_${today()}.json`, JSON.stringify(data, null, 2), 'application/json')}>데이터 백업 (JSON)</button>
-          <button type="button" className="btn" onClick={() => file.current?.click()}>데이터 복원</button>
-          <input ref={file} type="file" accept="application/json,.json" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) void importJson(f); e.target.value = ''; }} />
-          {olds.map((o) => <button key={o.label} type="button" className="btn" onClick={() => download(`AS관리_데이터_옮기기전_${o.label.replace(' ', '')}.json`, JSON.stringify(o.raw, null, 2), 'application/json')}>변환 전 데이터 다운로드 — {o.label} (JSON)</button>)}
-        </div>
-        <p className="hint" data-room>사용 용량 <strong>{fmtSize(room.now)}</strong> / 최대 용량 {fmtSize(room.quota)} ({room.pct}%) · 요청 {data.tickets.length}건.{room.near ? ' 저장 공간이 거의 찼습니다. 백업 후 AS대장 > 연도별 보관 · 정리를 진행해 주세요.' : ''}</p>
-        <Tip label="백업 파일 안내"><p>JSON 파일에는 요청 · 기준 정보 · 설정이 모두 들어 있습니다. 다른 기기로 옮기거나 다른 사람에게 넘길 때 씁니다. 이전 버전에서 내보낸 파일도 가져올 수 있습니다. 엑셀 대장 모양으로 받으려면 ‘AS대장’를 씁니다.{olds.length > 0 && ' 시스템이 새 버전으로 바뀌기 전의 데이터를 이 브라우저에 따로 남겨 두었습니다.'} 기존 대장 엑셀 파일은 ‘AS대장’의 ‘기존 대장 가져오기’에서 올립니다.</p></Tip>
-        <Tip label="여러 자리에서 사용할 때"><p>여러 부서가 함께 쓰는 공용 저장은 현재 버전에 없습니다. 회사 IT 담당의 확인(회사 계정 로그인 · 앱 등록 · 관리자 동의)이 나올 때까지는 <strong>한 자리에서만 접수</strong>합니다 — 데이터는 이 브라우저에만 있고, 다른 자리와는 위 JSON 파일로 주고받습니다(가져오면 그 자리의 데이터를 통째로 바꿉니다).</p></Tip>
-      </section>
+          <section className="card setcard" id="set-data" data-card="backup">
+            <h3>데이터 백업 · 복원</h3>
+            <p className="setcard__lead">요청 · 기준 정보 · 설정 · 상태 이력이 모두 담긴 JSON 파일입니다. AS대장 파일은 상태 이력이 빠지므로 백업이 아닙니다.</p>
+            <Row title="백업 파일 받기" desc="주 1회 이상 받아 회사 공유 폴더에 보관하세요.">
+              <button type="button" className="btn btn--pri" onClick={() => download(`AS관리_데이터_${today()}.json`, JSON.stringify(data, null, 2), 'application/json')}>백업 다운로드</button>
+            </Row>
+            <Row title="백업 파일로 복원" desc="현재 데이터를 파일 내용으로 통째로 바꿉니다. 복원 전 현재 데이터를 먼저 백업하세요.">
+              <button type="button" className="btn" disabled={!admin} onClick={() => file.current?.click()}>파일 선택</button>
+              <input ref={file} type="file" accept="application/json,.json" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) void importJson(f); e.target.value = ''; }} />
+            </Row>
+            {olds.length > 0 && (
+              <Row title="변환 전 데이터" desc="시스템이 새 버전으로 바뀌기 전의 데이터를 이 브라우저에 따로 남겨 두었습니다.">
+                <span className="row">{olds.map((o) => <button key={o.label} type="button" className="btn btn--sm" onClick={() => download(`AS관리_데이터_옮기기전_${o.label.replace(' ', '')}.json`, JSON.stringify(o.raw, null, 2), 'application/json')}>{o.label} (JSON)</button>)}</span>
+              </Row>
+            )}
+            <Row title="사용 용량" desc={room.near ? '저장 공간이 거의 찼습니다. 백업 후 AS대장 > 연도별 보관 · 정리를 진행해 주세요.' : undefined}>
+              <span className="hint" data-room>{fmtSize(room.now)} / {fmtSize(room.quota)} ({room.pct}%) · 요청 {data.tickets.length}건</span>
+            </Row>
+            <Tip label="여러 자리에서 사용할 때"><p data-shared-note>여러 부서가 함께 쓰는 공용 저장은 현재 버전에 없습니다. 회사 IT 담당의 확인(회사 계정 로그인 · 앱 등록 · 관리자 동의)이 나올 때까지는 <strong>한 자리에서만 접수</strong>합니다 — 데이터는 이 브라우저에만 있고, 다른 자리와는 위 JSON 파일로 주고받습니다(복원하면 그 자리의 데이터를 통째로 바꿉니다). 기존 대장 엑셀 파일은 ‘AS대장’의 ‘기존 대장 가져오기’에서 올립니다.</p></Tip>
+          </section>
 
-      <section className="card">
-        <div className="card__head"><h3>초기화</h3></div>
-        <div className="row">
-          <ConfirmButton label="예시 데이터 불러오기" confirm="지금 데이터를 지우고 예시를 넣습니다" onConfirm={() => { clearAll(); setData(sampleData(today())); setMsg('예시 데이터를 다시 넣었습니다.'); }} />
-          <ConfirmButton label="전체 초기화" confirm="지금 데이터를 모두 지웁니다" onConfirm={() => { clearAll(); setData(emptyData()); setMsg('모두 지웠습니다. ‘기준 정보’에서 고객사와 설치장비부터 올려 주세요.'); }} />
+          <fieldset className="card setcard setcard--danger" id="set-reset" disabled={!admin}>
+            <h3>초기화 · 테스트</h3>
+            <p className="setcard__lead">되돌릴 수 없는 작업입니다. 실행 전 백업 파일을 받아 두세요.</p>
+            <Row title="기준일 고정 (테스트용)" desc="기한 · KPI를 특정 날짜 기준으로 다시 계산합니다. 켜 둔 동안에는 실제 현황과 다르게 보이므로 운영 중에는 끄세요.">
+              <span className="row">
+                {s.asOf && <input className="input input--sm input--auto" type="date" aria-label="기준일" value={s.asOf} onChange={(e) => e.target.value && up({ asOf: e.target.value })} />}
+                <Toggle checked={!!s.asOf} label="기준일 고정" onChange={(v) => up({ asOf: v ? today() : '' })} />
+                {!s.asOf && <span className="hint">오늘 날짜 사용</span>}
+              </span>
+            </Row>
+            <Row title="예시 데이터 불러오기" desc="현재 데이터를 지우고 교육용 예시 데이터를 넣습니다.">
+              <ConfirmButton className="btn btn--danger-line" label="예시 데이터 불러오기" confirm="지금 데이터를 지우고 예시를 넣습니다" onConfirm={() => { clearAll(); setData(sampleData(today())); setMsg('예시 데이터를 다시 넣었습니다.'); }} />
+            </Row>
+            <Row title="전체 초기화" desc="요청 · 기준 정보를 모두 지웁니다. 선택 항목(구분 · 요청 경로 · 부서 · 처리방법)은 남습니다.">
+              <ConfirmButton className="btn btn--danger-line" label="전체 초기화" confirm="지금 데이터를 모두 지웁니다" onConfirm={() => { clearAll(); setData(emptyData()); setMsg('모두 지웠습니다. ‘기준 정보’에서 고객사와 설치장비부터 등록해 주세요.'); }} />
+            </Row>
+          </fieldset>
         </div>
-        <p className="hint">초기화 전에 데이터 백업(JSON)을 받아 두세요. 선택 항목(구분 · 요청 경로 · 부서 · 처리방법)은 유지됩니다.</p>
-      </section>
+      </div>
     </>
   );
 }

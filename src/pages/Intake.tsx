@@ -150,7 +150,7 @@ export function Intake() {
           <aside className="stack stack--cards">
             <section className="card">
               <h3>진행 단계</h3>
-              <ol className="steps">
+              <ol className="progsteps">
                 <li className={step1 ? 'is-done' : 'is-now'}><StepNo n={1} done={step1} />요청 글 붙여 넣기<span>{step1 ? '완료' : '지금'}</span></li>
                 <li className={step2 ? 'is-done' : step1 ? 'is-now' : ''}><StepNo n={2} done={step2} />AI 요청문 복사<span>{step2 ? '완료' : step1 ? '지금' : '다음'}</span></li>
                 <li className={step3 ? 'is-done' : step2 ? 'is-now' : ''}><StepNo n={3} done={step3} />AI 답변 확인<span>{step3 ? '점검 통과' : st.passed === false ? '수정 필요' : step2 ? '지금' : '다음'}</span></li>

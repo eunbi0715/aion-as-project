@@ -4,6 +4,7 @@ import { save } from '../lib/store';
 import { equipsFor, guessKind } from '../domain/master';
 import { Badge, ChoiceGroup, Field, Notice } from '../shell/ui';
 import { HW_NONE, LEDGER_DELAY, STATUS_LABEL, TYPES, URGENCY_LABEL, isYmd, joinEquip, ledgerVals, slaFor, slaOf, splitEquip, urgency, type Data, type Equip, type Settings, type Status, type Ticket, type Urgency } from '../domain/as';
+import type { Kpi } from '../domain/kpi';
 
 /** 데이터를 저장하지 못했을 때 화면 맨 위에 알린다(저장 공간이 찬 경우) */
 export function SaveAlert({ on }: { on: boolean }) {
@@ -190,4 +191,11 @@ export function EquipPick({ kind, t, set, options }: { kind: 'hw' | 'sw'; t: Tic
       {picked.length > 0 && !none && <span className="field__hint">{T.picked(picked.length)}: {picked.join(', ')}</span>}
     </div>
   );
+}
+
+/** KPI 막대 — % 지표는 값 그대로, 일 지표는 목표의 두 배를 끝으로 본다 */
+export function kpiBarOf(k: Kpi): { pct: number; target: number } {
+  if (k.unit === '%') return { pct: k.value ?? 0, target: k.target };
+  const max = Math.max(1, k.target * 2);
+  return { pct: ((k.value ?? 0) / max) * 100, target: (k.target / max) * 100 };
 }

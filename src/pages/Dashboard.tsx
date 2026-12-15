@@ -5,10 +5,10 @@ import { load, save, useStore } from '../lib/store';
 import { Chart } from '../shell/Chart';
 import { Badge, BarRow, KpiBar, Notice, PageHead, Stat, Tip } from '../shell/ui';
 import { byUrgency, count, summarize, urgency, weekStart, type Data, type Ticket } from '../domain/as';
-import { kpiMet, kpiOf, kpiTarget, kpiValue, quarterLabel, quarterOf, quartersIn, type Kpi } from '../domain/kpi';
+import { kpiMet, kpiOf, kpiTarget, kpiValue, quarterLabel, quarterOf, quartersIn } from '../domain/kpi';
 import { weekOf } from '../domain/report';
 import { useData } from '../useData';
-import { DueText, SaveAlert, StatusBadge, dueOf, openTicket } from './parts';
+import { DueText, SaveAlert, StatusBadge, dueOf, kpiBarOf, openTicket } from './parts';
 import { useMe } from '../me';
 
 /** ‘조치가 필요한 요청’에 보이는 줄 수 */
@@ -17,11 +17,6 @@ const DAY = ['일', '월', '화', '수', '목', '금', '토'];
 const dayName = (ymd: string) => DAY[new Date(ymd + 'T00:00:00').getDay()] ?? '';
 
 /** KPI 막대 길이 — 비율은 값 그대로, 평균 소요일(이하가 목표)은 목표의 두 배를 끝으로 본다 */
-function kpiBarOf(k: Kpi): { pct: number; target: number } {
-  if (k.unit === '%') return { pct: k.value ?? 0, target: k.target };
-  const max = Math.max(1, k.target * 2);
-  return { pct: ((k.value ?? 0) / max) * 100, target: (k.target / max) * 100 };
-}
 
 /** 분기 KPI 여섯 가지 — 접수일이 그 분기에 든 요청으로 계산한다 */
 function KpiCard({ data, asOf }: { data: Data; asOf: string }) {

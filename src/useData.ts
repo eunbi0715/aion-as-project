@@ -42,6 +42,7 @@ let dirty = false;                     // 아직 저장하지 않은 바뀐 내�
 let failed = false;                    // 마지막 저장이 실패했다
 let timer: ReturnType<typeof setTimeout> | null = null;
 const watchers = new Set<(failed: boolean) => void>();
+const fixWatchers = new Set<(asOf: string) => void>();   // 기준일 고정 배지(셸)가 듣는다 — 읽기만 한다
 
 function flush(): void {
   if (timer != null) { clearTimeout(timer); timer = null; }
@@ -52,6 +53,7 @@ function flush(): void {
 }
 function queue(d: Data): void {
   memory = d;
+  fixWatchers.forEach((f) => f(d.settings.asOf));
   dirty = true;
   if (d.tickets.length <= SAVE_NOW_MAX) { flush(); return; }
   if (timer != null) clearTimeout(timer);
@@ -81,4 +83,11 @@ export function useData() {
   const asOf = data.settings.asOf || today();
   const upTicket = (t: Ticket) => setData((d) => ({ ...d, tickets: d.tickets.map((x) => (x.id === t.id ? t : x)) }));
   return { data, setData, asOf, upTicket, saveFailed };
+}
+
+/** 설정의 ‘기준일 고정’ 값(비어 있으면 고정 안 함). 셸의 전역 배지용 — 데이터를 바꾸지 않는다. */
+export function useFixedDate(): string {
+  const [v, setV] = useState<string>(() => (memory ??= load<Data | null>('data', null) ?? sampleData(today())).settings.asOf);
+  useEffect(() => { fixWatchers.add(setV); return () => { fixWatchers.delete(setV); }; }, []);
+  return v;
 }
