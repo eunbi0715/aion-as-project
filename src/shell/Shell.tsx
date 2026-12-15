@@ -1,8 +1,9 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import type { LucideIcon } from 'lucide-react';
 import { SITE } from '../site';
 
-/** group: work = 업무 메뉴, admin = 관리 메뉴, help = 제목 행 오른쪽 도움말 */
-export type Tab = { id: string; label: string; el: ReactNode; group?: 'work' | 'admin' | 'help'; short?: string };
+/** group: work = 업무 메뉴, admin = 관리 메뉴, help = 사이드바 아래(사용 안내) */
+export type Tab = { id: string; label: string; el: ReactNode; group?: 'work' | 'admin' | 'help'; short?: string; icon?: LucideIcon };
 
 /** 주소의 # 뒤 글로 탭을 기억한다(새로고침 · 주소 공유에도 같은 탭). */
 export function useHashTab(tabs: Tab[]): [string, (id: string) => void] {
@@ -21,8 +22,8 @@ export function useHashTab(tabs: Tab[]): [string, (id: string) => void] {
   return [id, go];
 }
 
-/** 제목 행(이름 · 업무 메뉴 | 관리 메뉴 · 사용자) + 본문 + 바닥 줄. 모바일은 아래 탭 막대. */
-export function Shell({ tabs, user }: { tabs: Tab[]; user?: ReactNode }) {
+/** 1안 — 왼쪽 사이드바(로고 · 업무 · 관리 · 사용 안내 · 사용자) + 본문. 860px 이하는 위 이름 줄 + 아래 탭 막대 + ‘메뉴’ 시트. */
+export function Shell({ tabs, user, top }: { tabs: Tab[]; user?: ReactNode; top?: ReactNode }) {
   const [id, go] = useHashTab(tabs);
   const [sheet, setSheet] = useState(false);
   const cur = tabs.find((t) => t.id === id) ?? tabs[0];
@@ -30,41 +31,51 @@ export function Shell({ tabs, user }: { tabs: Tab[]; user?: ReactNode }) {
   const admin = tabs.filter((t) => t.group === 'admin');
   const help = tabs.filter((t) => t.group === 'help');
   const pick = (n: string) => { setSheet(false); go(n); };
-  const tab = (t: Tab) => (
-    <button key={t.id} type="button" className={'band__tab' + (t.id === cur.id ? ' is-on' : '')} aria-current={t.id === cur.id ? 'page' : undefined} onClick={() => pick(t.id)}>
-      {t.label}
-    </button>
+  const nav = (t: Tab) => {
+    const Icon = t.icon;
+    return (
+      <button key={t.id} type="button" className={'nav__item' + (t.id === cur.id ? ' is-on' : '')} aria-current={t.id === cur.id ? 'page' : undefined} onClick={() => pick(t.id)}>
+        {Icon && <Icon size={20} strokeWidth={1.7} aria-hidden="true" />}
+        <span>{t.label}</span>
+      </button>
+    );
+  };
+  const logo = (
+    <a className="logo" href="#/" onClick={(e) => { e.preventDefault(); pick(tabs[0].id); }}>
+      <span className="logo__mark" aria-hidden="true">CS</span>
+      <span className="logo__text"><strong>{SITE.title}</strong><span>ATENSYSTEM</span></span>
+    </a>
   );
   return (
     <div className="app">
-      <header className="band">
-        <div className="band__in">
-          <a className="band__name" href="#/" onClick={(e) => { e.preventDefault(); pick(tabs[0].id); }}>
-            <span className="band__eyebrow">ATENSYSTEM · AIO:N CS</span>
-            <span className="band__title">{SITE.title}</span>
-          </a>
-          <nav className="band__tabs" aria-label="메뉴">
-            <span className="band__group" aria-label="업무">{work.map(tab)}</span>
-            {admin.length > 0 && <span className="band__sep" aria-hidden="true" />}
-            <span className="band__group band__group--admin" aria-label="관리">{admin.map(tab)}</span>
-          </nav>
-          <div className="band__right">
-            {user}
-            {help.map((t) => (
-              <button key={t.id} type="button" className={'band__help' + (t.id === cur.id ? ' is-on' : '')} title={t.label} aria-label={t.label} onClick={() => pick(t.id)}>?</button>
-            ))}
+      <aside className="side">
+        {logo}
+        <nav className="side__nav" aria-label="메뉴">
+          <p className="nav__label" id="nav-work">업무</p>
+          <div className="nav__group" aria-labelledby="nav-work">{work.map(nav)}</div>
+          {admin.length > 0 && <p className="nav__label" id="nav-admin">관리</p>}
+          <div className="nav__group" aria-labelledby="nav-admin">{admin.map(nav)}</div>
+        </nav>
+        <div className="side__foot">
+          {help.length > 0 && <div className="nav__group">{help.map(nav)}</div>}
+          {user && <div className="side__user">{user}</div>}
+        </div>
+      </aside>
+
+      <header className="mtop">{logo}</header>
+
+      <div className="body">
+        {top}
+        <main className="main" key={cur.id}>
+          <div className="wrap">{cur.el}</div>
+        </main>
+        <footer className="foot">
+          <div className="wrap foot__in">
+            <span>© {new Date().getFullYear()} ATENSYSTEM. 사내 업무용 시스템</span>
+            <span className="foot__sep">|</span><span>문의: 경영지원팀</span>
           </div>
-        </div>
-      </header>
-      <main className="main" key={cur.id}>
-        <div className="wrap">{cur.el}</div>
-      </main>
-      <footer className="foot">
-        <div className="wrap foot__in">
-          <span>© {new Date().getFullYear()} ATENSYSTEM. 사내 업무용 시스템</span>
-          <span className="foot__sep">|</span><span>문의: 경영지원팀</span>
-        </div>
-      </footer>
+        </footer>
+      </div>
 
       {/* 모바일 — 자주 쓰는 업무 메뉴는 아래 막대에, 나머지는 ‘메뉴’에서 */}
       <nav className="tabbar" aria-label="모바일 메뉴">
