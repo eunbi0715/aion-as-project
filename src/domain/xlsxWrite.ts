@@ -3,6 +3,8 @@
 //   [Content_Types].xml · _rels/.rels · xl/workbook.xml · xl/_rels/workbook.xml.rels · xl/styles.xml · xl/worksheets/sheet1.xml
 // 칸의 값은 모두 글자(inlineStr)로 적는다. 날짜(2026-12-09)도 글자다 — 대장에 적힌 모양 그대로 나가고, 다시 읽어도 같은 글이 된다.
 // 단, ‘SLA(일)’ · ‘처리 공수(시간)’처럼 수만 든 칸은 수로 적는다(엑셀에서 더하기가 되게). 앞자리가 0 인 값(010… 같은 번호)은 글자로 둔다.
+// 옵션 dateCols(1안, 리포트 > AS대장 내려받기): 그 칸의 2024-03-05 모양 값은 엑셀 날짜(일련번호 + yyyy-mm-dd 서식)로 적는다 — 받은 파일을 KPI 수식 시트에 붙여도
+// NETWORKDAYS 같은 날짜 계산이 되게. 옵션이 없으면 예전과 한 바이트도 다르지 않다(연도별 보관 파일 · 시험).
 // 첫 줄(제목 행)은 굵게, 틀 고정으로 내려도 보이게 한다. 서식 · 열 너비 말고 다른 것(수식 · 색 · 병합)은 넣지 않는다.
 import { makeZip } from './zip';
 
@@ -30,7 +32,16 @@ function widths(rows: string[][]): number[] {
   return w.map((x) => Math.min(50, Math.max(8, x + 2)));
 }
 
-function sheetXml(rows: string[][]): string {
+export type XlsxOpts = { dateCols?: number[] };
+
+/** 2024-03-05 → 엑셀 날짜 일련번호(1900 체계, 1900-03-01 이후) */
+export const ymdToSerial = (ymd: string): number => {
+  const [y, m, d] = ymd.split('-').map(Number);
+  return Math.round((Date.UTC(y, m - 1, d) - Date.UTC(1899, 11, 30)) / 86400000);
+};
+const YMD = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
+
+function sheetXml(rows: string[][], dateCols: Set<number>): string {
   const cols = widths(rows);
   const body = rows.map((r, ri) => {
     const cells = r.map((raw, ci) => {
@@ -38,6 +49,7 @@ function sheetXml(rows: string[][]): string {
       if (v === '') return '';
       const ref = `${colName(ci)}${ri + 1}`;
       const s = ri === 0 ? ' s="1"' : '';
+      if (ri > 0 && dateCols.has(ci) && YMD.test(v)) return `<c r="${ref}" s="2"><v>${ymdToSerial(v)}</v></c>`;
       if (ri > 0 && isPlainNumber(v)) return `<c r="${ref}"${s}><v>${v}</v></c>`;
       return `<c r="${ref}"${s} t="inlineStr"><is><t xml:space="preserve">${xmlText(v)}</t></is></c>`;
     }).join('');
@@ -84,8 +96,15 @@ const STYLES = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
   + '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>'
   + '</styleSheet>';
 
+/** dateCols 를 쓸 때만 — 서식 2 = 날짜(yyyy-mm-dd) */
+const STYLES_DATE = STYLES
+  .replace('<fonts', '<numFmts count="1"><numFmt numFmtId="164" formatCode="yyyy-mm-dd"/></numFmts><fonts')
+  .replace('<cellXfs count="2">', '<cellXfs count="3">')
+  .replace('</cellXfs>', '<xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs>');
+
 /** 줄(첫 줄 = 제목 행)을 시트 하나짜리 엑셀 파일로 */
-export function makeXlsx(sheet: string, rows: string[][], at: Date = new Date()): Uint8Array {
+export function makeXlsx(sheet: string, rows: string[][], at: Date = new Date(), opts: XlsxOpts = {}): Uint8Array {
+  const dates = new Set(opts.dateCols ?? []);
   const wb = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
     + '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
     + `<sheets><sheet name="${xmlText(sheetName(sheet))}" sheetId="1" r:id="rId1"/></sheets>`
@@ -95,8 +114,8 @@ export function makeXlsx(sheet: string, rows: string[][], at: Date = new Date())
     { name: '_rels/.rels', text: ROOT_RELS },
     { name: 'xl/workbook.xml', text: wb },
     { name: 'xl/_rels/workbook.xml.rels', text: WB_RELS },
-    { name: 'xl/styles.xml', text: STYLES },
-    { name: 'xl/worksheets/sheet1.xml', text: sheetXml(rows) },
+    { name: 'xl/styles.xml', text: dates.size ? STYLES_DATE : STYLES },
+    { name: 'xl/worksheets/sheet1.xml', text: sheetXml(rows, dates) },
   ], at);
 }
 

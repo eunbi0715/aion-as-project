@@ -15,7 +15,7 @@ import { fixDraft, looksLikeData, mapPriority, migrate } from '../src/domain/mig
 import { COMMA_WHY, addVersion, equipsFor, fixStray, rename, strays, usedBy } from '../src/domain/master';
 import { BULK_ORDER, applyBulk, normHead, planBulk } from '../src/domain/bulk';
 import { KEEP_YEARS, archiveHead, archiveName, archiveRows, archiveXlsx, closedOf, lastOldYear, markArchived, oldYears, prune } from '../src/domain/archive';
-import { colName, isPlainNumber, makeXlsx, sheetName, xmlText } from '../src/domain/xlsxWrite';
+import { colName, isPlainNumber, makeXlsx, sheetName, xmlText, ymdToSerial } from '../src/domain/xlsxWrite';
 import { readZip } from '../src/domain/zip';
 import { defaultSettings, emptyData, sampleData, shiftDays } from '../src/data/sample';
 
@@ -1590,6 +1590,29 @@ await okA('5차 — 보관 파일 엑셀(.xlsx): 이 앱이 다시 읽으면 CSV
   // 빈 표도 열린다
   const empty = await openXlsx(makeXlsx('빈 시트', [['머리']]));
   assert.deepEqual((await empty.read(0)).rows, [['머리']]);
+});
+
+// 1안 — 리포트 > AS대장 내려받기의 엑셀은 날짜 칸을 엑셀 날짜로 적는다(KPI 수식 시트의 NETWORKDAYS 가 계산되게)
+const XW_ROWS = [['접수일', '고객사', '처리 공수(시간)', '처리완료일', '전화'], ['2024-03-05', '한빛정밀', '1.5', '2024-03-07', '010-1234'], ['2024-12-31', '대성로지스', '12', '', '0123']];
+const XW_AT = new Date(2026, 11, 16, 12, 0, 0);
+ok('1안 — makeXlsx 옵션 없이 쓴 파일은 예전과 바이트 단위로 같다(연도별 보관 파일 호환)', () => {
+  const base = new Uint8Array(readFileSync(new URL('./fixtures/xlsx-write-v5.xlsx', import.meta.url)));   // 옵션을 더하기 전 코드로 만든 파일
+  assert.deepEqual(makeXlsx('AS대장 2024', XW_ROWS, XW_AT), base);
+  assert.deepEqual(makeXlsx('AS대장 2024', XW_ROWS, XW_AT, {}), base);
+  assert.deepEqual(makeXlsx('AS대장 2024', XW_ROWS, XW_AT, { dateCols: [] }), base);
+});
+await okA('1안 — makeXlsx dateCols: 날짜 칸은 숫자 + 날짜 서식, 다시 읽으면 yyyy-mm-dd', async () => {
+  assert.deepEqual([ymdToSerial('1900-03-01'), ymdToSerial('2024-03-05'), ymdToSerial('2026-12-09')], [61, 45356, 46365]);
+  const bytes = makeXlsx('AS대장', XW_ROWS, XW_AT, { dateCols: [0, 3] });
+  const files = readZip(bytes);
+  const sheet = files[5].text, styles = files[4].text;
+  assert.ok(sheet.includes('<c r="A2" s="2"><v>45356</v></c>') && sheet.includes('<c r="D2" s="2"><v>45358</v></c>'));   // 날짜 칸 = 수 + 서식 2
+  assert.ok(sheet.includes('<c r="A1" s="1" t="inlineStr">'));                                                       // 제목 행은 글자 그대로
+  assert.ok(!sheet.includes('r="D3"'));                                                                               // 빈 날짜는 빈 칸
+  assert.ok(sheet.includes('<c r="E3" t="inlineStr">'));                                                              // 날짜 칸이 아닌 0123 은 글자
+  assert.ok(styles.includes('<numFmt numFmtId="164" formatCode="yyyy-mm-dd"/>') && styles.includes('<cellXfs count="3">'));
+  const back = await (await openXlsx(bytes)).read(0);
+  assert.deepEqual(back.rows, XW_ROWS.map((r) => { const a = [...r]; while (a.length && a[a.length - 1] === '') a.pop(); return a; }));
 });
 
 ok('5차 — 덜어 내기 조건은 엑셀로 받았든 CSV 로 받았든 같다(4차 기록에는 형식이 없다)', () => {

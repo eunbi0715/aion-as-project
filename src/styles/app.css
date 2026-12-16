@@ -660,13 +660,6 @@ input.input, select.input { height: 40px; }
 .tile__label { font-size: 13px; color: var(--sub); }
 .tile__value { font-size: 28px; font-weight: 700; letter-spacing: -0.02em; }
 .tile__sub { font-size: 12px; color: var(--ter); }
-.callout { border-radius: 12px; padding: 14px 16px; display: grid; gap: 6px; font-size: 12.5px; }
-.callout ul { margin: 0; padding-left: 0; list-style: none; display: grid; gap: 4px; color: var(--sub); }
-.callout li::before { content: '· '; }
-.callout--soon { background: var(--soon-bg); }
-.callout--soon > strong { color: var(--soon-ink); font-weight: 600; }
-.callout--bad { background: #FDF1EF; }
-.callout--bad > strong { color: var(--danger); font-weight: 600; }
 .btn--block { width: 100%; justify-content: center; }
 .tbl--ledger td { height: 44px; }
 /* 설정 */
@@ -729,3 +722,11 @@ fieldset:disabled .btn, fieldset:disabled .input, fieldset:disabled .toggle, fie
 /* 설정 > 선택 항목 — 설정 줄 설명 글씨(.srow__text span)가 칩에 번지지 않게 */
 .srow__text .chips--ro { margin-top: 6px; }
 .srow__text .chips--ro .chip { font-size: 12px; color: var(--sub); }
+/* 리포트 > 주간 보고 — 주 이동 줄(예전에는 페이지 머리 오른쪽에 있었다) */
+.weekbar { justify-content: flex-end; }
+/* 설정 — 접힘 행(항목명 변경 · 기존 대장 가져오기 · 연도별 보관 · 정리) */
+.setmore { margin: 12px 0 4px; }
+.setmore > summary .hint { font-weight: 400; }
+.setmore > summary > svg { margin-left: auto; align-self: center; color: var(--sub); transition: transform .15s; }
+.setmore[open] > summary > svg { transform: rotate(180deg); }
+.plainset { border: 0; margin: 0; min-width: 0; }

@@ -1,11 +1,14 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { X } from 'lucide-react';
+import { ChevronDown, X } from 'lucide-react';
 import { download, today } from '../lib/io';
 import { clearAll, load } from '../lib/store';
 import { fmtSize, roomFor } from '../domain/storage';
 import { usedChars } from '../saveRoom';
 import { SaveAlert } from './parts';
 import { ConfirmButton, Notice, PageHead, Segmented, Tip, Toggle } from '../shell/ui';
+import { LEDGER_HEADERS, headersOf } from '../domain/ledger';
+import { LedgerImport } from './LedgerImport';
+import { ArchivePanel } from './Archive';
 import { DEFAULT_KPI, DELAY_OK_MAX, DELAY_PARTIAL_MAX, TYPES, isYmd, type Data, type Settings as S } from '../domain/as';
 import { KPI_NAMES, type KpiId } from '../domain/kpi';
 import { looksLikeData, migrate } from '../domain/migrate';
@@ -19,7 +22,7 @@ const KPI_ROWS: { id: KpiId; unit: string; word: string }[] = [
 ];
 const SECTIONS = [
   { id: 'set-target', label: '목표 기한' }, { id: 'set-lists', label: '선택 항목' }, { id: 'set-ledger', label: 'AS대장 계산' }, { id: 'set-kpi', label: '분기 KPI 목표' },
-  { id: 'set-data', label: '데이터 백업 · 복원' }, { id: 'set-reset', label: '초기화 · 테스트', danger: true },
+  { id: 'set-data', label: '데이터 관리' }, { id: 'set-reset', label: '초기화 · 테스트', danger: true },
 ];
 
 /** 설정 한 줄 — 제목 + 설명 | 입력 */
@@ -118,6 +121,7 @@ export function Settings() {
   const olds = ([['data_v1', '1차 버전'], ['data_v2', '2차 버전'], ['data_v3', '3차 버전']] as const).map(([k, label]) => ({ label, raw: load<unknown>(k, null) })).filter((x) => x.raw != null);
   const room = roomFor(usedChars(), 0, 0);
   const up = (p: Partial<S>) => setData((d) => ({ ...d, settings: { ...d.settings, ...p } }));
+  const setHead = (i: number, v: string) => setData((d) => ({ ...d, settings: { ...d.settings, headers: headersOf(d.settings).map((h, k) => (k === i ? v : h)) } }));
   const num = (v: string, min = 0) => { const n = Math.floor(Number(v || 0)); return Number.isFinite(n) && n >= min ? n : null; };
   const go = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 
@@ -204,6 +208,16 @@ export function Settings() {
               <dt>상태</dt><dd>접수 · 담당 배정 → ‘접수’, 처리 중 · 고객 대기 → ‘진행중’, 처리완료 → ‘처리완료’, 보류 → ‘보류’</dd>
               <dt>기존 대장의 끝난 건</dt><dd>대장에 입력되어 있던 ‘SLA(일)’ · ‘지연여부’ · ‘고객확인’ · ‘적합성’을 그대로 둡니다. 이미 보고한 실적과 숫자가 달라지지 않게 하려는 것이고, 그런 건에는 ‘대장 값 유지’ 표시가 붙습니다.</dd>
             </dl></Tip>
+            <details className="more setmore" data-heads>
+              <summary>항목명 변경<ChevronDown size={16} strokeWidth={1.7} aria-hidden="true" /></summary>
+              <div className="stack more__body">
+                <p className="hint">대장의 항목명과 글자 하나까지 같아야 가져올 때 항목을 찾습니다. 다르면 여기서 고쳐 주세요. 순서는 바꿀 수 없습니다.</p>
+                <div className="heads">
+                  {headersOf(s).map((h, i) => <label key={i} className="field"><span className="field__label">{String.fromCharCode(65 + i)}열</span><input className="input" value={h} aria-label={`${String.fromCharCode(65 + i)} 항목명`} onChange={(e) => setHead(i, e.target.value)} /></label>)}
+                </div>
+                <div className="row"><button type="button" className="btn btn--sm" onClick={() => up({ headers: [...LEDGER_HEADERS] })}>처음 이름으로</button></div>
+              </div>
+            </details>
           </fieldset>
 
           <fieldset className="card setcard" id="set-kpi" data-card="kpi-target" disabled={!admin}>
@@ -222,7 +236,7 @@ export function Settings() {
           </fieldset>
 
           <section className="card setcard" id="set-data" data-card="backup">
-            <h3>데이터 백업 · 복원</h3>
+            <h3>데이터 관리</h3>
             <p className="setcard__lead">요청 · 기준 정보 · 설정 · 상태 이력이 모두 담긴 JSON 파일입니다. AS대장 파일은 상태 이력이 빠지므로 백업이 아닙니다.</p>
             <Row title="백업 파일 받기" desc="주 1회 이상 받아 회사 공유 폴더에 보관하세요.">
               <button type="button" className="btn btn--pri" onClick={() => download(`AS관리_데이터_${today()}.json`, JSON.stringify(data, null, 2), 'application/json')}>백업 다운로드</button>
@@ -245,10 +259,18 @@ export function Settings() {
                 <span className="row">{olds.map((o) => <button key={o.label} type="button" className="btn btn--sm" onClick={() => download(`AS관리_데이터_변환전_${o.label.replace(' ', '')}.json`, JSON.stringify(o.raw, null, 2), 'application/json')}>{o.label} (JSON)</button>)}</span>
               </Row>
             )}
-            <Row title="사용 용량" desc={room.near ? '저장 공간이 거의 찼습니다. 백업 후 AS대장 > 연도별 보관 · 정리를 진행해 주세요.' : undefined}>
+            <details className="more setmore" data-card="import-row">
+              <summary>기존 대장 가져오기<span className="hint">처음 한 번</span><ChevronDown size={16} strokeWidth={1.7} aria-hidden="true" /></summary>
+              <fieldset className="plainset more__body" disabled={!admin}><LedgerImport data={data} setData={setData} /></fieldset>
+            </details>
+            <details className="more setmore" data-card="archive-row">
+              <summary>연도별 보관 · 정리<span className="hint">연 1회</span><ChevronDown size={16} strokeWidth={1.7} aria-hidden="true" /></summary>
+              <fieldset className="plainset more__body" disabled={!admin}><ArchivePanel data={data} setData={setData} asOf={asOf} /></fieldset>
+            </details>
+            <Row title="사용 용량" desc={room.near ? '저장 공간이 거의 찼습니다. 백업 후 아래 연도별 보관 · 정리를 진행해 주세요.' : undefined}>
               <span className="hint" data-room>{fmtSize(room.now)} / {fmtSize(room.quota)} ({room.pct}%) · 요청 {data.tickets.length}건</span>
             </Row>
-            <Tip label="여러 자리에서 사용할 때"><p data-shared-note>여러 부서가 함께 쓰는 공용 저장은 현재 버전에 없습니다. 회사 IT 담당의 확인(회사 계정 로그인 · 앱 등록 · 관리자 동의)이 나올 때까지는 <strong>한 자리에서만 접수</strong>합니다 — 데이터는 이 브라우저에만 있고, 다른 자리와는 위 JSON 파일로 주고받습니다(복원하면 그 자리의 데이터를 통째로 바꿉니다). 기존 대장 엑셀 파일은 ‘AS대장’의 ‘기존 대장 가져오기’에서 올립니다.</p></Tip>
+            <Tip label="여러 자리에서 사용할 때"><p data-shared-note>여러 부서가 함께 쓰는 공용 저장은 현재 버전에 없습니다. 회사 IT 담당의 확인(회사 계정 로그인 · 앱 등록 · 관리자 동의)이 나올 때까지는 <strong>한 자리에서만 접수</strong>합니다 — 데이터는 이 브라우저에만 있고, 다른 자리와는 위 JSON 파일로 주고받습니다(복원하면 그 자리의 데이터를 통째로 바꿉니다). 기존 대장 엑셀 파일은 위 ‘기존 대장 가져오기’에서 올립니다.</p></Tip>
           </section>
 
           <fieldset className="card setcard setcard--danger" id="set-reset" disabled={!admin}>

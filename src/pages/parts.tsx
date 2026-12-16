@@ -9,7 +9,7 @@ import type { Kpi } from '../domain/kpi';
 /** 데이터를 저장하지 못했을 때 화면 맨 위에 알린다(저장 공간이 찬 경우) */
 export function SaveAlert({ on }: { on: boolean }) {
   if (!on) return null;
-  return <Notice tone="bad"><strong>방금 바꾼 내용을 이 브라우저에 저장하지 못했습니다.</strong> 저장 공간이 가득 찼습니다. 이 창을 닫기 전에 ‘설정’에서 ‘데이터 백업 (JSON)’로 받아 두고, ‘AS대장’ 아래 ‘연도별 보관 · 정리’로 오래된 끝난 건을 정리한 뒤 다시 저장해 주세요.</Notice>;
+  return <Notice tone="bad"><strong>방금 바꾼 내용을 이 브라우저에 저장하지 못했습니다.</strong> 저장 공간이 가득 찼습니다. 이 창을 닫기 전에 ‘설정 &gt; 데이터 관리’에서 백업 파일을 받아 두고, 같은 곳의 ‘연도별 보관 · 정리’로 오래된 끝난 건을 정리한 뒤 다시 저장해 주세요.</Notice>;
 }
 
 /** 기존 대장에서 가져온 끝난 건 — 대장에 적혀 있던 값을 그대로 쓰고 있다는 표시 */
@@ -198,4 +198,15 @@ export function kpiBarOf(k: Kpi): { pct: number; target: number } {
   if (k.unit === '%') return { pct: k.value ?? 0, target: k.target };
   const max = Math.max(1, k.target * 2);
   return { pct: ((k.value ?? 0) / max) * 100, target: (k.target / max) * 100 };
+}
+
+/** 바이트로 된 파일 받기(엑셀) — 공용 lib/io 의 download 는 글자만 받는다. 리포트 > AS대장 내려받기 · 설정 > 연도별 보관이 쓴다. */
+export function downloadBytes(name: string, bytes: Uint8Array, type: string) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([bytes as BlobPart], { type }));
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }

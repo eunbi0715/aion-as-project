@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
 import { addDays, download } from '../lib/io';
-import { BarRow, CopyButton, KpiBar, PageHead, PromptBox, Stat } from '../shell/ui';
+import { BarRow, CopyButton, KpiBar, PromptBox, Stat } from '../shell/ui';
 import { ResultCheck } from '../shell/ResultCheck';
 import { missing, slaOf, weekStart, type Ticket } from '../domain/as';
 import { kpiMet, kpiTarget, kpiValue, quarterLabel } from '../domain/kpi';
@@ -56,20 +56,15 @@ export function Weekly() {
 
   return (
     <>
-      <PageHead
-        title="주간 리포트"
-        lead="한 주의 접수 · 처리 현황과 보고용 요약문을 자동으로 만듭니다."
-        right={(
-          <>
-            <div className="weeknav" role="group" aria-label="주 이동">
-              <button type="button" className="btn--icon" aria-label="앞 주" onClick={() => setFrom(addDays(from, -7))}><ChevronLeft size={18} strokeWidth={1.7} /></button>
-              <span className="weeknav__range">{w.from} ({DOW[1]}) ~ {w.to.slice(5)} ({DOW[0]})<span className="weeknav__tag">{tag}</span></span>
-              <button type="button" className="btn--icon" aria-label="다음 주" disabled={addDays(from, 7) > asOf} onClick={() => setFrom(addDays(from, 7))}><ChevronRight size={18} strokeWidth={1.7} /></button>
-            </div>
-            <button type="button" className={'btn' + (isThis ? ' is-on' : '')} aria-pressed={isThis} onClick={() => setFrom(isThis ? '' : thisWeek)}>{isThis ? '지난 주로' : '이번 주 (진행 중)'}</button>
-          </>
-        )}
-      />
+      {/* 1안: 리포트 페이지의 [주간 보고] 탭 — 제목은 리포트 페이지가 쓰고, 여기는 주 이동 줄만 */}
+      <div className="row weekbar" data-weekbar>
+        <div className="weeknav" role="group" aria-label="주 이동">
+          <button type="button" className="btn--icon" aria-label="앞 주" onClick={() => setFrom(addDays(from, -7))}><ChevronLeft size={18} strokeWidth={1.7} /></button>
+          <span className="weeknav__range">{w.from} ({DOW[1]}) ~ {w.to.slice(5)} ({DOW[0]})<span className="weeknav__tag">{tag}</span></span>
+          <button type="button" className="btn--icon" aria-label="다음 주" disabled={addDays(from, 7) > asOf} onClick={() => setFrom(addDays(from, 7))}><ChevronRight size={18} strokeWidth={1.7} /></button>
+        </div>
+        <button type="button" className={'btn' + (isThis ? ' is-on' : '')} aria-pressed={isThis} onClick={() => setFrom(isThis ? '' : thisWeek)}>{isThis ? '지난 주로' : '이번 주 (진행 중)'}</button>
+      </div>
       {(future || isThis) && <p className="hint">{future ? '아직 오지 않은 주입니다.' : `이번 주는 기준일 ${asOf} 까지의 값입니다(진행 중).`}</p>}
 
       <div className="grid grid--main">

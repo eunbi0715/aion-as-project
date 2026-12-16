@@ -1,4 +1,4 @@
-// 오래된 끝난 건을 연도별 대장 파일로 보관한 뒤 정리하는 칸(4차). 정리는 되돌릴 수 없어, 조건은 모두 domain/archive.ts 의 prune 이 지킨다.
+// 오래된 끝난 건을 연도별 대장 파일로 보관한 뒤 정리하는 칸(4차). 1안: AS대장 화면에서 ‘설정 > 데이터 관리’로 옮겼다(화면 · 로직은 그대로). 정리는 되돌릴 수 없어, 조건은 모두 domain/archive.ts 의 prune 이 지킨다.
 // 5차: 보관 파일을 엑셀(.xlsx)로도 받는다(요청자: 기존 대장과 같은 엑셀로). CSV 도 남겨 둔다. 어느 쪽을 받아도 정리 조건은 같다.
 import { useState } from 'react';
 import { download, toCsv, today } from '../lib/io';
@@ -6,20 +6,10 @@ import { Badge, ConfirmButton, Notice, Tip } from '../shell/ui';
 import type { Data } from '../domain/as';
 import { archiveHead, archiveName, archiveRows, archiveXlsx, lastOldYear, markArchived, oldYears, prune } from '../domain/archive';
 import { XLSX_TYPE } from '../domain/xlsxWrite';
-
-/** 바이트로 된 파일 받기(엑셀) — 공용 lib/io 의 download 는 글자만 받으므로 이 화면에 둔다 */
-function downloadBytes(name: string, bytes: Uint8Array, type: string) {
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([bytes as BlobPart], { type }));
-  a.download = name;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-}
 import { LEDGER_EXTRA } from '../domain/ledger';
+import { downloadBytes } from './parts';
 
-export function ArchiveCard({ data, setData, asOf }: { data: Data; setData: (n: Data | ((p: Data) => Data)) => void; asOf: string }) {
+export function ArchivePanel({ data, setData, asOf }: { data: Data; setData: (n: Data | ((p: Data) => Data)) => void; asOf: string }) {
   const [checked, setChecked] = useState<Record<string, boolean>>({});
   const [msg, setMsg] = useState<{ tone: 'ok' | 'bad'; text: string } | null>(null);
   const years = oldYears(data, asOf);
@@ -39,8 +29,8 @@ export function ArchiveCard({ data, setData, asOf }: { data: Data; setData: (n: 
   };
 
   return (
-    <section className="card" data-card="archive">
-      <div className="card__head"><h3>연도별 보관 · 정리</h3><span className="hint">연 1회 — {last}년까지 접수한 끝난 건이 대상입니다</span></div>
+    <div className="stack" data-card="archive">
+      <p className="hint">{last}년까지 접수한 끝난 건이 대상입니다.</p>
       <p className="hint">시스템에는 올해와 지난해 데이터만 둡니다(기준일 {asOf}). 그보다 오래된 해의 <strong>끝난 건</strong>을 그 해의 대장 파일로 받아 보관한 뒤 정리합니다. 끝나지 않은 건은 정리하지 않습니다. 정리는 <strong>되돌릴 수 없어</strong>, 대장 파일을 받고 → 파일을 열어 건수를 확인했다고 표시한 뒤에만 할 수 있습니다.</p>
       {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
       {years.length === 0 ? <p className="hint" data-archive-none>정리 대상 연도가 없습니다 — {last}년까지 접수한 요청이 없습니다.</p> : (
@@ -78,12 +68,12 @@ export function ArchiveCard({ data, setData, asOf }: { data: Data; setData: (n: 
           </table>
         </div>
       )}
-      <Tip><p>대장 파일에는 AS대장 26개 항목과 추가 항목({LEDGER_EXTRA.join(' · ')})이 들어갑니다. 엑셀 파일은 시트 하나에 제목 행(굵게)과 끝난 건이 들어 있고, 날짜는 대장처럼 2024-03-05 모양의 글자로 적힙니다. 엑셀과 CSV 의 내용은 같으니 편한 쪽으로 받으세요. 상태 변경 이력과 메모는 대장 파일에 없습니다 — 남겨 두려면 정리 전에 ‘설정’의 ‘데이터 백업 (JSON)’도 받아 두세요.</p></Tip>
+      <Tip><p>대장 파일에는 AS대장 26개 항목과 추가 항목({LEDGER_EXTRA.join(' · ')})이 들어갑니다. 엑셀 파일은 시트 하나에 제목 행(굵게)과 끝난 건이 들어 있고, 날짜는 대장처럼 2024-03-05 모양의 글자로 적힙니다. 엑셀과 CSV 의 내용은 같으니 편한 쪽으로 받으세요. 상태 변경 이력과 메모는 대장 파일에 없습니다 — 남겨 두려면 정리 전에 위 ‘백업 파일 받기’도 해 두세요.</p></Tip>
       {data.settings.pruned.length > 0 && (
         <ul className="logs" data-pruned>
           {data.settings.pruned.map((p, i) => <li key={i}><span className="nowrap">{p.at}</span><span>{p.year}년에 접수한 끝난 건 {p.n}건을 정리했습니다</span></li>)}
         </ul>
       )}
-    </section>
+    </div>
   );
 }
