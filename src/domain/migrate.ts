@@ -124,8 +124,8 @@ function toV3(old: Data, notes: string[]): Data {
   if (added.length) notes.push(`‘기준 정보’의 ‘처리방법’에 대장의 값 ${added.map((x) => `‘${x}’`).join(' · ')}을(를) 더했습니다. 쓰던 값은 그대로 있습니다.`);
   const recount = old.tickets.filter((t) => isYmd(t.doneDate) && !isYmd(t.startDate) && isYmd(t.date) && !(t.ledgerFixed && t.daysFixed != null) && ledgerVals(t, old.settings).days != null);
   if (recount.length) notes.push(`처리시작일이 빈 끝난 건 ${recount.length}건은 대장처럼 접수일부터 세어 ‘SLA(일)’ · ‘지연여부’를 채웠습니다: ${recount.slice(0, 20).map((t) => t.no || t.id).join(', ')}${recount.length > 20 ? ' 외' : ''}. 실제 시작한 날이 다르면 요청 상세에서 처리시작일을 입력해 주세요.`);
-  if (old.settings.ledgerHolidays) notes.push('‘SLA(일)’을 셀 때 쉬는 날도 빼도록 켜져 있습니다. 대장은 주말만 빼므로 켜 둔 동안에는 대장과 값이 달라집니다. ‘설정 · 데이터’에서 끌 수 있습니다(끄는 것이 기본값입니다).');
-  notes.push('3차 버전으로 바뀌었습니다 — H/W 를 여러 대 선택할 수 있고(AS대장에는 쉼표로 이어 한 항목에 나갑니다), ‘대장 내보내기’에서 엑셀 파일(.xlsx)을 올려 기존 대장을 한 번에 가져올 수 있습니다.');
+  if (old.settings.ledgerHolidays) notes.push('‘SLA(일)’을 셀 때 쉬는 날도 빼도록 켜져 있습니다. 대장은 주말만 빼므로 켜 둔 동안에는 대장과 값이 달라집니다. ‘설정 > AS대장 계산’에서 끌 수 있습니다(끄는 것이 기본값입니다).');
+  notes.push('3차 버전으로 바뀌었습니다 — H/W 를 여러 대 선택할 수 있고(AS대장에는 쉼표로 이어 한 항목에 나갑니다), ‘설정 > 데이터 관리 > 기존 대장 가져오기’에서 엑셀 파일(.xlsx)을 올려 기존 대장을 한 번에 가져올 수 있습니다.');
   return { ...old, v: 3, master };
 }
 
@@ -153,7 +153,7 @@ function toV4(old: Data, notes: string[]): Data {
   const held = old.tickets.filter((t) => Array.isArray(t.holds) && t.holds.length > 0);
   const heldOpen = held.filter((t) => t.status !== 'done').length;
   if (held.length) notes.push(`보류로 둔 기간도 목표 기한에서 빼도록 바뀌었습니다(고객 대기와 같은 방식). 보류 기록이 있는 ${held.length}건(진행 ${heldOpen}건 · 끝난 ${held.length - heldOpen}건)의 남은 날 · ‘기한 넘김’ 표시가 달라질 수 있습니다: ${held.slice(0, 20).map((t) => t.no || t.id).join(', ')}${held.length > 20 ? ' 외' : ''}. 요청 기록과 대장에 나가는 값은 바뀌지 않습니다.`);
-  notes.push('4차 버전으로 바뀌었습니다 — S/W 도 여러 개 선택할 수 있고, ‘기준 정보’에서 고객사 · 설치장비를 엑셀이나 붙여 넣기로 일괄 등록할 수 있습니다. 접수번호는 AS대장 26개 항목 뒤 추가 항목의 첫 열로 나가고, ‘AS대장’의 ‘연도별 보관 · 정리’에서 오래된 끝난 건을 연도별 대장 파일로 보관한 뒤 정리할 수 있습니다.');
+  notes.push('4차 버전으로 바뀌었습니다 — S/W 도 여러 개 선택할 수 있고, ‘기준 정보 > 엑셀로 일괄 등록’에서 양식 파일로 고객사 · 설치장비를 한 번에 등록할 수 있습니다. 접수번호는 AS대장 26개 항목 뒤 추가 항목의 첫 열로 나가고, ‘설정 > 데이터 관리 > 연도별 보관 · 정리’에서 오래된 끝난 건을 연도별 대장 파일로 보관한 뒤 정리할 수 있습니다.');
   return { ...old, v: DATA_V, settings };
 }
 

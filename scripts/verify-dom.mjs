@@ -11,7 +11,9 @@ const { chromium } = require('playwright');
 const EXE = '/Users/aebonlee/Library/Caches/ms-playwright/chromium_headless_shell-1243/chrome-headless-shell-mac-x64/chrome-headless-shell';
 const URL = process.env.URL || 'http://localhost:4305';
 const SHOTS = process.argv[2];
-const TABS = ['home', 'list', 'new', 'master', 'weekly', 'ledger', 'settings', 'guide'];
+// 1안(2026-12-16): ‘AS대장’ 메뉴는 리포트 안의 탭(#/weekly/ledger)이 됐고, #/ledger 는 그리로 바뀐다. 아래 흐름들의 선택자 · 문구는 아직 5차 화면 기준이라
+// 이 스크립트는 1안 화면에서 그대로 통과하지 않는다(docs/인수인계.md 9 · 10장). 넘침 확인용 주소 목록만 지금 메뉴로 맞췄다.
+const TABS = ['home', 'list', 'new', 'master', 'weekly', 'weekly/ledger', 'settings', 'guide'];
 let bad = 0;
 const fail = (m) => { bad++; console.log('  실패', m); };
 const pass = (m) => console.log('  확인', m);

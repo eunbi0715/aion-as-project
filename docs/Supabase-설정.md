@@ -83,7 +83,7 @@ delete from public.ahp05_members where email = 'teammate@example.com';
 | `master` | 기준 정보 한 묶음 — id 는 customers · equips · depts · people · channels · kinds · methods 가운데 하나 |
 | `setting` | 설정 — id 는 'settings' |
 
-올리지 않고 이 브라우저에 두는 것(그 자리에서만 쓰는 화면 상태): `sel` · `filter`(요청 목록에서 고른 것 · 거르기) · `draft`(접수에 적다 만 글) · `notes`(옮긴 내용 안내) · `data_v1`~`_v3`(옛 판 사본).
+올리지 않고 이 브라우저에 두는 것(그 자리에서만 쓰는 화면 상태): `sel` · `filter`(요청 관리에서 고른 것 · 거르기) · `draft`(신규 접수에 입력하다 만 글) · `notes`(옮긴 내용 안내) · `data_v1`~`_v3`(옛 판 사본).
 
 ## 8. 다음 단계 — 앱 화면 연결(동기화)
 
