@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { CircleAlert, CircleCheck, Search, SquarePlus, Table } from 'lucide-react';
+import { CircleAlert, CircleCheck, Pencil, Search, SquarePlus, Table } from 'lucide-react';
 import { uid } from '../lib/store';
 import { ChoiceGroup, ConfirmButton, Field, Modal, Notice, PageHead, Segmented, Tip } from '../shell/ui';
 import { TYPES, type Data, type Equip, type Master as M } from '../domain/as';
@@ -78,12 +78,13 @@ export function Master() {
           <label className="search search--full"><Search size={16} strokeWidth={1.7} aria-hidden="true" /><input value={q} aria-label="고객사 검색" placeholder="고객사 검색" onChange={(e) => setQ(e.target.value)} /></label>
           <ul className="clist">
             {custs.map((c) => (
-              <li key={c.id}>
-                <button type="button" className={'clist__item' + (sel?.id === c.id ? ' is-on' : '')} aria-pressed={sel?.id === c.id} onClick={() => setSelId(c.id)}>
+              <li key={c.id} className={'clist__row' + (sel?.id === c.id ? ' is-on' : '')}>
+                <button type="button" className="clist__item" aria-pressed={sel?.id === c.id} onClick={() => setSelId(c.id)}>
                   <span className="clist__name">{c.name}</span>
                   <span className="clist__sub">{[c.aliases.length ? `다른 이름 ${c.aliases.length}` : '', `요청 ${used('customer', c.id)}건`].filter(Boolean).join(' · ')}</span>
                   <span className="clist__n">{m.equips.filter((e) => e.customer === c.name).length}</span>
                 </button>
+                <button type="button" className="btn btn--icon clist__edit" aria-label={`${c.name} 편집`} title="고객사 편집" onClick={() => setNm({ kind: 'customer', id: c.id })}><Pencil size={16} strokeWidth={1.7} aria-hidden="true" /></button>
               </li>
             ))}
             {custs.length === 0 && <li className="hint">검색 결과가 없습니다.</li>}
@@ -95,7 +96,6 @@ export function Master() {
           <div className="card__head">
             <h3>{sel ? `${sel.name} 설치장비` : '설치장비'} <span className="count">{equips.length}</span></h3>
             <div className="row">
-              {sel && <button type="button" className="btn btn--ghost" onClick={() => setNm({ kind: 'customer', id: sel.id })}>고객사 편집</button>}
               <button type="button" className="btn btn--pri" disabled={!sel} onClick={() => setEq({ mode: 'add' })}><SquarePlus size={16} strokeWidth={1.7} aria-hidden="true" />장비 추가</button>
             </div>
           </div>
