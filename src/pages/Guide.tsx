@@ -27,7 +27,7 @@ export function Guide() {
         <section className="card">
           <h3>관리자</h3>
           <ol className="steps">
-            <li><span><strong>기준 정보</strong>에 고객사 · 설치장비 · 담당자를 등록합니다. 많으면 ‘엑셀로 일괄 등록’에서 양식 받기 → 작성 → 올리기 순서로 등록합니다.</span></li>
+            <li><span><strong>기준 정보</strong>에 고객사 · 설치장비 · 담당자를 등록합니다. 많으면 ‘엑셀로 일괄 등록’에서 양식 받기 → 작성 → 올리기 순서로 등록합니다. 요청 경로 · 구분 · 처리방법 값은 <strong>설정 &gt; 선택 항목</strong>에서 변경합니다.</span></li>
             <li><span><strong>대시보드 · 리포트</strong>에서 기한 초과 건과 분기 KPI를 확인합니다.</span></li>
             <li><span><strong>AS대장</strong>에서 2주마다 대장 파일을 다운로드합니다.</span></li>
           </ol>

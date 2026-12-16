@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { X } from 'lucide-react';
 import { download, today } from '../lib/io';
 import { clearAll, load } from '../lib/store';
@@ -6,7 +6,7 @@ import { fmtSize, roomFor } from '../domain/storage';
 import { usedChars } from '../saveRoom';
 import { SaveAlert } from './parts';
 import { ConfirmButton, Notice, PageHead, Segmented, Tip, Toggle } from '../shell/ui';
-import { DEFAULT_KPI, DELAY_OK_MAX, DELAY_PARTIAL_MAX, isYmd, type Data, type Settings as S } from '../domain/as';
+import { DEFAULT_KPI, DELAY_OK_MAX, DELAY_PARTIAL_MAX, TYPES, isYmd, type Data, type Settings as S } from '../domain/as';
 import { KPI_NAMES, type KpiId } from '../domain/kpi';
 import { looksLikeData, migrate } from '../domain/migrate';
 import { emptyData, sampleData } from '../data/sample';
@@ -18,7 +18,7 @@ const KPI_ROWS: { id: KpiId; unit: string; word: string }[] = [
   { id: 'checkRate', unit: '%', word: '이상' }, { id: 'fitRate', unit: '%', word: '이상' }, { id: 'preventRate', unit: '%', word: '이상' },
 ];
 const SECTIONS = [
-  { id: 'set-target', label: '목표 기한' }, { id: 'set-ledger', label: 'AS대장 계산' }, { id: 'set-kpi', label: '분기 KPI 목표' },
+  { id: 'set-target', label: '목표 기한' }, { id: 'set-lists', label: '선택 항목' }, { id: 'set-ledger', label: 'AS대장 계산' }, { id: 'set-kpi', label: '분기 KPI 목표' },
   { id: 'set-data', label: '데이터 백업 · 복원' }, { id: 'set-reset', label: '초기화 · 테스트', danger: true },
 ];
 
@@ -48,6 +48,58 @@ function Holidays({ value, onCommit }: { value: string[]; onCommit: (v: string[]
           <button type="button" className="btn btn--ghost btn--sm" onClick={() => { setAdding(false); setV(''); }}>취소</button>
         </span>
       ) : <button type="button" className="btn btn--sm" onClick={() => setAdding(true)}>+ 휴일 추가</button>}
+    </div>
+  );
+}
+
+/** 쉼표로 구분한 목록 입력(기준 정보에서 옮겨 옴) — 입력란을 벗어날 때 나눈다(입력 도중에 쉼표가 사라지지 않게). onDraft 는 저장 버튼이 쓸 지금의 글. */
+const toList = (s: string) => [...new Set(s.split(',').map((x) => x.trim()).filter(Boolean))];
+function ListInput({ value, label, onCommit, onDraft }: { value: string[]; label: string; onCommit: (v: string[]) => void; onDraft?: (text: string) => void }) {
+  const joined = value.join(', ');
+  const [v, setV] = useState(joined);
+  useEffect(() => setV(joined), [joined]);
+  return <input className="input" aria-label={label} value={v} onChange={(e) => { setV(e.target.value); onDraft?.(e.target.value); }} onBlur={() => { if (toList(v).join(', ') !== joined) onCommit(toList(v)); }} />;
+}
+
+type ListKey = 'channels' | 'kinds' | 'methods';
+const LIST_ROWS: { k: ListKey; field: 'channel' | 'kind' | 'method'; label: string }[] = [
+  { k: 'channels', field: 'channel', label: '요청 경로' }, { k: 'kinds', field: 'kind', label: '구분' }, { k: 'methods', field: 'method', label: '처리방법' },
+];
+
+/** 선택 항목 한 줄 — 읽기는 칩, [편집]이면 입력칸 + 저장 · 취소. 쓴 요청이 있는 값을 빼면 저장 전에 한 번 알린다(요청은 바꾸지 않는다). */
+function ChoiceRow({ data, k, field, label, onSave }: { data: Data; k: ListKey; field: 'channel' | 'kind' | 'method'; label: string; onSave: (v: string[]) => void }) {
+  const value = data.master[k];
+  const [edit, setEdit] = useState(false);
+  const [text, setText] = useState('');
+  const [warn, setWarn] = useState<string[] | null>(null);
+  const next = toList(text);
+  const open = () => { setText(value.join(', ')); setWarn(null); setEdit(true); };
+  const close = () => { setEdit(false); setWarn(null); };
+  const save = () => {
+    if (!warn) {
+      const used = value.filter((x) => !next.includes(x)).map((x) => [x, data.tickets.filter((t) => t[field] === x).length] as const).filter(([, n]) => n > 0);
+      if (used.length) { setWarn(used.map(([x, n]) => `‘${x}’을(를) 쓴 요청 ${n}건이 있습니다. 목록에서 빼도 지난 요청의 값은 그대로 남습니다.`)); return; }
+    }
+    onSave(next); close();
+  };
+  return (
+    <div className="srow" data-choice={k}>
+      <div className="srow__text">
+        <strong>{label}</strong>
+        {edit ? (
+          <div className="stack stack--tight">
+            <ListInput value={value} label={`${label} 선택 값`} onCommit={(v) => setText(v.join(', '))} onDraft={(t) => { setText(t); setWarn(null); }} />
+            <span>쉼표로 구분해 입력합니다.</span>
+            {warn && <Notice tone="warn">{warn.map((w) => <div key={w}>{w}</div>)}</Notice>}
+          </div>
+        ) : <div className="chips chips--ro">{value.map((x) => <span key={x} className="chip">{x}</span>)}</div>}
+      </div>
+      <div className="srow__ctl">
+        {edit ? <>
+          <button type="button" className="btn btn--pri btn--sm" disabled={!next.length} onClick={save}>{warn ? '그래도 저장' : '저장'}</button>
+          <button type="button" className="btn btn--ghost btn--sm" onClick={close}>취소</button>
+        </> : <button type="button" className="btn btn--sm" aria-label={`${label} 편집`} onClick={open}>편집</button>}
+      </div>
     </div>
   );
 }
@@ -127,6 +179,13 @@ export function Settings() {
               <Holidays value={s.holidays} onCommit={(v) => up({ holidays: v })} />
             </Row>
             <Tip label="목표 기한 계산 방법"><p>목표 기한은 <strong>접수 다음 날부터</strong> 처리완료일(진행 중이면 기준일 {asOf})까지 세고, ‘고객 대기’와 ‘보류’로 둔 기간은 뺍니다(건 다음 날부터 해제한 날까지, 겹친 날은 한 번만). 넘기면 ‘기한 넘김’으로 표시할 뿐, 대장의 ‘지연여부’와는 다른 값입니다.</p></Tip>
+          </fieldset>
+
+          <fieldset className="card setcard" id="set-lists" data-card="choice-lists" disabled={!admin}>
+            <h3>선택 항목</h3>
+            <p className="setcard__lead">접수 화면과 AS대장에서 쓰는 선택 값입니다. AS대장(QP-910-1)의 드롭다운 값과 같아야 합니다.</p>
+            {LIST_ROWS.map((r) => <ChoiceRow key={r.k} data={data} k={r.k} field={r.field} label={r.label} onSave={(v) => setData((d) => ({ ...d, master: { ...d.master, [r.k]: v } }))} />)}
+            <Row title="요청유형" desc="고정 · AS대장 KPI 계산 기준"><div className="chips chips--ro">{TYPES.map((x) => <span key={x} className="chip">{x}</span>)}</div></Row>
           </fieldset>
 
           <fieldset className="card setcard" id="set-ledger" data-card="ledger-rule" disabled={!admin}>

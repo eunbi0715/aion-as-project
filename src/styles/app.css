@@ -726,3 +726,6 @@ fieldset:disabled .btn, fieldset:disabled .input, fieldset:disabled .toggle, fie
 .clist__row.is-on .clist__edit, .clist__row:hover .clist__edit, .clist__row:focus-within .clist__edit { opacity: 1; }
 @media (hover: none) { .clist__edit { opacity: 1; } }
 @media (max-width: 768px) { .clist__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } }
+/* 설정 > 선택 항목 — 설정 줄 설명 글씨(.srow__text span)가 칩에 번지지 않게 */
+.srow__text .chips--ro { margin-top: 6px; }
+.srow__text .chips--ro .chip { font-size: 12px; color: var(--sub); }

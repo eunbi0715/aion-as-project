@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { CircleAlert, CircleCheck, Pencil, Search, SquarePlus, Table } from 'lucide-react';
 import { uid } from '../lib/store';
 import { ChoiceGroup, ConfirmButton, Field, Modal, Notice, PageHead, Segmented, Tip } from '../shell/ui';
-import { TYPES, type Data, type Equip, type Master as M } from '../domain/as';
+import { type Data, type Equip } from '../domain/as';
 import { KIND_LABEL, NEW, resolve } from '../domain/ledger';
 import { addVersion, fixStray, hasComma, rename, strays, usedBy } from '../domain/master';
 import { useData } from '../useData';
@@ -28,8 +28,6 @@ export function Master() {
   const [eq, setEq] = useState<EquipEdit | null>(null);
   const [nm, setNm] = useState<NameEdit | null>(null);
   const [bulk, setBulk] = useState(false);
-  const [lists, setLists] = useState(false);
-  const upM = (p: Partial<M>) => setData((d) => ({ ...d, master: { ...d.master, ...p } }));
   const stray = strays(data);
 
   const sel = m.customers.find((c) => c.id === selId) ?? m.customers[0];
@@ -134,7 +132,7 @@ export function Master() {
         </section>
       </div>
 
-      <div className="grid grid--3">
+      <div className="grid grid--2">
         <section className="card" data-card="depts">
           <div className="card__head"><h3>부서 <span className="count">{m.depts.length}</span></h3><button type="button" className="btn" onClick={() => setNm({ kind: 'dept' })}>추가</button></div>
           <ul className="rlist">
@@ -152,17 +150,6 @@ export function Master() {
             ); })}
           </ul>
           <p className="hint">접수자 · 이관자 · 담당자 · 확인자를 여기서 선택합니다.</p>
-        </section>
-        <section className="card" data-card="lists">
-          <div className="card__head"><h3>선택 항목</h3><button type="button" className="btn btn--ghost btn--sm" aria-expanded={lists} onClick={() => setLists(!lists)}>{lists ? '완료' : '편집'}</button></div>
-          {([['channels', '요청 경로'], ['kinds', '구분'], ['methods', '처리방법']] as const).map(([k, label]) => (
-            <div key={k} className="field">
-              <span className="field__label">{label}</span>
-              {lists ? <ListInput value={m[k]} label={label} onCommit={(v) => upM({ [k]: v })} /> : <div className="chips chips--ro">{m[k].map((x) => <span key={x} className="chip">{x}</span>)}</div>}
-            </div>
-          ))}
-          <div className="field"><span className="field__label">요청유형 (고정)</span><div className="chips chips--ro">{TYPES.map((x) => <span key={x} className="chip">{x}</span>)}</div></div>
-          {lists && <p className="hint">쉼표로 구분해 입력합니다. AS대장에서 쓰던 말 그대로 입력해 주세요. 우선순위와 목표 기한은 ‘설정’에서 변경합니다.</p>}
         </section>
       </div>
 
@@ -310,12 +297,4 @@ function NameModal({ data, edit, onClose, apply }: { data: Data; edit: NameEdit;
       {(dup || err) && <p className="vcheck is-bad" role="status"><CircleAlert size={16} strokeWidth={1.7} aria-hidden="true" />{err || `‘${dup}’은(는) 이미 있는 ${T}${edit.kind === 'person' ? '' : '(또는 그 다른 이름)'}입니다.`}</p>}
     </Modal>
   );
-}
-
-/** 쉼표로 구분한 목록 입력 — 입력란을 벗어날 때 나눈다(입력 도중에 쉼표가 사라지지 않게). */
-function ListInput({ value, label, onCommit }: { value: string[]; label: string; onCommit: (v: string[]) => void }) {
-  const joined = value.join(', ');
-  const [v, setV] = useState(joined);
-  useEffect(() => setV(joined), [joined]);
-  return <input className="input" aria-label={label} value={v} onChange={(e) => setV(e.target.value)} onBlur={() => { if (toList(v).join(', ') !== joined) onCommit(toList(v)); }} />;
 }
