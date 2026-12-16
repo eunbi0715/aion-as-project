@@ -38,7 +38,7 @@ const COLS: Record<'customer' | 'kind' | 'name' | 'location' | 'detail' | 'alias
   detail: ['상세위치', '상세'],
   aliases: ['다른이름', '별칭', '다른표기'],
 };
-const normHead = (s: string) => s.toLowerCase().replace(/[\s*＊()]/g, '');
+export const normHead = (s: string) => s.toLowerCase().replace(/[\s*＊()]/g, '');
 const KIND_IN: Record<string, 'hw' | 'sw'> = { 'h/w': 'hw', hw: 'hw', 하드웨어: 'hw', 장비: 'hw', 's/w': 'sw', sw: 'sw', 소프트웨어: 'sw', 프로그램: 'sw' };
 const kindFrom = (raw: string): 'hw' | 'sw' | null => KIND_IN[raw.toLowerCase().replace(/\s/g, '')] ?? null;
 /** 제목 행을 찾아볼 줄 수 */

@@ -13,7 +13,7 @@ import { allowedNumbers, polishChecks, polishPrompt, strayNumbers, weekOf, weekl
 import { kpiMet, kpiOf, kpiTarget, kpiValue, quarterOf, quarterRange, quartersIn } from '../src/domain/kpi';
 import { fixDraft, looksLikeData, mapPriority, migrate } from '../src/domain/migrate';
 import { COMMA_WHY, addVersion, equipsFor, fixStray, rename, strays, usedBy } from '../src/domain/master';
-import { BULK_ORDER, applyBulk, planBulk } from '../src/domain/bulk';
+import { BULK_ORDER, applyBulk, normHead, planBulk } from '../src/domain/bulk';
 import { KEEP_YEARS, archiveHead, archiveName, archiveRows, archiveXlsx, closedOf, lastOldYear, markArchived, oldYears, prune } from '../src/domain/archive';
 import { colName, isPlainNumber, makeXlsx, sheetName, xmlText } from '../src/domain/xlsxWrite';
 import { readZip } from '../src/domain/zip';
@@ -1656,6 +1656,19 @@ ok('1안 — 갱신 필요 건: 기간 중 처리완료 · 기간 중 보류 전
   assert.deepEqual(staleRows({ ...d, settings: { ...d.settings, ledgerExtra: true } }, FROM, TO, AS)[0].row.length, 26);   // 추가 항목 설정과 상관없이 26개
   assert.deepEqual(staleRows(d, '', TO, AS), []);                                                     // 시작일이 없으면(전체 기간) 갱신할 건이 없다
   assert.deepEqual(staleRows(d, FROM, '', AS).map((x) => x.ticket.id), ['a', 'b']);                       // 끝 날짜가 없으면 기준일까지
+});
+
+// 일괄 등록 양식 파일 — 화면의 ‘양식 받기’로 내려받는 파일이 planBulk 와 맞는지(양식과 코드가 어긋나면 실패)
+await okA('일괄 등록 양식 파일 — 시트 · 제목 행 · 빈 등록 시트', async () => {
+  const wb = await openXlsx(new Uint8Array(readFileSync(new URL('../public/templates/master-bulk-template.xlsx', import.meta.url))));
+  assert.equal(wb.sheets[0].name, '등록');
+  const sr = await wb.read(0);
+  const plan = planBulk(sr.rows, sampleData('2026-12-16'), { lines: sr.lines });
+  assert.equal(plan.headerFound, true);
+  assert.equal(plan.headerLine, 2);                                                                // 1행 안내, 2행 제목
+  assert.equal(plan.total, 0);                                                                     // 데이터는 3행부터 — 양식은 비어 있다
+  const head = sr.rows[sr.lines.indexOf(2)];
+  assert.deepEqual(head.map(normHead), BULK_ORDER.map(normHead));                                  // 제목 6개가 BULK_ORDER 와 같은 이름 · 순서
 });
 
 // 채점기는 리포 밖(수업 사이트) 파일이다 — 없으면(소스를 zip 으로 받아 돌릴 때) 이 시험만 ‘건너뜀’으로 알리고 나머지는 그대로 본다. 있으면 60점 이상을 엄격하게 본다.

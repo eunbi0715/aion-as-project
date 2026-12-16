@@ -166,7 +166,7 @@ export function Master() {
         </section>
       </div>
 
-      <Modal open={bulk} wide onClose={() => setBulk(false)} title="엑셀로 일괄 등록" lead="고객사 · 설치장비를 엑셀에서 정리한 표로 한 번에 등록합니다. 미리보기에서 ‘등록’을 눌러야 반영됩니다.">
+      <Modal open={bulk} wide onClose={() => setBulk(false)} title="엑셀로 일괄 등록" lead="양식 파일에 작성해 올리면 고객사 · 설치장비를 한 번에 등록합니다.">
         <BulkMaster data={data} setData={setData} />
       </Modal>
       {eq && sel && <EquipModal key={eq.mode === 'edit' ? eq.id : 'add'} data={data} edit={eq} defCustomer={sel.name} onClose={() => setEq(null)} apply={(d, warn) => { setData(d); setNote(warn); }} />}

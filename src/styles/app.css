@@ -709,3 +709,12 @@ fieldset:disabled .btn, fieldset:disabled .input, fieldset:disabled .toggle, fie
 .fixbar { display: flex; align-items: center; gap: 8px; justify-content: center; background: var(--soon-bg); color: var(--soon-ink); font-size: 12px; font-weight: 600; padding: 8px 16px; }
 .fixbar a { color: inherit; font-weight: 400; margin-left: 6px; }
 .fixbar__dot { width: 6px; height: 6px; border-radius: 50%; background: var(--soon-ink); }
+
+/* 일괄 등록(기준 정보) — 단계 가로 표시 · 양식 한 줄 · 파일 끌어 놓기 영역. 기존 토큰만 쓴다 */
+.progsteps--row { display: flex; flex-wrap: wrap; gap: 8px 20px; margin: 0; }
+.tplrow { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius-ctl); }
+.tplrow__text { display: grid; gap: 2px; flex: 1; min-width: 0; font-size: 13px; }
+.tplrow__text span { font-size: 12px; color: var(--sub); }
+.dropzone { display: grid; justify-items: center; gap: 8px; padding: 24px 16px; border: 1.5px dashed var(--line); border-radius: var(--radius-ctl); text-align: center; font-size: 13px; color: var(--sub); }
+.dropzone.is-over { border-color: var(--ink); background: var(--surface-2); }
+@media (max-width: 560px) { .tplrow { flex-wrap: wrap; } }
