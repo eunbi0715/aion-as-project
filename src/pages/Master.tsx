@@ -1,20 +1,17 @@
 import { useEffect, useMemo, useState } from 'react';
-import { CircleAlert, CircleCheck, Pencil, Search, SquarePlus, Table } from 'lucide-react';
+import { CircleAlert, Pencil, Search, SquarePlus, Table } from 'lucide-react';
 import { uid } from '../lib/store';
-import { ChoiceGroup, ConfirmButton, Field, Modal, Notice, PageHead, Segmented, Tip } from '../shell/ui';
-import { type Data, type Equip } from '../domain/as';
+import { ConfirmButton, Field, Modal, Notice, PageHead, Segmented, Tip } from '../shell/ui';
+import { type Customer, type Data } from '../domain/as';
 import { KIND_LABEL, NEW, resolve } from '../domain/ledger';
-import { addVersion, fixStray, hasComma, rename, strays, usedBy } from '../domain/master';
+import { addVersion, fixStray, rename, strays, usedBy } from '../domain/master';
+import { toDomains, withDomains } from '../domain/autofill';
 import { useData } from '../useData';
 import { SaveAlert } from './parts';
+import { EquipModal, KIND_TXT, toList, type EquipEdit } from './EquipModal';
 import { BulkMaster } from './BulkMaster';
 
-const toList = (s: string) => s.split(',').map((x) => x.trim()).filter(Boolean);
-const KIND_TXT = { hw: 'H/W', sw: 'S/W' } as const;
-/** 화면 문구(용어 사전) — 쉼표를 막는 규칙 자체는 master.ts 의 hasComma · rename 그대로 */
-const COMMA_MSG = '장비 이름에는 쉼표를 쓸 수 없습니다. AS대장의 한 항목에 여러 장비를 쉼표로 이어 입력하기 때문입니다.';
 type Who = 'customer' | 'dept' | 'person';
-type EquipEdit = { mode: 'add' } | { mode: 'edit'; id: string };
 type NameEdit = { kind: Who; id?: string };
 
 export function Master() {
@@ -163,77 +160,6 @@ export function Master() {
 }
 
 /** MST-02 장비 추가 · 편집 — 쉼표 · 중복을 입력하는 동안 검사한다 */
-function EquipModal({ data, edit, defCustomer, onClose, apply }: { data: Data; edit: EquipEdit; defCustomer: string; onClose: () => void; apply: (d: Data, warn: string) => void }) {
-  const m = data.master;
-  const cur = edit.mode === 'edit' ? m.equips.find((e) => e.id === edit.id) : undefined;
-  const init = { customer: cur?.customer ?? defCustomer, kind: cur?.kind ?? 'hw' as 'hw' | 'sw', name: cur?.name ?? '', location: cur?.location ?? '', detail: cur?.detail ?? '', aliases: cur?.aliases.join(', ') ?? '' };
-  const [f, setF] = useState(init);
-  const [more, setMore] = useState(false);
-  const [err, setErr] = useState('');
-  const [done, setDone] = useState(0);
-  const n = cur ? usedBy(data, 'equip', cur.id) : 0;
-  const dirty = JSON.stringify(f) !== JSON.stringify(init);
-  const name = f.name.trim();
-  const aliases = toList(f.aliases);
-  const others = m.equips.filter((e) => e.id !== cur?.id && e.customer === f.customer && e.kind === f.kind);
-  const comma = hasComma(name);
-  const dup = [name, ...aliases].map((x) => (x ? resolve(x, others) : null)).find(Boolean) ?? null;
-  const ok = !!name && !comma && !dup && !!f.customer;
-  const save = () => {
-    if (!ok) return;
-    const patch: Partial<Equip> = { customer: f.customer, kind: f.kind, location: f.location.trim(), detail: f.detail.trim(), aliases };
-    if (!cur) {
-      apply({ ...data, master: { ...m, equips: [...m.equips, { id: uid(), name, ...patch } as Equip] } }, '');
-      if (more) { setF({ ...f, name: '', location: '', detail: '', aliases: '' }); setDone(done + 1); setErr(''); } else onClose();
-      return;
-    }
-    const d1 = { ...data, master: { ...m, equips: m.equips.map((e) => (e.id === cur.id ? { ...e, ...patch } : e)) } };
-    const r = rename(d1, 'equip', cur.id, name);
-    if (!r.ok) { setErr(r.why); return; }
-    const warn = cur.kind === 'sw' && n > 0 && cur.name !== name ? `‘${cur.name}’을(를) 쓰던 지난 요청 ${n}건의 기록도 ‘${name}’ 이름으로 바뀌었습니다. 버전이 오른 것이라면 이름을 ‘${cur.name}’ 그대로 되돌린 뒤 ‘새 버전’을 쓰세요 — 지난 요청에는 그때의 버전이 남아야 합니다.` : '';
-    apply(r.data, warn);
-    onClose();
-  };
-  return (
-    <Modal open onClose={onClose} dirty={dirty} title={cur ? '장비 편집' : '장비 추가'}
-      lead={cur ? `${cur.customer}의 ${KIND_TXT[cur.kind]} · ${n ? `요청 ${n}건에 사용 중` : '사용한 요청 없음'}` : `${f.customer}에 설치된 장비를 등록합니다. 등록한 장비는 접수할 때 목록에서 선택합니다.`}
-      footer={(
-        <>
-          {cur ? (n > 0 ? <span className="hint">요청 {n}건에 사용 중이라 삭제할 수 없습니다</span> : <ConfirmButton className="btn btn--ghost btn--del" label="삭제" confirm="다시 누르면 삭제" onConfirm={() => { apply({ ...data, master: { ...m, equips: m.equips.filter((x) => x.id !== cur.id) } }, ''); onClose(); }} />)
-            : <label className="checkline"><input type="checkbox" checked={more} onChange={(e) => setMore(e.target.checked)} />저장 후 계속 추가</label>}
-          <span className="row">
-            <button type="button" className="btn" onClick={onClose}>취소</button>
-            <button type="button" className="btn btn--pri" disabled={!ok} onClick={save}>{cur ? '저장' : '추가'}</button>
-          </span>
-        </>
-      )}>
-      {done > 0 && <Notice tone="ok">{done}개 추가했습니다. 이어서 입력합니다.</Notice>}
-      <div className="form form--equip">
-        <Field label="고객사 *" hint={cur && n > 0 ? '요청에 사용된 장비라 변경할 수 없습니다' : undefined}>
-          <select className="input" value={f.customer} disabled={!!cur && n > 0} aria-label="고객사" onChange={(e) => setF({ ...f, customer: e.target.value })}>{m.customers.map((c) => <option key={c.id} value={c.name}>{c.name}</option>)}</select>
-        </Field>
-        <div className="field"><span className="field__label">종류 *</span><ChoiceGroup label="종류" value={KIND_TXT[f.kind]} options={['H/W', 'S/W']} disabled={!!cur && n > 0} onChange={(v) => setF({ ...f, kind: v === 'S/W' ? 'sw' : 'hw' })} /></div>
-      </div>
-      <Field label="장비 이름 *" hint="S/W는 이름과 버전을 함께 입력합니다 (예: 좌석예약 관리자 웹 2.1). 쉼표는 쓸 수 없습니다.">
-        <input className={'input' + (comma ? ' is-bad' : '')} value={f.name} aria-label="장비 이름" aria-invalid={comma || !!dup} onChange={(e) => setF({ ...f, name: e.target.value })} />
-      </Field>
-      <div className="form form--2">
-        <Field label="위치"><input className="input" value={f.location} aria-label="위치" onChange={(e) => setF({ ...f, location: e.target.value })} /></Field>
-        <Field label="상세위치"><input className="input" value={f.detail} aria-label="상세위치" onChange={(e) => setF({ ...f, detail: e.target.value })} /></Field>
-      </div>
-      <Field label="다른 이름" hint="기존 대장에 다르게 입력된 이름을 쉼표로 구분해 입력하면, 대장을 가져올 때 같은 장비로 읽습니다.">
-        <input className="input" value={f.aliases} aria-label="다른 이름" onChange={(e) => setF({ ...f, aliases: e.target.value })} />
-      </Field>
-      {(name || err) && (
-        <p className={'vcheck' + (comma || dup || err ? ' is-bad' : '')} role="status">
-          {comma || dup || err ? <CircleAlert size={16} strokeWidth={1.7} aria-hidden="true" /> : <CircleCheck size={16} strokeWidth={1.7} aria-hidden="true" />}
-          {err || (comma ? COMMA_MSG : dup ? `${f.customer}에 ‘${dup}’(이)가 이미 등록되어 있습니다(같은 이름 또는 다른 이름).` : `${f.customer}에 같은 이름이나 다른 이름으로 등록된 장비가 없습니다.`)}
-        </p>
-      )}
-    </Modal>
-  );
-}
-
 /** 고객사 · 부서 · 담당자 추가 · 편집 — 이름 바꾸기는 rename() 그대로(요청 기록도 함께 바뀐다) */
 function NameModal({ data, edit, onClose, apply }: { data: Data; edit: NameEdit; onClose: () => void; apply: (d: Data, newId?: string) => void }) {
   const m = data.master;
@@ -241,7 +167,8 @@ function NameModal({ data, edit, onClose, apply }: { data: Data; edit: NameEdit;
   const list = edit.kind === 'customer' ? m.customers : edit.kind === 'dept' ? m.depts : m.people;
   const cur = edit.id ? list.find((x) => x.id === edit.id) : undefined;
   const curAliases = cur && 'aliases' in cur ? cur.aliases : [];
-  const init = { name: cur?.name ?? '', aliases: curAliases.join(', '), dept: cur && 'dept' in cur ? cur.dept : m.depts[0]?.name ?? '' };
+  const curDomains = edit.kind === 'customer' ? (cur as Customer | undefined)?.domains ?? [] : [];
+  const init = { name: cur?.name ?? '', aliases: curAliases.join(', '), domains: curDomains.join(', '), dept: cur && 'dept' in cur ? cur.dept : m.depts[0]?.name ?? '' };
   const [f, setF] = useState(init);
   const [err, setErr] = useState('');
   useEffect(() => setErr(''), [f.name]);
@@ -258,7 +185,7 @@ function NameModal({ data, edit, onClose, apply }: { data: Data; edit: NameEdit;
     const aliases = toList(f.aliases);
     if (!cur) {
       const id = uid();
-      const add = edit.kind === 'customer' ? { customers: [...m.customers, { id, name, aliases }] } : edit.kind === 'dept' ? { depts: [...m.depts, { id, name, aliases }] } : { people: [...m.people, { id, name, dept: f.dept }] };
+      const add = edit.kind === 'customer' ? { customers: [...m.customers, withDomains({ id, name, aliases }, toDomains(f.domains))] } : edit.kind === 'dept' ? { depts: [...m.depts, { id, name, aliases }] } : { people: [...m.people, { id, name, dept: f.dept }] };
       apply({ ...data, master: { ...m, ...add } }, id);
       onClose();
       return;
@@ -266,7 +193,7 @@ function NameModal({ data, edit, onClose, apply }: { data: Data; edit: NameEdit;
     const r = rename(data, edit.kind, cur.id, name);
     if (!r.ok) { setErr(r.why); return; }
     const mm = r.data.master;
-    const next = edit.kind === 'customer' ? { customers: mm.customers.map((x) => (x.id === cur.id ? { ...x, aliases } : x)) } : edit.kind === 'dept' ? { depts: mm.depts.map((x) => (x.id === cur.id ? { ...x, aliases } : x)) } : { people: mm.people.map((x) => (x.id === cur.id ? { ...x, dept: f.dept } : x)) };
+    const next = edit.kind === 'customer' ? { customers: mm.customers.map((x) => (x.id === cur.id ? withDomains({ ...x, aliases }, toDomains(f.domains)) : x)) } : edit.kind === 'dept' ? { depts: mm.depts.map((x) => (x.id === cur.id ? { ...x, aliases } : x)) } : { people: mm.people.map((x) => (x.id === cur.id ? { ...x, dept: f.dept } : x)) };
     apply({ ...r.data, master: { ...mm, ...next } });
     onClose();
   };
@@ -293,6 +220,7 @@ function NameModal({ data, edit, onClose, apply }: { data: Data; edit: NameEdit;
       )}>
       <Field label={`${T} 이름 *`}><input className="input" value={f.name} aria-label={`${T} 이름`} aria-invalid={!!dup} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
       {edit.kind !== 'person' && <Field label="다른 이름" hint={edit.kind === 'customer' ? '기존 대장에 다르게 입력된 이름을 쉼표로 구분해 입력하면, 가져올 때 같은 고객사로 읽습니다.' : '쉼표로 구분해 입력합니다.'}><input className="input" value={f.aliases} aria-label="다른 이름" onChange={(e) => setF({ ...f, aliases: e.target.value })} /></Field>}
+      {edit.kind === 'customer' && <Field label="메일 도메인" hint="이 도메인에서 온 메일은 신규 접수의 자동 입력에서 이 고객사로 채웁니다. 여러 개면 쉼표로 구분합니다."><input className="input" value={f.domains} aria-label="메일 도메인" placeholder="예: company.co.kr" onChange={(e) => setF({ ...f, domains: e.target.value })} /></Field>}
       {edit.kind === 'person' && <Field label="부서"><select className="input" value={f.dept} aria-label="부서" onChange={(e) => setF({ ...f, dept: e.target.value })}><option value="">-</option>{m.depts.map((d) => <option key={d.id} value={d.name}>{d.name}</option>)}</select></Field>}
       {(dup || err) && <p className="vcheck is-bad" role="status"><CircleAlert size={16} strokeWidth={1.7} aria-hidden="true" />{err || `‘${dup}’은(는) 이미 있는 ${T}${edit.kind === 'person' ? '' : '(또는 그 다른 이름)'}입니다.`}</p>}
     </Modal>

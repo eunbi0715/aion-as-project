@@ -91,7 +91,7 @@ export function Sel({ value, onChange, options, empty = '선택', label }: { val
 }
 
 /** 장비를 선택하면 비어 있는 ‘구분’을 지난 요청에서 짐작해 채운다(6차) */
-function useEquipSet(t: Ticket, set: (p: Partial<Ticket>) => void, data: Data) {
+export function useEquipSet(t: Ticket, set: (p: Partial<Ticket>) => void, data: Data) {
   return (p: Partial<Ticket>) => {
     const next = { ...t, ...p };
     if (!next.kind.trim() && (p.hw !== undefined || p.sw !== undefined)) {
