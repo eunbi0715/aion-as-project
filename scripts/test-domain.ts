@@ -1746,6 +1746,9 @@ ok('자동 입력 — 기준 정보 고객사 · 메일 · 요청자 · 장비 �
 });
 
 ok('자동 입력 — 기준 정보에 없는 고객사는 비우고 원문 표기만 남긴다', () => {
+  // 인사말 뒤 부르는 말(‘담당자님.’)만 남은 줄도 요청내용에 넣지 않는다
+  assert.equal(autoFill('안녕하세요, 담당자님.\n가나다상사 시설팀 김○○입니다.\n출입 게이트가 열리지 않아 확인 요청드립니다.', sampleData(BASE), BASE).fill.content, '출입 게이트가 열리지 않아 확인 요청드립니다.');
+  assert.equal(autoFill('안녕하세요. 2층 게이트가 열리지 않습니다. 확인 부탁드립니다.', sampleData(BASE), BASE).fill.content, '2층 게이트가 열리지 않습니다. 확인 부탁드립니다.');
   const r = autoFill('안녕하세요, 가나다상사 시설팀 김○○입니다.\n출입 게이트가 열리지 않아 확인 요청드립니다.\n감사합니다.', sampleData(BASE), BASE);
   assert.equal(r.fill.customer, undefined);
   assert.equal(r.rawCustomer, '가나다상사');
@@ -1767,6 +1770,8 @@ ok('자동 입력 — 메일 주소 도메인으로 고객사 · 연락처 지�
   assert.equal(r.removedContacts, 1);
   assert.equal(r.fill.hw, '방문자 등록 키오스크 V-7');   // 다른 이름 ‘방문자키오스크’
   assert.equal(autoFill(mail, sampleData(BASE), BASE).fill.customer, undefined);   // domains 가 없는 기존 데이터도 그대로 동작
+  assert.equal(r.fill.requester, '박○○');   // ‘박○○ 드림’ — 가린 이름도 서명으로 읽는다
+  assert.equal(r.source.requester, 'signature');
 });
 
 ok('자동 입력 — 고객사를 정한 뒤 장비만 다시 찾기 · 첫 메일 도메인', () => {

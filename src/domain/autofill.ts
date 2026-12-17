@@ -21,9 +21,11 @@ const EMAIL_RE = /[\w.+-]+@[\w-]+\.[\w.]+/g;
 const PHONE_RE = /\d{2,4}[-.\s]\d{3,4}[-.\s]\d{4}/g;
 const URGENT_RE = /긴급|급히|장애|전체\s*중단|운영\s*중단/;
 const INTRO_RE = /^(.+?)\s+([가-힣]{2,4}|[가-힣]○○)\s*입니다/;
-const SIGN_RE = /([가-힣]{2,4})\s*드림/;
+const SIGN_RE = /([가-힣]{2,4}|[가-힣]○○)\s*드림/;
 /** 줄 앞의 인사말 — 떼어 내고 남은 글이 없으면 그 줄은 인사말 줄이다 */
 const GREETING_RE = /^(안녕하세요|안녕하십니까|수고\s*많으십니다|수고\s*많으세요|수고하십니다)[\s.,!~]*/;
+/** 인사말 뒤에 부르는 말만 남은 줄(○○님 · 담당자님) */
+const ADDRESS_RE = /^\S{0,12}님\s*[.,!~]*$/;
 /** 맺음말 줄 — 여기서부터는 서명으로 보고 요청내용에 넣지 않는다 */
 const CLOSING_RE = /^(감사합니다|고맙습니다|수고하세요|수고하십시오|잘\s*부탁드립니다|부탁드립니다)[\s.!~]*$|드림\s*\.?$/;
 /** 인용 시작 줄 — 여기서부터는 앞서 주고받은 메일이다 */
@@ -152,6 +154,7 @@ export function autoFill(raw: string, data: Data, today: string): AutoResult {
     if (intro && i === intro.index) continue;
     const rest = t.replace(GREETING_RE, '');
     if (t && !rest) continue;
+    if (rest !== t && ADDRESS_RE.test(rest)) continue;   // ‘안녕하세요, ○○님.’ — 인사말 뒤 부르는 말만 남은 줄
     let line = rest;
     line = line.replace(EMAIL_RE, () => { removedContacts++; return ''; });
     line = line.replace(PHONE_RE, () => { removedContacts++; return ''; });
