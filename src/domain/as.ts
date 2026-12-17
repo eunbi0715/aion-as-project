@@ -85,9 +85,11 @@ export type Ticket = {
 };
 
 export type Named = { id: string; name: string; aliases: string[] };
+/** 고객사만 선택 항목 domains(메일 주소 도메인, 자동 입력에서 고객사를 찾는 데 쓴다)를 가진다 — 없어도 된다 */
+export type Customer = Named & { domains?: string[] };
 export type Equip = { id: string; customer: string; kind: 'hw' | 'sw'; name: string; location: string; detail: string; aliases: string[] };
 export type Person = { id: string; name: string; dept: string };
-export type Master = { customers: Named[]; equips: Equip[]; depts: Named[]; people: Person[]; channels: string[]; kinds: string[]; methods: string[] };
+export type Master = { customers: Customer[]; equips: Equip[]; depts: Named[]; people: Person[]; channels: string[]; kinds: string[]; methods: string[] };
 export type Priority = { name: string; sla: number };
 /** 분기 KPI 목표 */
 export type KpiTargets = { avgDays: number; doneRate: number; okRate: number; checkRate: number; fitRate: number; preventRate: number };

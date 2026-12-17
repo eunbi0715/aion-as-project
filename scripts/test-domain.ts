@@ -17,6 +17,7 @@ import { BULK_ORDER, applyBulk, normHead, planBulk } from '../src/domain/bulk';
 import { KEEP_YEARS, archiveHead, archiveName, archiveRows, archiveXlsx, closedOf, lastOldYear, markArchived, oldYears, prune } from '../src/domain/archive';
 import { colName, isPlainNumber, makeXlsx, sheetName, xmlText, ymdToSerial } from '../src/domain/xlsxWrite';
 import { readZip } from '../src/domain/zip';
+import { autoFill } from '../src/domain/autofill';
 import { defaultSettings, emptyData, sampleData, shiftDays } from '../src/data/sample';
 
 let n = 0;
@@ -1707,6 +1708,75 @@ else ok('AI 요청문 점수 60 이상', () => {
   const e = analyzePrompt(extractPrompt('', emptyData(), BASE)).total;
   console.log('    항목 뽑기', a, '· 원문 없이', c, '· 빈 대장', e, '· 리포트 다듬기', b);
   assert.ok(a >= 60 && b >= 60 && c >= 60 && e >= 60, `점수 ${a} ${c} ${e} ${b}`);
+});
+
+// 자동 입력(규칙) — 메일은 모두 지어낸 글이다. 이름 · 주소 · 번호는 가짜 값.
+ok('자동 입력 — 기준 정보 고객사 · 메일 · 요청자 · 장비 · 인용 제외', () => {
+  const d = sampleData(BASE);
+  const mail = [
+    '안녕하세요.',
+    '한빛정밀 총무팀 홍길동입니다.',
+    '',
+    '본관 1층 로비 K200 화면이 켜지지 않습니다.',
+    '오늘 안에 점검 부탁드립니다.',
+    '',
+    '감사합니다.',
+    '홍길동 드림',
+    '',
+    '-----Original Message-----',
+    '보낸 사람: 기술지원 <support@example.com>',
+    '지난번 점검 결과를 보내 드립니다. 회의실 예약 패널 R-10 교체 완료. 긴급',
+  ].join('\n');
+  const r = autoFill(mail, d, BASE);
+  assert.equal(r.fill.customer, '한빛정밀');
+  assert.equal(r.source.customer, 'masterName');
+  assert.equal(r.fill.channel, '메일');
+  assert.equal(r.fill.requester, '총무팀 홍길동');
+  assert.equal(r.fill.hw, '좌석 예약 키오스크 K-200');   // 다른 이름 ‘K200’ — 인용 안의 R-10 은 잡지 않는다
+  assert.equal(r.fill.date, BASE);
+  assert.equal(r.source.date, 'today');
+  assert.equal(r.fill.priority, '일반');   // 인용 안의 ‘긴급’은 보지 않는다
+  assert.equal(r.fill.sla, 3);
+  assert.equal(r.fill.content, '본관 1층 로비 K200 화면이 켜지지 않습니다.\n오늘 안에 점검 부탁드립니다.');
+  assert.ok(!r.fill.content!.includes('교체 완료'));   // 인용 메일은 요청내용에 넣지 않는다
+  assert.equal(r.fill.type, undefined);
+  assert.equal(r.fill.location, undefined);
+  assert.equal(r.fill.detail, undefined);
+  assert.equal(r.removedContacts, 0);
+});
+
+ok('자동 입력 — 기준 정보에 없는 고객사는 비우고 원문 표기만 남긴다', () => {
+  const r = autoFill('안녕하세요, 가나다상사 시설팀 김○○입니다.\n출입 게이트가 열리지 않아 확인 요청드립니다.\n감사합니다.', sampleData(BASE), BASE);
+  assert.equal(r.fill.customer, undefined);
+  assert.equal(r.rawCustomer, '가나다상사');
+  assert.equal(r.fill.requester, '시설팀 김○○');
+  assert.equal(r.fill.hw, undefined);
+  assert.equal(r.fill.content, '출입 게이트가 열리지 않아 확인 요청드립니다.');
+});
+
+ok('자동 입력 — 메일 주소 도메인으로 고객사 · 연락처 지움 · 메일 날짜', () => {
+  const d = sampleData(BASE);
+  d.master.customers = d.master.customers.map((c) => (c.name === '대성로지스' ? { ...c, domains: ['example.co.kr'] } : c));
+  const mail = '보낸 날짜: 2026. 3. 5. 오전 9:10\n\n물류동 방문자 키오스크 접수 화면이 멈춥니다.\n회신은 a@example.co.kr 로 부탁드립니다.\n\n박○○ 드림';
+  const r = autoFill(mail, d, BASE);
+  assert.equal(r.fill.customer, '대성로지스');
+  assert.equal(r.source.customer, 'domain');
+  assert.equal(r.fill.date, '2026-03-05');
+  assert.equal(r.source.date, 'mailDate');
+  assert.ok(!r.fill.content!.includes('@'));
+  assert.equal(r.removedContacts, 1);
+  assert.equal(r.fill.hw, '방문자 등록 키오스크 V-7');   // 다른 이름 ‘방문자키오스크’
+  assert.equal(autoFill(mail, sampleData(BASE), BASE).fill.customer, undefined);   // domains 가 없는 기존 데이터도 그대로 동작
+});
+
+ok('자동 입력 — 긴급한 낱말이면 우선순위 긴급 · 전화번호 지움', () => {
+  const r = autoFill('미래내과의원 원무과 이○○입니다.\n접수 키오스크 장애로 전체 중단 상태입니다. 010-0000-0000 으로 연락 주세요.', sampleData(BASE), BASE);
+  assert.equal(r.fill.priority, '긴급');
+  assert.equal(r.source.priority, 'urgentWord');
+  assert.equal(r.fill.sla, 1);
+  assert.equal(r.removedContacts, 1);
+  assert.ok(!/\d{4}/.test(r.fill.content!));
+  assert.equal(r.fill.channel, undefined);   // 메일 표시가 없으면 요청 경로를 채우지 않는다
 });
 
 console.log(`시험 ${n}개 통과`);
