@@ -8,7 +8,7 @@ import { HEAD_SCAN, LEDGER_EXTRA, LEDGER_HEADERS, LEDGER_HEADERS_V3, NO_HEADER, 
 import { XlsxError, isDateFormat, openXlsx, serialToYmd, unesc } from '../src/domain/xlsx';
 import { QUOTA_CHARS, fmtBytes, fmtSize, roomFor, sizeOf } from '../src/domain/storage';
 import { HEADERS as FIX_HEADERS, buildXlsx, ledgerRows as fixtureRows, ledgerWorkbook, toSerial, zip, type Cell } from './xlsx-fixture.mjs';
-import { EXTRACT_KEYS, extractChecks, extractPrompt, fillFromExtract, parseExtract } from '../src/domain/intake';
+import { EXTRACT_KEYS, UNSURE, extractChecks, extractOrig, extractPrompt, fillFromExtract, looksLikePrompt, parseExtract } from '../src/domain/intake';
 import { allowedNumbers, polishChecks, polishPrompt, strayNumbers, weekOf, weeklyText } from '../src/domain/report';
 import { kpiMet, kpiOf, kpiTarget, kpiValue, quarterOf, quarterRange, quartersIn } from '../src/domain/kpi';
 import { fixDraft, looksLikeData, mapPriority, migrate } from '../src/domain/migrate';
@@ -17,7 +17,7 @@ import { BULK_ORDER, applyBulk, normHead, planBulk } from '../src/domain/bulk';
 import { KEEP_YEARS, archiveHead, archiveName, archiveRows, archiveXlsx, closedOf, lastOldYear, markArchived, oldYears, prune } from '../src/domain/archive';
 import { colName, isPlainNumber, makeXlsx, sheetName, xmlText, ymdToSerial } from '../src/domain/xlsxWrite';
 import { readZip } from '../src/domain/zip';
-import { autoFill } from '../src/domain/autofill';
+import { autoFill, equipsIn, firstDomain } from '../src/domain/autofill';
 import { defaultSettings, emptyData, sampleData, shiftDays } from '../src/data/sample';
 
 let n = 0;
@@ -1767,6 +1767,36 @@ ok('자동 입력 — 메일 주소 도메인으로 고객사 · 연락처 지�
   assert.equal(r.removedContacts, 1);
   assert.equal(r.fill.hw, '방문자 등록 키오스크 V-7');   // 다른 이름 ‘방문자키오스크’
   assert.equal(autoFill(mail, sampleData(BASE), BASE).fill.customer, undefined);   // domains 가 없는 기존 데이터도 그대로 동작
+});
+
+ok('자동 입력 — 고객사를 정한 뒤 장비만 다시 찾기 · 첫 메일 도메인', () => {
+  const d = sampleData(BASE);
+  const mail = '청담 지점 2관 201호 앞 회의실 예약 패널 R-8 화면이 꺼졌습니다.\n회신: Test.User@Sample-Edu.co.kr\n\n-----Original Message-----\n팀즈 포탈 앱 문의';
+  const e = equipsIn(mail, d, '청담에듀학원');
+  assert.equal(e.hw, '회의실 예약 패널 R-8');
+  assert.equal(e.sw, '');   // 인용 안의 S/W 는 잡지 않는다
+  assert.deepEqual(equipsIn(mail, d, ''), { hw: '', sw: '', kind: '' });
+  assert.equal(firstDomain(mail), 'sample-edu.co.kr');
+  assert.equal(firstDomain('메일 주소 없음'), '');
+});
+
+ok('AI 답변 — ‘확인 필요(원문: 표기)’는 값 확인 필요 + 원문 표기', () => {
+  const d = sampleData(BASE);
+  const ans = GOOD.replace('고객사: 미래내과의원', '고객사: 확인 필요(원문: 가나다상사)').replace('우선순위: 확인 필요', '우선순위: 확인 필요 (원문：빨리)');
+  const r = parseExtract(ans);
+  assert.equal(r['고객사'], UNSURE);
+  assert.equal(r['우선순위'], UNSURE);
+  assert.deepEqual(extractOrig(ans), { 고객사: '가나다상사', 우선순위: '빨리' });
+  assert.deepEqual(extractOrig(GOOD), {});   // 괄호가 없으면 원문 표기도 없다
+  assert.equal(fillFromExtract(ans, d).customer, '');
+  // 점검은 ‘확인 필요’와 같게 본다(고객사 · 우선순위 통과)
+  const res = runChecks(ans, extractChecks(RAW, d, BASE));
+  assert.ok(res.find((x) => x.id === 'customer')!.pass);
+  assert.ok(res.find((x) => x.id === 'priority')!.pass);
+  assert.ok(extractPrompt(RAW, d, BASE).includes(`${UNSURE}(원문:`));
+  // 답변 대신 요청문을 붙여 넣은 경우
+  assert.ok(looksLikePrompt(extractPrompt(RAW, d, BASE)));
+  assert.ok(!looksLikePrompt(GOOD));
 });
 
 ok('자동 입력 — 긴급한 낱말이면 우선순위 긴급 · 전화번호 지움', () => {

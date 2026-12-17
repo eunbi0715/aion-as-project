@@ -41,7 +41,7 @@ export function extractPrompt(raw: string, data: Data, today: string): string {
     '지킬 규칙:',
     '- 접수일은 YYYY-MM-DD 로 적어줘. 원문에 받은 날짜가 없으면 오늘 날짜를 써줘.',
     '- 고객사 · 구분 · H/W · S/W · 요청 경로 · 요청유형 · 우선순위는 [기준 정보]의 이름을 글자 그대로 써줘. 원문의 표기가 조금 달라도 같은 곳이 분명하면 기준 이름으로 바꿔 적어줘.',
-    `- 목록에서 고를 수 없거나 원문에 없는 값은 지어내지 말고 ‘${UNSURE}’이라고 적어줘. 해당 장비가 없는 요청이면 H/W · S/W 는 ‘${NONE}’이라고 적어줘.`,
+    `- 목록에서 고를 수 없거나 원문에 없는 값은 지어내지 말고 ‘${UNSURE}’이라고 적어줘. 원문에 표기가 있는데 목록에서 고를 수 없으면 ‘${UNSURE}(원문: 원문의 표기)’처럼 원문 표기를 괄호 안에 같이 적어줘(예: 고객사: ${UNSURE}(원문: 가나다상사)). 해당 장비가 없는 요청이면 H/W · S/W 는 ‘${NONE}’이라고 적어줘.`,
     '- 한 요청에 H/W 나 S/W 가 여러 개면 [기준 정보]의 이름을 쉼표로 이어 한 줄에 적어줘(예: 장비 이름 1, 장비 이름 2). 원문에 나온 것만 적어줘.',
     '- 요청내용은 원문의 사실만으로 한두 문장(200자 이내)으로 줄여줘. 원인이나 처리 방법을 짐작해서 덧붙이지 마.',
     '- 전화번호 · 메일 주소 같은 연락처는 옮겨 적지 마.',
@@ -51,17 +51,37 @@ export function extractPrompt(raw: string, data: Data, today: string): string {
 
 const clean = (v: string) => v.replace(/^[「‘『"'`*\s]+|[」’』"'`*\s]+$/g, '').trim();
 
-/** ‘항목: 값’ 줄을 읽는다(번호 · 글머리표 · 굵은 글씨 표시는 걷어 낸다). 같은 항목이 두 번 나오면 처음 것. */
-export function parseExtract(text: string): Record<string, string> {
-  const out: Record<string, string> = {};
+/** ‘확인 필요(원문: 표기)’ — 값은 ‘확인 필요’, 괄호 안은 원문 표기 */
+const UNSURE_ORIG = /^확인\s*필요\s*[(（]\s*원문\s*[:：]\s*(.*?)\s*[)）]$/;
+
+function parseLines(text: string): { val: Record<string, string>; orig: Record<string, string> } {
+  const val: Record<string, string> = {};
+  const orig: Record<string, string> = {};
   for (const line of text.split(/\r?\n/)) {
     const m = line.replace(/^[\s>|]*(?:[-*•]|\d+[.)])?\s*/, '').replace(/\*\*/g, '').match(/^([^:：|]{1,12}?)\s*[:：|]\s*(.*)$/);
     if (!m) continue;
     const key = EXTRACT_KEYS.find((k) => k.replace(/\s/g, '') === m[1].replace(/\s/g, ''));
-    if (key && !(key in out)) out[key] = clean(m[2].replace(/\|\s*$/, ''));
+    if (!key || key in val) continue;
+    const v = clean(m[2].replace(/\|\s*$/, ''));
+    const u = v.match(UNSURE_ORIG);
+    val[key] = u ? UNSURE : v;
+    if (u && clean(u[1])) orig[key] = clean(u[1]);
   }
-  return out;
+  return { val, orig };
 }
+
+/** ‘항목: 값’ 줄을 읽는다(번호 · 글머리표 · 굵은 글씨 표시는 걷어 낸다). 같은 항목이 두 번 나오면 처음 것. ‘확인 필요(원문: X)’는 ‘확인 필요’로 읽는다. */
+export function parseExtract(text: string): Record<string, string> {
+  return parseLines(text).val;
+}
+
+/** ‘확인 필요(원문: X)’로 적힌 항목의 원문 표기 X — 고객사면 자동 입력의 원문 표기(rawCustomer)로 쓴다 */
+export function extractOrig(text: string): Record<string, string> {
+  return parseLines(text).orig;
+}
+
+/** AI 답변 칸에 답변 대신 AI 요청문을 붙여 넣었는지 */
+export const looksLikePrompt = (text: string) => text.includes('[기준 정보]') || text.includes('출력 형식(');
 
 const blank = (v: string | undefined) => !v || v === UNSURE || v === NONE || v === '-';
 

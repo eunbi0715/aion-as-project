@@ -1,6 +1,6 @@
 // 붙여 넣은 메일 · 문자에서 접수 항목을 AI 없이 규칙으로 채운다(신규 접수 > 자동 입력).
 // 원칙: 확실한 것만 채우고, 모르면 비워 둔다. 요청유형 · 위치 · 상세위치는 채우지 않는다.
-import { isYmd, joinEquip, slaFor, type Data, type Ticket } from './as';
+import { isYmd, joinEquip, slaFor, type Customer, type Data, type Ticket } from './as';
 import { normName } from './ledger';
 import { guessKind } from './master';
 
@@ -66,13 +66,33 @@ function introOf(lines: string[]): { index: number; words: string[]; name: strin
 
 const namesOf = (x: { name: string; aliases: string[] }) => [x.name, ...x.aliases].map(normName).filter(Boolean);
 
+/** 고객사를 정한 뒤 장비만 다시 찾는다 — 이번 메일(인용 제외)에 그 고객사 장비의 이름 · 다른 이름이 있으면. 구분은 직접 입력과 같은 guessKind. */
+export function equipsIn(raw: string, data: Data, customer: string): { hw: string; sw: string; kind: string } {
+  const lines = raw.replace(/\r\n?/g, '\n').split('\n');
+  const ownBody = normName(lines.slice(0, quoteAt(lines)).join('\n'));
+  const found = { hw: [] as string[], sw: [] as string[] };
+  if (customer) for (const e of data.master.equips) if (e.customer === customer && namesOf(e).some((n) => ownBody.includes(n))) found[e.kind].push(e.name);
+  return { hw: joinEquip(found.hw), sw: joinEquip(found.sw), kind: guessKind(data, [...found.hw, ...found.sw]) };
+}
+
+/** 입력한 ‘메일 도메인’(쉼표 구분)을 저장할 값으로 — 소문자, 앞의 @ · 메일 주소의 앞부분은 뗀다 */
+export const toDomains = (s: string): string[] => [...new Set(s.split(/[,，\s]+/).map((x) => x.trim().toLowerCase().replace(/^.*@/, '').replace(/\.+$/, '')).filter(Boolean))];
+
+/** 고객사에 domains 를 붙이거나(비면) 뗀다 — 없는 칸은 만들지 않는다 */
+export function withDomains<T extends Customer>(c: T, domains: string[]): T {
+  const { domains: _old, ...rest } = c;
+  return (domains.length ? { ...rest, domains } : rest) as T;
+}
+
+/** 본문의 첫 메일 주소 도메인 — 고객사 바로 등록에서 ‘메일 도메인’을 미리 채운다 */
+export const firstDomain = (raw: string): string => (raw.match(EMAIL_RE)?.[0].split('@')[1] ?? '').toLowerCase().replace(/\.+$/, '');
+
 export function autoFill(raw: string, data: Data, today: string): AutoResult {
   const m = data.master;
   const lines = raw.replace(/\r\n?/g, '\n').split('\n');
   const cut = quoteAt(lines);
   const own = lines.slice(0, cut).join('\n');   // 인용 메일을 뺀 이번 메일
   const body = normName(raw);
-  const ownBody = normName(own);
   const fill: Partial<Ticket> = {};
   const source: AutoResult['source'] = {};
   let rawCustomer: string | undefined;
@@ -117,11 +137,8 @@ export function autoFill(raw: string, data: Data, today: string): AutoResult {
 
   // H/W · S/W — 고객사가 정해졌을 때만, 그 고객사 장비의 이름 · 다른 이름이 이번 메일(인용 제외)에 있으면
   if (fill.customer) {
-    const found = { hw: [] as string[], sw: [] as string[] };
-    for (const e of m.equips) if (e.customer === fill.customer && namesOf(e).some((n) => ownBody.includes(n))) found[e.kind].push(e.name);
-    for (const k of ['hw', 'sw'] as const) if (found[k].length) { fill[k] = joinEquip(found[k]); source[k] = 'equipName'; }
-    const kind = guessKind(data, [...found.hw, ...found.sw]);   // 직접 입력에서 장비를 고를 때와 같은 규칙
-    if (kind) { fill.kind = kind; source.kind = 'equipName'; }
+    const eq = equipsIn(raw, data, fill.customer);
+    for (const k of ['hw', 'sw', 'kind'] as const) if (eq[k]) { fill[k] = eq[k]; source[k] = 'equipName'; }
   }
 
   // 요청내용
