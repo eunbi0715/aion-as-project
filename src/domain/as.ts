@@ -3,7 +3,7 @@
 import { addDays, parseYmd } from '../lib/io';
 
 /** 저장 데이터의 판 번호. 모양이 바뀌면 올리고 `migrate.ts` 에 옮기는 규칙을 더한다. */
-export const DATA_V = 5;
+export const DATA_V = 6;
 
 export type Status = 'received' | 'assigned' | 'working' | 'waiting' | 'held' | 'done';
 export type Stage = 'received' | 'assigned' | 'working' | 'done';
@@ -84,9 +84,26 @@ export type Ticket = {
   fit: string;                // 대장의 ‘적합성’
 };
 
-export type Named = { id: string; name: string; aliases: string[] };
+export type Named = { id: string; name: string; aliases: string[]; active?: boolean };
 /** 고객사만 선택 항목 domains(메일 주소 도메인, 자동 입력에서 고객사를 찾는 데 쓴다)를 가진다 — 없어도 된다 */
-export type Customer = Named & { domains?: string[]; code?: string; active?: boolean };
+export type Customer = Named & {
+  domains?: string[]; code?: string; active?: boolean;
+  // 6판(고객사 관리) — 모두 선택 칸. 고객 창구는 부서 · 직함만 둔다(연락처는 저장하지 않는다)
+  sites?: Site[]; bizNo?: string; sales?: string; contactDept?: string; contactTitle?: string; memo?: string;
+};
+/** 사업장 — 고객사 1:N. 설치장비는 사업장을 선택적으로 가진다(Equip.site = 사업장 id) */
+export type Site = { id: string; name: string; address: string };
+/** 유지보수 계약 — 고객사 1:N(customer = 고객사 id). 기간은 시작일 · 종료일을 모두 포함한다 */
+export type Contract = {
+  id: string; no: string; customer: string; type: string; start: string; end: string;
+  scope: ('hw' | 'sw')[];    // 범위
+  equips: string[];               // 대상 설치장비 id — 빈 목록 = 그 고객사의 범위 안 장비 전체
+  methods: string[];              // 지원방식(처리방법 값)
+  visits: string;                 // 포함 횟수 메모
+  consumables: boolean; autoRenew: boolean; file: string;
+  auto?: boolean;                 // 설치일 + 품목 무상보증으로 계산한 ‘하자보수(자동)’(저장하지 않는다)
+};
+export const DEFAULT_CONTRACT_TYPES = ['무상 하자보수', '유상 유지보수', '건별 유상'];
 /** 설치장비 — 고객사에 설치된 한 대(또는 한 벌). 품목(item)을 품목코드로 참조한다(5판).
  *  name 은 요청 기록 · AS대장의 H/W · S/W 칸에 적히는 이름이라 그대로 둔다(품목이 생겨도 지난 요청 · 대장 값이 바뀌지 않게). */
 export type Equip = {
@@ -98,6 +115,7 @@ export type Equip = {
   version?: string;        // 설치 버전(S/W)
   verLogs?: VerChange[];   // 설치 버전 변경 이력
   active?: boolean;        // false = 사용 안 함(접수 목록에서 숨긴다)
+  site?: string;           // 사업장 id(6판, 선택)
 };
 export type VerChange = { at: string; from: string; to: string; note: string };
 /** 품목의 버전 이력(S/W) */
@@ -120,12 +138,14 @@ export type Item = {
 export type Family = { code: string; name: string };
 /** 변환 때 품목 연결이 확실하지 않았던 설치장비 — 관리자가 고른다 */
 export type MapReview = { equip: string; item: string; options: string[]; why: string };
-export type Person = { id: string; name: string; dept: string };
+export type Person = { id: string; name: string; dept: string; active?: boolean };
 export type Master = {
   customers: Customer[]; equips: Equip[]; depts: Named[]; people: Person[]; channels: string[]; kinds: string[]; methods: string[];
   items: Item[]; families: Family[];
   seq: Record<string, number>;   // 코드 일련번호의 마지막 값(지운 코드를 다시 쓰지 않게) — 키는 ‘C’, ‘H-KSK’ 처럼 코드 앞부분
   mapReview: MapReview[];
+  contracts: Contract[];         // 6판
+  contractTypes: string[];       // 6판 — 설정 > 선택 항목
 };
 export type Priority = { name: string; sla: number };
 /** 분기 KPI 목표 */
@@ -143,6 +163,7 @@ export type Settings = {
   kpi: KpiTargets;
   archives: Archive[];     // 연도별 대장 파일을 내보낸 기록(4차) — 이 기록이 있어야 그 해의 끝난 건을 덜어 낼 수 있다
   pruned: Pruned[];        // 덜어 낸 기록(4차)
+  expireSoon: number;      // 6판: 계약 종료일까지 남은 날이 이 값 이하면 ‘만료 임박’(달력일)
 };
 /** 그 해의 끝난 건을 대장 파일로 내보낸 기록. sig 는 내보낸 줄의 지문 — 그 뒤 데이터가 바뀌면 달라진다 */
 /** 연도별 대장 파일을 내보낸 기록. fmt = 받은 파일 형식(5차에 엑셀을 더했다 — 4차 기록에는 없고 CSV 였다). 어느 형식이든 덜어 내기 조건은 같다. */

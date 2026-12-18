@@ -13,6 +13,7 @@ import { DEFAULT_KPI, DELAY_OK_MAX, DELAY_PARTIAL_MAX, TYPES, isYmd, type Data, 
 import { KPI_NAMES, type KpiId } from '../domain/kpi';
 import { looksLikeData, migrate } from '../domain/migrate';
 import { parseFamilies, withMasterDefaults } from '../domain/items';
+import { DEFAULT_EXPIRE_SOON, withContractDefaults } from '../domain/contract';
 import { emptyData, sampleData } from '../data/sample';
 import { useData } from '../useData';
 import { useMe } from '../me';
@@ -65,14 +66,17 @@ function ListInput({ value, label, onCommit, onDraft }: { value: string[]; label
   return <input className="input" aria-label={label} value={v} onChange={(e) => { setV(e.target.value); onDraft?.(e.target.value); }} onBlur={() => { if (toList(v).join(', ') !== joined) onCommit(toList(v)); }} />;
 }
 
-type ListKey = 'channels' | 'kinds' | 'methods';
+type ListKey = 'channels' | 'kinds' | 'methods' | 'contractTypes';
 const LIST_ROWS: { k: ListKey; field: 'channel' | 'kind' | 'method'; label: string }[] = [
   { k: 'channels', field: 'channel', label: '요청 경로' }, { k: 'kinds', field: 'kind', label: '구분' }, { k: 'methods', field: 'method', label: '처리방법' },
 ];
 
 /** 선택 항목 한 줄 — 읽기는 칩, [편집]이면 입력칸 + 저장 · 취소. 쓴 요청이 있는 값을 빼면 저장 전에 한 번 알린다(요청은 바꾸지 않는다). */
-function ChoiceRow({ data, k, field, label, onSave }: { data: Data; k: ListKey; field: 'channel' | 'kind' | 'method'; label: string; onSave: (v: string[]) => void }) {
-  const value = data.master[k];
+function ChoiceRow({ data, k, field, label, onSave }: { data: Data; k: ListKey; field?: 'channel' | 'kind' | 'method'; label: string; onSave: (v: string[]) => void }) {
+  const value = data.master[k] ?? [];
+  // 6판: 계약 유형은 계약이 쓰는 값을 센다
+  const count = (x: string) => (field ? data.tickets.filter((t) => t[field] === x).length : (data.master.contracts ?? []).filter((c) => c.type === x).length);
+  const what = field ? '요청' : '계약';
   const [edit, setEdit] = useState(false);
   const [text, setText] = useState('');
   const [warn, setWarn] = useState<string[] | null>(null);
@@ -81,8 +85,8 @@ function ChoiceRow({ data, k, field, label, onSave }: { data: Data; k: ListKey; 
   const close = () => { setEdit(false); setWarn(null); };
   const save = () => {
     if (!warn) {
-      const used = value.filter((x) => !next.includes(x)).map((x) => [x, data.tickets.filter((t) => t[field] === x).length] as const).filter(([, n]) => n > 0);
-      if (used.length) { setWarn(used.map(([x, n]) => `‘${x}’을(를) 쓴 요청 ${n}건이 있습니다. 목록에서 빼도 지난 요청의 값은 그대로 남습니다.`)); return; }
+      const used = value.filter((x) => !next.includes(x)).map((x) => [x, count(x)] as const).filter(([, n]) => n > 0);
+      if (used.length) { setWarn(used.map(([x, n]) => `‘${x}’을(를) 쓴 ${what} ${n}건이 있습니다. 목록에서 빼도 지난 ${what}의 값은 그대로 남습니다.`)); return; }
     }
     onSave(next); close();
   };
@@ -151,7 +155,7 @@ export function Settings() {
   const [restore, setRestore] = useState<{ name: string; data: Data; notes: string[] } | null>(null);   // 복원 전 확인
   const file = useRef<HTMLInputElement>(null);
   // 시스템이 새 버전으로 바뀔 때 따로 남겨 둔, 변환 전 데이터
-  const olds = ([['data_v1', '1차 버전'], ['data_v2', '2차 버전'], ['data_v3', '3차 버전'], ['data_v4', '4차 버전']] as const).map(([k, label]) => ({ label, raw: load<unknown>(k, null) })).filter((x) => x.raw != null);
+  const olds = ([['data_v1', '1차 버전'], ['data_v2', '2차 버전'], ['data_v3', '3차 버전'], ['data_v4', '4차 버전'], ['data_v5', '5판']] as const).map(([k, label]) => ({ label, raw: load<unknown>(k, null) })).filter((x) => x.raw != null);
   const room = roomFor(usedChars(), 0, 0);
   const up = (p: Partial<S>) => setData((d) => ({ ...d, settings: { ...d.settings, ...p } }));
   const setHead = (i: number, v: string) => setData((d) => ({ ...d, settings: { ...d.settings, headers: headersOf(d.settings).map((h, k) => (k === i ? v : h)) } }));
@@ -223,6 +227,10 @@ export function Settings() {
             <p className="setcard__lead">접수 화면과 AS대장에서 쓰는 선택 값입니다. AS대장(QP-910-1)의 드롭다운 값과 같아야 합니다.</p>
             {LIST_ROWS.map((r) => <ChoiceRow key={r.k} data={data} k={r.k} field={r.field} label={r.label} onSave={(v) => setData((d) => ({ ...d, master: { ...d.master, [r.k]: v } }))} />)}
             <FamilyRow data={data} onSave={(v) => setData((d) => ({ ...d, master: { ...withMasterDefaults(d.master), families: v } }))} />
+            <ChoiceRow data={data} k="contractTypes" label="계약 유형" onSave={(v) => setData((d) => ({ ...d, master: { ...withContractDefaults(d.master), contractTypes: v } }))} />
+            <Row title="만료 임박 기준일(일)" desc="계약 종료일까지 남은 날(달력일)이 이 값 이하면 고객사 관리에서 ‘만료 임박’으로 표시합니다.">
+              <span className="row"><input className="input input--sm input--num" inputMode="numeric" aria-label="만료 임박 기준일" value={String(s.expireSoon ?? DEFAULT_EXPIRE_SOON)} onChange={(e) => { const n = num(e.target.value); if (n != null) up({ expireSoon: n }); }} /><span className="hint">일 이하</span></span>
+            </Row>
             <Row title="요청유형" desc="고정 · AS대장 KPI 계산 기준"><div className="chips chips--ro">{TYPES.map((x) => <span key={x} className="chip">{x}</span>)}</div></Row>
           </fieldset>
 

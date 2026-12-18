@@ -1,0 +1,156 @@
+// 유지보수 계약 · 계약 상태 · 사업장(6판). 계약 상태는 저장하지 않고 기준일로 그때그때 계산한다.
+// AS대장 · KPI 계산과는 아무 상관이 없다(요청 기록을 읽지도 고치지도 않는다).
+import { addDays, parseYmd } from '../lib/io';
+import { DEFAULT_CONTRACT_TYPES, isYmd, splitEquip, type Contract, type Customer, type Data, type Equip, type Master, type Site } from './as';
+import { nextCode, withMasterDefaults } from './items';
+
+export type CStatus = 'active' | 'soon' | 'expired' | 'none';
+export const CSTATUS_LABEL: Record<CStatus, string> = { active: '유지보수 중', soon: '만료 임박', expired: '만료', none: '계약 없음' };
+export const CSTATUS_TONE: Record<CStatus, 'ok' | 'warn' | 'bad' | 'mute'> = { active: 'ok', soon: 'warn', expired: 'bad', none: 'mute' };
+export const SCOPE_LABEL = { hw: 'H/W', sw: 'S/W' } as const;
+/** 자동 계산한 무상 하자보수의 번호 자리 표시 */
+export const AUTO_NO = '하자보수(자동)';
+export const DEFAULT_EXPIRE_SOON = 30;
+
+/** 6판 기준 정보 칸이 없으면 채운다 */
+export function withContractDefaults(m: Master): Master {
+  const x = withMasterDefaults(m) as Master & Partial<Pick<Master, 'contracts' | 'contractTypes'>>;
+  return { ...x, contracts: Array.isArray(x.contracts) ? x.contracts : [], contractTypes: Array.isArray(x.contractTypes) && x.contractTypes.length ? x.contractTypes : [...DEFAULT_CONTRACT_TYPES] };
+}
+
+/** 달력 날 수 b − a */
+export const daysBetween = (a: string, b: string) => Math.round((parseYmd(b).getTime() - parseYmd(a).getTime()) / 86400000);
+/** n 개월 뒤 같은 날(그 달에 없는 날이면 그 달 마지막 날) */
+export function addMonths(d: string, n: number): string {
+  const y = Number(d.slice(0, 4)), m = Number(d.slice(5, 7)) - 1 + n, day = Number(d.slice(8, 10));
+  const ty = y + Math.floor(m / 12), tm = ((m % 12) + 12) % 12;
+  const last = new Date(Date.UTC(ty, tm + 1, 0)).getUTCDate();
+  return `${ty}-${String(tm + 1).padStart(2, '0')}-${String(Math.min(day, last)).padStart(2, '0')}`;
+}
+/** 기간 안인가(양 끝 포함) */
+export const inPeriod = (c: Pick<Contract, 'start' | 'end'>, d: string) => c.start <= d && d <= c.end;
+
+/** 설치일 + 품목 무상보증 개월로 계산한 무상 하자보수(설치장비마다 하나). 저장하지 않는다 */
+export function autoWarranties(data: Data, customerId: string): Contract[] {
+  const m = withContractDefaults(data.master);
+  const c = m.customers.find((x) => x.id === customerId);
+  if (!c) return [];
+  const out: Contract[] = [];
+  for (const e of m.equips) {
+    if (e.customer !== c.name || !e.installed || !isYmd(e.installed)) continue;
+    const it = m.items.find((x) => x.code === e.item);
+    if (!it || !(it.warranty > 0)) continue;
+    out.push({ id: 'auto-' + e.id, no: AUTO_NO, customer: c.id, type: m.contractTypes[0] ?? DEFAULT_CONTRACT_TYPES[0], start: e.installed, end: addDays(addMonths(e.installed, it.warranty), -1), scope: [e.kind], equips: [e.id], methods: [], visits: `${e.name} 설치일 + 무상보증 ${it.warranty}개월`, consumables: false, autoRenew: false, file: '', auto: true });
+  }
+  return out;
+}
+/** 그 고객사의 계약(등록한 계약 + 자동 하자보수), 시작일이 늦은 것부터 */
+export function contractsOf(data: Data, customerId: string): Contract[] {
+  const m = withContractDefaults(data.master);
+  return [...m.contracts.filter((x) => x.customer === customerId), ...autoWarranties(data, customerId)].sort((a, b) => b.start.localeCompare(a.start) || b.end.localeCompare(a.end));
+}
+
+export type CustState = {
+  status: CStatus;
+  current: Contract | null;      // 유효 계약 가운데 종료일이 가장 늦은 것(만료면 마지막으로 끝난 계약)
+  active: Contract[];            // 기준일에 유효한 계약 전부
+  dday: number | null;           // current 종료일까지 남은 날(유효할 때만)
+  scope: ('hw' | 'sw')[];        // 유효 계약 범위의 합
+};
+/** 계약 상태 — 유지보수 중 / 만료 임박(종료일까지 expireSoon 일 이하) / 만료(지난 계약만 있음) / 계약 없음 */
+export function custState(data: Data, customerId: string, asOf: string): CustState {
+  const list = contractsOf(data, customerId);
+  const soon = data.settings.expireSoon ?? DEFAULT_EXPIRE_SOON;
+  const active = list.filter((c) => inPeriod(c, asOf));
+  if (active.length) {
+    const current = [...active].sort((a, b) => b.end.localeCompare(a.end))[0];
+    const dday = daysBetween(asOf, current.end);
+    const scope = (['hw', 'sw'] as const).filter((k) => active.some((c) => c.scope.includes(k)));
+    return { status: dday <= soon ? 'soon' : 'active', current, active, dday, scope };
+  }
+  const past = list.filter((c) => c.end < asOf).sort((a, b) => b.end.localeCompare(a.end));
+  return { status: past.length ? 'expired' : 'none', current: past[0] ?? null, active: [], dday: null, scope: [] };
+}
+/** D-day 글 — 종료일 당일 D-0 */
+export const ddayText = (n: number | null) => (n == null ? '' : n >= 0 ? `D-${n}` : `D+${-n}`);
+
+/** 그 설치장비가 그 계약의 대상인가 — 범위(H/W · S/W)에 들고, 대상 장비가 비었거나 그 장비가 들어 있다 */
+export const covers = (c: Contract, e: Pick<Equip, 'id' | 'kind'>) => c.scope.includes(e.kind) && (!c.equips.length || c.equips.includes(e.id));
+/** 기준일에 그 설치장비를 덮는 유효 계약 */
+export function coverOf(data: Data, customerId: string, e: Equip, asOf: string): Contract | null {
+  return custState(data, customerId, asOf).active.filter((c) => covers(c, e)).sort((a, b) => b.end.localeCompare(a.end))[0] ?? null;
+}
+
+/** 같은 고객사의 등록 계약 가운데 기간이 겹치는 것(자기 자신 · 자동 하자보수는 빼고) */
+export function overlapping(m: Master, d: Pick<Contract, 'customer' | 'start' | 'end'>, exceptId = ''): Contract[] {
+  return withContractDefaults(m).contracts.filter((c) => c.customer === d.customer && c.id !== exceptId && c.start <= d.end && d.start <= c.end);
+}
+
+export type ContractDraft = Omit<Contract, 'id' | 'no' | 'auto'>;
+export const blankContract = (customer: string, start: string, type: string): ContractDraft => ({ customer, type, start, end: addDays(addMonths(start, 12), -1), scope: ['hw', 'sw'], equips: [], methods: [], visits: '', consumables: false, autoRenew: false, file: '' });
+/** 계약을 읽을 수 있는가 — 빈 글이면 괜찮다 */
+export function contractProblem(d: ContractDraft): string {
+  if (!d.type.trim()) return '계약 유형을 선택해 주세요.';
+  if (!isYmd(d.start) || !isYmd(d.end)) return '시작일과 종료일을 입력해 주세요.';
+  if (d.end < d.start) return '종료일이 시작일보다 앞섭니다.';
+  if (!d.scope.length) return '범위(H/W · S/W)를 하나 이상 선택해 주세요.';
+  return '';
+}
+/** 계약 추가 — 계약번호 MA-[시작 연도]-NNN 을 붙인다(지운 번호는 다시 쓰지 않는다). 겹치는 기간은 막지 않는다(화면이 알린다) */
+export function addContract(data: Data, d: ContractDraft, id: string): { ok: true; data: Data; no: string } | { ok: false; why: string } {
+  const why = contractProblem(d);
+  if (why) return { ok: false, why };
+  const m = withContractDefaults(data.master);
+  if (!m.customers.some((c) => c.id === d.customer)) return { ok: false, why: '고객사를 찾을 수 없습니다.' };
+  const r = nextCode(m.seq, `MA-${d.start.slice(0, 4)}`, 3, m.contracts.map((c) => c.no));
+  return { ok: true, no: r.code, data: { ...data, master: { ...m, contracts: [...m.contracts, { ...d, id, no: r.code }], seq: r.seq } } };
+}
+/** 계약 고치기 — 번호 · 고객사는 그대로 */
+export function updateContract(data: Data, id: string, d: ContractDraft): { ok: true; data: Data } | { ok: false; why: string } {
+  const why = contractProblem(d);
+  if (why) return { ok: false, why };
+  const m = withContractDefaults(data.master);
+  const cur = m.contracts.find((c) => c.id === id);
+  if (!cur) return { ok: false, why: '계약을 찾을 수 없습니다.' };
+  return { ok: true, data: { ...data, master: { ...m, contracts: m.contracts.map((c) => (c.id === id ? { ...d, id, no: cur.no, customer: cur.customer } : c)) } } };
+}
+
+// ── 고객사 ─────────────────────────────────────────────────────────
+
+/** 그 고객사를 쓰는 곳 — 요청 · 설치장비 · 계약. 하나라도 있으면 지우지 않고 ‘사용 안 함’으로 숨긴다 */
+export function customerUse(data: Data, c: Customer): { tickets: number; equips: number; contracts: number } {
+  const m = withContractDefaults(data.master);
+  return { tickets: data.tickets.filter((t) => t.customer === c.name).length, equips: m.equips.filter((e) => e.customer === c.name).length, contracts: m.contracts.filter((x) => x.customer === c.id).length };
+}
+/** 사업장 이름(없으면 빈 글) */
+export const siteName = (c: Customer | undefined, id = '') => (id && c?.sites?.find((s) => s.id === id)?.name) || '';
+/** 사업장 고치기 — 쓰는 장비가 있는 사업장은 지우지 않는다 */
+export function setSites(data: Data, customerId: string, sites: Site[]): { ok: true; data: Data } | { ok: false; why: string } {
+  const m = data.master;
+  const c = m.customers.find((x) => x.id === customerId);
+  if (!c) return { ok: false, why: '고객사를 찾을 수 없습니다.' };
+  const names = sites.map((s) => s.name.trim());
+  if (names.some((n) => !n)) return { ok: false, why: '사업장 이름을 입력해 주세요.' };
+  if (new Set(names).size !== names.length) return { ok: false, why: '사업장 이름이 겹칩니다.' };
+  const gone = (c.sites ?? []).filter((s) => !sites.some((x) => x.id === s.id));
+  const used = gone.filter((s) => m.equips.some((e) => e.customer === c.name && e.site === s.id));
+  if (used.length) return { ok: false, why: `설치장비가 있는 사업장은 뺄 수 없습니다: ${used.map((s) => s.name).join(', ')}` };
+  return { ok: true, data: { ...data, master: { ...m, customers: m.customers.map((x) => (x.id === customerId ? { ...x, sites: sites.map((s) => ({ ...s, name: s.name.trim(), address: s.address.trim() })) } : x)) } } };
+}
+
+export type CustHistory = { years: { year: string; n: number }[]; top: { name: string; n: number }[]; open: number };
+/** 요청 이력 — 연도별 접수 건수, 많이 나온 장비 3개(H/W · S/W 이름), 진행 중 건수 */
+export function historyOf(data: Data, name: string): CustHistory {
+  const ts = data.tickets.filter((t) => t.customer === name);
+  const y = new Map<string, number>();
+  const eq = new Map<string, number>();
+  for (const t of ts) {
+    y.set(t.date.slice(0, 4), (y.get(t.date.slice(0, 4)) ?? 0) + 1);
+    for (const n of [...splitEquip(t.hw), ...splitEquip(t.sw)]) if (n !== '해당 없음') eq.set(n, (eq.get(n) ?? 0) + 1);
+  }
+  return {
+    years: [...y.entries()].sort((a, b) => b[0].localeCompare(a[0])).map(([year, n]) => ({ year, n })),
+    top: [...eq.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 3).map(([name, n]) => ({ name, n })),
+    open: ts.filter((t) => t.status !== 'done').length,
+  };
+}

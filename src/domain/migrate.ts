@@ -1,6 +1,7 @@
 // 저장된 이전 버전 데이터를 지금 판으로 옮긴다. 원칙: 이미 적혀 있는 값은 지우지 않고, 없는 칸만 채운다.
 // 값의 뜻이 바뀐 것(우선순위 ‘높음’, 옛 지연 값, 기존 대장에서 가져온 건의 ‘SLA(일)’)만 규칙으로 옮기고, 무엇을 옮겼는지 글로 돌려준다.
 import { assignCodes } from './items';
+import { DEFAULT_EXPIRE_SOON, withContractDefaults } from './contract';
 import { DATA_V, LEDGER_HEADERS, LEDGER_HEADERS_V3, DEFAULT_CHANNELS, DEFAULT_DEPTS, DEFAULT_KINDS, DEFAULT_KPI, DEFAULT_METHODS, LEDGER_DELAY, blankTicket, isYmd, ledgerVals, networkDays, slaFor, type Archive, type Data, type Named, type Pruned, type Settings, type Ticket } from './as';
 
 export type Migrated = { data: Data; notes: string[]; changed: boolean };
@@ -44,6 +45,7 @@ export function migrate(raw: unknown, on: string): Migrated {
   if (from < 3) data = toV3(data, notes);
   if (from < 4) data = toV4(data, notes);
   if (from < 5) data = toV5(data, notes);
+  if (from < 6) data = toV6(data, notes);
   return { data, notes, changed: true };
 }
 
@@ -170,7 +172,18 @@ function toV5(old: Data, notes: string[]): Data {
   notes.push(`5판으로 바뀌었습니다 — 설치장비 ${m.equips.length}개를 품목 ${m.items.length}개에 연결하고, 고객사 ${m.customers.length}곳에 고객사 코드를 붙였습니다. 요청 기록과 AS대장 값은 바뀌지 않습니다. 품목은 ‘장비 관리’에서 확인합니다.`);
   if (r.review.length) notes.push(`품목 연결이 확실하지 않은 설치장비 ${r.review.length}개가 있습니다. ‘장비 관리 > 매핑 확인 필요’에서 같은 품목인지 선택해 주세요.`);
   if (m.items.some((it) => it.family === 'ETC')) notes.push('제품군을 짐작하지 못한 품목은 ‘기타’로 두었습니다. 품목코드는 바뀌지 않으니, 새로 등록할 품목부터 맞는 제품군을 선택해 주세요.');
-  return { ...r.data, v: DATA_V };
+  return { ...r.data, v: 5 };
+}
+
+/**
+ * 5판 → 6판: 요청 · 설치장비 · 고객사는 한 칸도 고치지 않는다. 계약 목록(빈 목록) · 계약 유형 · 만료 임박 기준일만 채운다.
+ * 고객사의 사업장 · 사업자번호 · 영업담당 · 고객 창구 · 메모와 설치장비의 사업장은 선택 칸이라 옮길 것이 없다.
+ */
+function toV6(old: Data, notes: string[]): Data {
+  const os = old.settings as Settings & Partial<Pick<Settings, 'expireSoon'>>;
+  const settings: Settings = { ...os, expireSoon: typeof os.expireSoon === 'number' ? os.expireSoon : DEFAULT_EXPIRE_SOON };
+  notes.push('6판으로 바뀌었습니다 — ‘고객사 관리’ 메뉴에서 고객사별 유지보수 계약 · 사업장 · 설치장비를 관리합니다. 고객사 · 설치장비 등록은 기준 정보에서 고객사 관리로 옮겼습니다. 등록된 계약이 없어 모든 고객사가 ‘계약 없음’으로 보입니다.');
+  return { ...old, v: DATA_V, master: withContractDefaults(old.master), settings };
 }
 
 /** 접수 칸에 적다 만 초안도 지금 모양으로 */

@@ -35,8 +35,8 @@ function Detail({ t, back, ctx }: { t: Ticket; back: () => void; ctx: ReturnType
     // 누른 버튼은 상태가 바뀌면 사라지므로, 키보드 사용자가 자리를 잃지 않게 새 버튼 줄의 첫 버튼으로 포커스를 옮긴다
     if (res.ok) { upTicket(res.t); setErr(null); setNote(''); requestAnimationFrame(() => btns.current?.querySelector('button')?.focus()); } else setErr({ why: res.why, missing: res.missing });
   };
-  const people = m.people.map((p) => p.name);
-  const deptPeople = t.dept ? m.people.filter((p) => p.dept === t.dept).map((p) => p.name) : people;
+  const people = m.people.filter((p) => p.active !== false).map((p) => p.name);
+  const deptPeople = t.dept ? m.people.filter((p) => p.active !== false && p.dept === t.dept).map((p) => p.name) : people;
   const stepAt = FLOW.indexOf(stageOf(t));
   const label = (to: Status) => {
     if (t.status === 'held') return `보류 해제 → ${STATUS_LABEL[to]}`;
@@ -102,14 +102,14 @@ function Detail({ t, back, ctx }: { t: Ticket; back: () => void; ctx: ReturnType
 
       <Sec title="배정" open={stage === 'received' || stage === 'assigned'} sum={t.dept ? `${t.dept} · ${t.assignee || '담당자 미정'}${t.coDepts.length ? ` · 협업 ${t.coDepts.join(', ')}` : ''}` : '배정 전'}>
         <div className="form form--3">
-          <Field label="처리담당부서 (주관) *"><Sel label="처리담당부서" value={t.dept} options={m.depts.map((d) => d.name)} onChange={(v) => set({ dept: v, coDepts: t.coDepts.filter((d) => d !== v) })} /></Field>
+          <Field label="처리담당부서 (주관) *"><Sel label="처리담당부서" value={t.dept} options={m.depts.filter((d) => d.active !== false).map((d) => d.name)} onChange={(v) => set({ dept: v, coDepts: t.coDepts.filter((d) => d !== v) })} /></Field>
           <Field label="담당자 *" hint={t.dept ? `${t.dept} 사람만 표시합니다` : undefined}><Sel label="담당자" value={t.assignee} options={deptPeople} onChange={(v) => set({ assignee: v })} /></Field>
           <Field label={'구분' + gateMark(true)} hint="시스템 종류 · 배정할 때 필수"><Sel label="구분(배정)" value={t.kind} options={m.kinds} onChange={(v) => set({ kind: v })} /></Field>
         </div>
         <div className="field">
           <span className="field__label">협업 부서</span>
           <div className="row">
-            {m.depts.filter((d) => d.name !== t.dept).map((d) => (
+            {m.depts.filter((d) => d.name !== t.dept && (d.active !== false || t.coDepts.includes(d.name))).map((d) => (
               <label key={d.id} className="checkline"><input type="checkbox" checked={t.coDepts.includes(d.name)} onChange={(e) => set({ coDepts: e.target.checked ? [...t.coDepts, d.name] : t.coDepts.filter((x) => x !== d.name) })} />{d.name}</label>
             ))}
             {m.depts.length < 2 && <span className="hint">‘기준 정보’에 부서를 추가하면 선택할 수 있습니다.</span>}

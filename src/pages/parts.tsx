@@ -126,7 +126,7 @@ export function CoreFields({ t, set, data }: { t: Ticket; set: (p: Partial<Ticke
 export function MoreFields({ t, set, data }: { t: Ticket; set: (p: Partial<Ticket>) => void; data: Data }) {
   const m = data.master;
   const eq = (k: 'hw' | 'sw') => equipsFor(m, t.customer, k);
-  const people = m.people.map((p) => p.name);
+  const people = m.people.filter((p) => p.active !== false).map((p) => p.name);
   const setE = useEquipSet(t, set, data);
   return (
     <>

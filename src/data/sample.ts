@@ -1,9 +1,10 @@
 // 예시 자료 — 고객사 · 사람 · 장비 · 요청 글 모두 지어낸 것이다. 실제 대장의 내용은 한 줄도 넣지 않는다.
 // 구분(시스템 종류) · 요청 경로 · 처리담당부서의 이름만 요청자가 알려 준 대장의 값을 따른다.
 import { addDays } from '../lib/io';
-import { DATA_V, DEFAULT_CHANNELS, DEFAULT_DEPTS, DEFAULT_KINDS, DEFAULT_KPI, DEFAULT_METHODS, HW_NONE, blankTicket, isCounted, move, nextNo, slaFor, splitEquip, type Data, type Master, type Named, type Settings, type Status, type Ticket } from '../domain/as';
+import { DEFAULT_CONTRACT_TYPES, DATA_V, DEFAULT_CHANNELS, DEFAULT_DEPTS, DEFAULT_KINDS, DEFAULT_KPI, DEFAULT_METHODS, HW_NONE, blankTicket, isCounted, move, nextNo, slaFor, splitEquip, type Contract, type Data, type Master, type Named, type Settings, type Status, type Ticket } from '../domain/as';
 import { LEDGER_HEADERS } from '../domain/ledger';
 import { DEFAULT_FAMILIES, withCodes } from '../domain/items';
+import { DEFAULT_EXPIRE_SOON, addContract, addMonths } from '../domain/contract';
 
 export const defaultSettings = (): Settings => ({
   priorities: [{ name: '긴급', sla: 1 }, { name: '일반', sla: 3 }],
@@ -17,6 +18,7 @@ export const defaultSettings = (): Settings => ({
   kpi: { ...DEFAULT_KPI },
   archives: [],
   pruned: [],
+  expireSoon: DEFAULT_EXPIRE_SOON,
 });
 
 const C = ['한빛정밀', '대성로지스', '미래내과의원', '청담에듀학원', '그랜드오션호텔'];
@@ -26,8 +28,8 @@ export const defaultDepts = (): Named[] => DEFAULT_DEPTS.map((name, i) => ({ id:
 
 export const sampleMaster = (): Master => ({
   customers: [
-    { id: 'c1', name: C[0], aliases: ['한빛', '한빛정밀(주)'] },
-    { id: 'c2', name: C[1], aliases: ['대성로지스 물류센터'] },
+    { id: 'c1', name: C[0], aliases: ['한빛', '한빛정밀(주)'], bizNo: '000-00-00001', sales: '한예린', contactDept: '총무팀', contactTitle: '과장', sites: [{ id: 's1a', name: '본관', address: '가상시 1로 1' }] },
+    { id: 'c2', name: C[1], aliases: ['대성로지스 물류센터'], sales: '한예린', contactDept: '운영지원팀', contactTitle: '대리', sites: [{ id: 's2a', name: '1센터', address: '가상시 물류로 10' }, { id: 's2b', name: '2센터', address: '가상시 물류로 20' }] },
     { id: 'c3', name: C[2], aliases: [] },
     { id: 'c4', name: C[3], aliases: ['청담에듀'] },
     { id: 'c5', name: C[4], aliases: [] },
@@ -37,8 +39,8 @@ export const sampleMaster = (): Master => ({
     { id: 'e2', customer: C[0], kind: 'hw', name: '회의실 예약 패널 R-10', location: '본관 3층', detail: '대회의실 앞', aliases: [], item: '' },
     { id: 'e3', customer: C[0], kind: 'sw', name: '좌석예약 관리자 웹', location: '', detail: '', aliases: [], item: '' },
     { id: 'e3b', customer: C[0], kind: 'sw', name: '좌석예약 알림 앱 2.1', location: '', detail: '', aliases: [], item: '' },   // S/W 는 이름과 버전을 함께 적은 값으로 올려 둔다(4차)
-    { id: 'e4', customer: C[1], kind: 'hw', name: 'ESL 게이트웨이 G-30', location: '1센터', detail: '사무동 2층', aliases: [], item: '' },
-    { id: 'e5', customer: C[1], kind: 'hw', name: '방문자 등록 키오스크 V-7', location: '1센터', detail: '정문 안내실', aliases: ['방문자키오스크'], item: '' },
+    { id: 'e4', customer: C[1], kind: 'hw', name: 'ESL 게이트웨이 G-30', location: '1센터', detail: '사무동 2층', aliases: [], item: '', site: 's2a' },
+    { id: 'e5', customer: C[1], kind: 'hw', name: '방문자 등록 키오스크 V-7', location: '1센터', detail: '정문 안내실', aliases: ['방문자키오스크'], item: '', site: 's2a' },
     { id: 'e6', customer: C[1], kind: 'sw', name: '방문자예약 관리자 웹', location: '', detail: '', aliases: [], item: '' },
     { id: 'e7', customer: C[2], kind: 'hw', name: '방문자 등록 키오스크 V-5', location: '1층', detail: '안내 데스크 옆', aliases: ['키오스크'], item: '' },
     { id: 'e8', customer: C[2], kind: 'sw', name: '회의실예약 관리자 웹', location: '', detail: '', aliases: [], item: '' },
@@ -61,7 +63,7 @@ export const sampleMaster = (): Master => ({
   channels: [...DEFAULT_CHANNELS],
   kinds: [...DEFAULT_KINDS],
   methods: [...DEFAULT_METHODS],
-  items: [], families: DEFAULT_FAMILIES.map((f) => ({ ...f })), seq: {}, mapReview: [],   // 품목 · 코드는 sampleData 끝에서 assignCodes 로 붙인다
+  items: [], families: DEFAULT_FAMILIES.map((f) => ({ ...f })), seq: {}, mapReview: [], contracts: [], contractTypes: [...DEFAULT_CONTRACT_TYPES],   // 품목 · 코드는 sampleData 끝에서 assignCodes 로, 계약은 sampleContracts 로
 });
 
 /** 셀 수 있는 날(영업일)로 n 일 옮긴 날짜. n 이 음수면 앞으로 간다. */
@@ -135,13 +137,41 @@ export function sampleData(base: string): Data {
   const old2 = shiftDays(base, -12, settings);
   tickets.push({ ...blankTicket(old2), id: 's91', no: nextNo(tickets, old2), customer: C[4], requester: '운영팀 매니저', content: '전자 명패 화면이 가끔 바뀌지 않음', channel: '메일', kind: 'ESL시스템', hw: 'ESL 전자 명패 E-12', location: '3층', detail: '사무실 좌석', type: '', priority: '일반', sla: 3, dept: '기술지원팀', assignee: '박준호', receiver: '', transferer: '', status: 'done', startDate: old2, doneDate: shiftDays(old2, 2, settings), method: '방문', result: '명패 다시 연결', hours: 1, ledgerFixed: true, daysFixed: 3, delayFixed: '지연없음', customerOk: '확인', fit: '적합', logs: [{ at: old2, text: '옛 대장에서 가져옴' }] });
   tickets.sort((a, b) => a.date.localeCompare(b.date) || a.no.localeCompare(b.no));
-  return withCodes({ v: DATA_V, tickets, master, settings });
+  return sampleContracts(withCodes({ v: DATA_V, tickets, master, settings }), base);
 }
 
 /** 빈 대장 — 요청 · 고객사 · 장비 · 사람은 비우고, 대장에서 쓰는 고르는 값(구분 · 요청 경로 · 부서 · 처리방법)은 넣어 둔다 */
 export const emptyData = (): Data => ({
   v: DATA_V,
   tickets: [],
-  master: { customers: [], equips: [], depts: defaultDepts(), people: [], channels: [...DEFAULT_CHANNELS], kinds: [...DEFAULT_KINDS], methods: [...DEFAULT_METHODS], items: [], families: DEFAULT_FAMILIES.map((f) => ({ ...f })), seq: {}, mapReview: [] },
+  master: { customers: [], equips: [], depts: defaultDepts(), people: [], channels: [...DEFAULT_CHANNELS], kinds: [...DEFAULT_KINDS], methods: [...DEFAULT_METHODS], items: [], families: DEFAULT_FAMILIES.map((f) => ({ ...f })), seq: {}, mapReview: [], contracts: [], contractTypes: [...DEFAULT_CONTRACT_TYPES] },
   settings: defaultSettings(),
 });
+
+/**
+ * 예시 계약 — 다섯 고객사가 계약 상태 네 가지를 모두 보이게(기준일 base 기준).
+ * 한빛정밀 유지보수 중(+ 끝난 무상 하자보수) · 대성로지스 만료 임박(H/W · G-30 만 대상) · 미래내과의원 만료 · 청담에듀학원 계약 없음
+ * · 그랜드오션호텔 유지보수 중(S/W 무상 하자보수 + 키오스크 설치일로 계산한 하자보수(자동))
+ */
+export function sampleContracts(d: Data, base: string): Data {
+  const kiosk = d.master.equips.find((e) => e.id === 'e12');
+  let out: Data = {
+    ...d,
+    master: {
+      ...d.master,
+      equips: d.master.equips.map((e) => (e.id === 'e12' ? { ...e, installed: addDays(base, -100), serial: 'K4-0001' } : e)),
+      items: d.master.items.map((it) => (it.code === kiosk?.item ? { ...it, warranty: 12, maker: '가상전자' } : it)),
+    },
+  };
+  const add = (customer: string, type: string, start: string, end: string, p: Partial<Contract> = {}) => {
+    const r = addContract(out, { customer, type, start, end, scope: ['hw', 'sw'], equips: [], methods: ['방문', '원격', '유선', '메일회신'], visits: '', consumables: false, autoRenew: false, file: '', ...p }, 'k' + (out.master.contracts.length + 1));
+    if (r.ok) out = r.data;
+  };
+  const [free, paid] = DEFAULT_CONTRACT_TYPES;
+  add('c1', free, addDays(base, -565), addDays(base, -201), { visits: '설치 후 1년 무상' });
+  add('c1', paid, addDays(base, -200), addDays(base, 165), { visits: '분기 1회 정기 점검', autoRenew: true, file: '한빛정밀_유지보수계약.pdf' });
+  add('c2', paid, addDays(addMonths(base, -12), 21), addDays(base, 20), { scope: ['hw'], equips: ['e4'], methods: ['방문', '원격'], visits: '월 1회 원격 점검', consumables: true });
+  add('c3', paid, addDays(base, -425), addDays(base, -60), { methods: ['원격', '유선'] });
+  add('c5', free, addDays(base, -100), addDays(addMonths(addDays(base, -100), 12), -1), { scope: ['sw'], visits: '설치 후 1년 무상' });
+  return out;
+}

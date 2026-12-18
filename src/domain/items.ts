@@ -227,7 +227,7 @@ export function similarCustomers(name: string, customers: Customer[], exceptId =
   return customers.filter((c) => c.id !== exceptId && [c.name, ...c.aliases].some((x) => { const b = normCustomer(x); return b.length >= 2 && (a === b || a.includes(b) || b.includes(a)); }));
 }
 
-export type MergeImpact = { tickets: number; equips: number; names: string[] };
+export type MergeImpact = { tickets: number; equips: number; contracts: number; names: string[] };
 /** 병합하면 옮겨지는 요청 · 설치장비 수와, 대표의 다른 이름으로 남을 이름들 */
 export function mergeImpact(data: Data, repId: string, ids: string[]): MergeImpact {
   const m = data.master;
@@ -235,7 +235,8 @@ export function mergeImpact(data: Data, repId: string, ids: string[]): MergeImpa
   const gone = m.customers.filter((c) => ids.includes(c.id) && c.id !== repId);
   const names = new Set(gone.map((c) => c.name));
   const aliasNames = [...new Set(gone.flatMap((c) => [c.name, ...c.aliases]))].filter((n) => n !== rep?.name && !rep?.aliases.includes(n));
-  return { tickets: data.tickets.filter((t) => names.has(t.customer)).length, equips: m.equips.filter((e) => names.has(e.customer)).length, names: aliasNames };
+  const ids6 = new Set(gone.map((c) => c.id));
+  return { tickets: data.tickets.filter((t) => names.has(t.customer)).length, equips: m.equips.filter((e) => names.has(e.customer)).length, contracts: (m.contracts ?? []).filter((x) => ids6.has(x.customer)).length, names: aliasNames };
 }
 /**
  * 고객사 병합(관리자) — 고른 고객사의 요청 · 설치장비를 대표 고객사로 옮기고, 없어지는 이름은 대표의 다른 이름으로 남긴다.
@@ -250,17 +251,21 @@ export function mergeCustomers(data: Data, repId: string, ids: string[], on: str
   const names = new Set(gone.map((c) => c.name));
   const aliases = [...new Set([...rep.aliases, ...mergeImpact(data, repId, ids).names])];
   const domains = [...new Set([...(rep.domains ?? []), ...gone.flatMap((c) => c.domains ?? [])])];
-  const repNew: Customer = { ...rep, aliases, ...(domains.length ? { domains } : {}) };
+  const sites = [...(rep.sites ?? []), ...gone.flatMap((c) => c.sites ?? [])];   // 6판: 사업장도 대표로(id 가 그대로라 장비의 사업장이 맞는다)
+  const repNew: Customer = { ...rep, aliases, ...(domains.length ? { domains } : {}), ...(sites.length ? { sites } : {}) };
   const equips: Equip[] = [];
+  const twinOf = new Map<string, string>();
   for (const e of m.equips) {
     if (!names.has(e.customer)) { equips.push(e); continue; }
     const twin = m.equips.find((x) => x.customer === rep.name && x.kind === e.kind && x.name === e.name);
-    if (twin) continue;
+    if (twin) { twinOf.set(e.id, twin.id); continue; }
     equips.push({ ...e, customer: rep.name });
   }
   const tickets = data.tickets.map((t) => (names.has(t.customer) ? { ...t, customer: rep.name, logs: [...t.logs, { at: on, text: `고객사 병합: ‘${t.customer}’ → ‘${rep.name}’` }] } : t));
   const customers = m.customers.filter((c) => !gone.includes(c)).map((c) => (c.id === repId ? repNew : c));
-  return { ...data, tickets, master: { ...m, customers, equips } };
+  const goneIds = new Set(gone.map((c) => c.id));
+  const contracts = (m.contracts ?? []).map((x) => (goneIds.has(x.customer) ? { ...x, customer: rep.id, equips: [...new Set(x.equips.map((id) => twinOf.get(id) ?? id))] } : x));
+  return { ...data, tickets, master: { ...m, customers, equips, contracts } };
 }
 
 /** 그 고객사가 쓰는 요청 수(병합 · 숨기기 화면에서) */

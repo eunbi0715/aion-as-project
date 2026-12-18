@@ -1,6 +1,6 @@
 // 장비 관리(5판) — 품목 마스터. 고객사별 설치장비는 ‘기준 정보’에서 이 품목을 골라 등록한다.
 import { useMemo, useState } from 'react';
-import { CircleAlert, SquarePlus } from 'lucide-react';
+import { CircleAlert, SquarePlus, Table } from 'lucide-react';
 import { today } from '../lib/io';
 import { Badge, ChoiceGroup, ConfirmButton, Field, Modal, Notice, PageHead, Segmented, Toggle } from '../shell/ui';
 import { type Data, type Item, type VersionLog } from '../domain/as';
@@ -9,12 +9,14 @@ import { useData } from '../useData';
 import { useMe } from '../me';
 import { SaveAlert, Sel } from './parts';
 import { KIND_TXT } from './EquipModal';
+import { BulkUpload } from './BulkUpload';
 
 type Use = 'on' | 'off' | 'all';
 
 export function Equipment() {
   const { data, setData, saveFailed } = useData();
   const admin = useMe().role === 'admin';
+  const [bulk, setBulk] = useState(false);
   const m = withMasterDefaults(data.master);
   const [q, setQ] = useState('');
   const [kind, setKind] = useState<'all' | 'hw' | 'sw'>('all');
@@ -33,7 +35,7 @@ export function Equipment() {
   return (
     <>
       <PageHead title="장비 관리" lead="품목을 등록하면 고객사 설치장비가 품목코드로 연결됩니다. 품목코드는 등록할 때 자동으로 붙고 바꿀 수 없습니다."
-        right={admin && <button type="button" className="btn btn--pri" onClick={() => setEdit({})}><SquarePlus size={16} strokeWidth={1.7} aria-hidden="true" />품목 추가</button>} />
+        right={admin && <span className="row"><button type="button" className="btn" onClick={() => setBulk(true)}><Table size={16} strokeWidth={1.7} aria-hidden="true" />엑셀로 일괄 등록</button><button type="button" className="btn btn--pri" onClick={() => setEdit({})}><SquarePlus size={16} strokeWidth={1.7} aria-hidden="true" />품목 추가</button></span>} />
       <SaveAlert on={saveFailed} />
 
       {m.mapReview.length > 0 && (
@@ -107,6 +109,9 @@ export function Equipment() {
         <p className="infoline">설치 고객사 수는 이 품목으로 등록된 설치장비(사용 중)의 고객사 수, 요청은 그 장비가 입력된 요청 건수입니다.</p>
       </section>
 
+      <Modal open={bulk} wide onClose={() => setBulk(false)} title="품목 엑셀 일괄 등록" lead="품목 양식을 받아 작성한 뒤 올리면, 확인 화면을 거쳐 등록합니다. 품목코드는 자동으로 붙습니다.">
+        <BulkUpload data={data} setData={setData} kinds={['item']} />
+      </Modal>
       {edit && <ItemModal key={edit.code ?? 'new'} data={data} code={edit.code} readOnly={!admin} onClose={() => setEdit(null)} apply={setData} stats={edit.code ? stats.get(edit.code) : undefined} />}
     </>
   );

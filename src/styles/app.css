@@ -776,3 +776,13 @@ fieldset:disabled .btn, fieldset:disabled .input, fieldset:disabled .toggle, fie
 
 /* 5판 장비 관리 — 테두리 없는 묶음(읽기 전용 팝업에서 입력을 한 번에 막는다) */
 .plainset { border: 0; padding: 0; margin: 0; min-width: 0; }
+
+/* 6판 고객사 관리 — 기존 토큰만 쓴다 */
+.stat--btn { font: inherit; text-align: left; cursor: pointer; border: 1px solid transparent; }
+.stat--btn:hover { border-color: var(--line); }
+.stat--btn.is-on { border-color: var(--ink); }
+.custhead { position: sticky; top: 0; z-index: 6; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.custhead__main { display: grid; gap: 6px; min-width: 0; }
+.custhead__name { margin: 0; font-size: 20px; }
+@media (max-width: 767px) { .custhead { top: 56px; } }
+.tbl tr.is-current td { background: var(--soft); }
