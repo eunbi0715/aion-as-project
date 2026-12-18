@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { load, save } from './lib/store';
-import { today } from './lib/io';
+import { download, today } from './lib/io';
 import type { Data, Ticket } from './domain/as';
 import { fixDraft, looksLikeData, migrate } from './domain/migrate';
 import { sampleData } from './data/sample';
@@ -17,8 +17,12 @@ function upgradeStored(): void {
     if (!raw || !looksLikeData(raw)) return;
     const m = migrate(raw, today());
     if (!m.changed) return;
-    const backup = `data_v${(raw as { v?: number }).v ?? 1}`;
+    const from = (raw as { v?: number }).v ?? 1;
+    const backup = `data_v${from}`;
     if (load<unknown>(backup, null) == null) save(backup, raw);
+    // 5판: 바꾸기 전 데이터를 파일로도 받아 둔다(브라우저 저장만 믿지 않는다). 막히면 대시보드 안내 · 설정 > 데이터 관리에서 다시 받는다.
+    try { download(`AS관리_데이터_변환전_v${from}_${today()}.json`, JSON.stringify(raw, null, 2), 'application/json'); } catch { /* 받지 못해도 변환 전 데이터는 data_vN 에 남아 있다 */ }
+    m.notes.unshift(`바뀌기 전 데이터(${from}차 버전)를 ‘AS관리_데이터_변환전_v${from}_${today()}.json’ 파일로 내려받았습니다. 받지 못했다면 ‘설정 > 데이터 관리’에서 다시 받을 수 있습니다.`);
     save('data', m.data);
     save('notes', [...load<string[]>('notes', []), ...m.notes]);
     const draft = load<unknown>('draft', null);

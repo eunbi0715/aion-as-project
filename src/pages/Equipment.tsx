@@ -1,0 +1,190 @@
+// 장비 관리(5판) — 품목 마스터. 고객사별 설치장비는 ‘기준 정보’에서 이 품목을 골라 등록한다.
+import { useMemo, useState } from 'react';
+import { CircleAlert, SquarePlus } from 'lucide-react';
+import { today } from '../lib/io';
+import { Badge, ChoiceGroup, ConfirmButton, Field, Modal, Notice, PageHead, Segmented, Toggle } from '../shell/ui';
+import { type Data, type Item, type VersionLog } from '../domain/as';
+import { addItem, itemLabel, itemPrefix, itemStats, nextCode, removeItem, resolveReview, sameItem, updateItem, withMasterDefaults } from '../domain/items';
+import { useData } from '../useData';
+import { useMe } from '../me';
+import { SaveAlert, Sel } from './parts';
+import { KIND_TXT } from './EquipModal';
+
+type Use = 'on' | 'off' | 'all';
+
+export function Equipment() {
+  const { data, setData, saveFailed } = useData();
+  const admin = useMe().role === 'admin';
+  const m = withMasterDefaults(data.master);
+  const [q, setQ] = useState('');
+  const [kind, setKind] = useState<'all' | 'hw' | 'sw'>('all');
+  const [fam, setFam] = useState('');
+  const [use, setUse] = useState<Use>('on');
+  const [edit, setEdit] = useState<{ code?: string } | null>(null);
+  const [pick, setPick] = useState<Record<string, string>>({});
+  const stats = useMemo(() => itemStats(data), [data]);
+  const famName = (c: string) => m.families.find((f) => f.code === c)?.name ?? c;
+  const word = q.trim().toLowerCase();
+  const rows = m.items.filter((it) =>
+    (kind === 'all' || it.kind === kind) && (!fam || it.family === fam) && (use === 'all' || (use === 'on') === it.active)
+    && (!word || [it.code, it.name, it.model, it.maker, it.solution, ...it.aliases].join(' ').toLowerCase().includes(word)));
+  const byKind = (k: 'hw' | 'sw') => m.items.filter((it) => it.kind === k).length;
+
+  return (
+    <>
+      <PageHead title="장비 관리" lead="품목을 등록하면 고객사 설치장비가 품목코드로 연결됩니다. 품목코드는 등록할 때 자동으로 붙고 바꿀 수 없습니다."
+        right={admin && <button type="button" className="btn btn--pri" onClick={() => setEdit({})}><SquarePlus size={16} strokeWidth={1.7} aria-hidden="true" />품목 추가</button>} />
+      <SaveAlert on={saveFailed} />
+
+      {m.mapReview.length > 0 && (
+        <section className="card" data-card="map-review">
+          <div className="card__head"><h3>매핑 확인 필요 <span className="count">{m.mapReview.length}</span></h3><span className="hint">이름이 비슷한 품목이 있습니다. 같은 품목이면 선택하고, 다른 품목이면 그대로 둡니다.</span></div>
+          <div className="tablewrap">
+            <table className="tbl">
+              <thead><tr><th className="l">고객사 · 설치장비</th><th className="l">지금 품목</th><th className="l">근거</th><th className="l">연결할 품목</th><th /></tr></thead>
+              <tbody>
+                {m.mapReview.map((r) => {
+                  const e = m.equips.find((x) => x.id === r.equip);
+                  const cur = m.items.find((x) => x.code === r.item);
+                  if (!e) return null;
+                  const to = pick[r.equip] ?? r.options[0] ?? r.item;
+                  return (
+                    <tr key={r.equip}>
+                      <td className="l"><span className="eq__name">{e.name}</span><span className="eq__sub">{e.customer}</span></td>
+                      <td className="l">{r.item} {cur ? itemLabel(cur) : ''}</td>
+                      <td className="l hint">{r.why}</td>
+                      <td className="l">
+                        <select className="input input--auto input--sm" value={to} aria-label={`${e.name} 연결할 품목`} disabled={!admin} onChange={(ev) => setPick({ ...pick, [r.equip]: ev.target.value })}>
+                          {r.options.map((c) => { const it = m.items.find((x) => x.code === c); return <option key={c} value={c}>{c} {it ? itemLabel(it) : ''}(으)로 합치기</option>; })}
+                          <option value={r.item}>따로 둡니다({r.item})</option>
+                        </select>
+                      </td>
+                      <td className="l">{admin && <button type="button" className="btn btn--sm" onClick={() => setData((d) => resolveReview(d, r.equip, to))}>적용</button>}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+
+      <section className="card filters" data-card="item-filter">
+        <Segmented label="구분" value={kind} onChange={setKind} options={[
+          { id: 'all', label: `전체 ${m.items.length}` }, { id: 'hw', label: `H/W ${byKind('hw')}` }, { id: 'sw', label: `S/W ${byKind('sw')}` },
+        ]} />
+        <div className="form form--3">
+          <Field label="검색"><input className="input" value={q} aria-label="품목 검색" placeholder="코드 · 품명 · 모델명 · 제조사 · 다른 이름" onChange={(e) => setQ(e.target.value)} /></Field>
+          <Field label="제품군"><select className="input" value={fam} aria-label="제품군 필터" onChange={(e) => setFam(e.target.value)}><option value="">전체</option>{m.families.map((f) => <option key={f.code} value={f.code}>{f.name} ({f.code})</option>)}</select></Field>
+          <Field label="사용여부"><select className="input" value={use} aria-label="사용여부 필터" onChange={(e) => setUse(e.target.value as Use)}><option value="on">사용</option><option value="off">사용 안 함</option><option value="all">전체</option></select></Field>
+        </div>
+      </section>
+
+      <section className="card" data-card="items">
+        <div className="tablewrap">
+          <table className="tbl tbl--equip">
+            <thead><tr><th className="l">품목코드</th><th className="l">구분</th><th className="l">품명 · 모델명</th><th className="l">제품군 · 솔루션</th><th className="l">제조사</th><th>설치 고객사</th><th>요청</th><th /></tr></thead>
+            <tbody>
+              {rows.map((it) => {
+                const st = stats.get(it.code) ?? { customers: 0, equips: 0, tickets: 0 };
+                return (
+                  <tr key={it.code} data-item={it.code}>
+                    <td className="l"><strong>{it.code}</strong>{!it.active && <> <Badge>사용 안 함</Badge></>}</td>
+                    <td className="l"><span className="kindtag">{KIND_TXT[it.kind]}</span></td>
+                    <td className="l"><span className="eq__name">{itemLabel(it)}</span><span className="eq__sub">{it.kind === 'sw' && it.versions.length ? `버전 ${it.versions.map((v) => v.version).join(' · ')}` : it.warranty ? `무상보증 ${it.warranty}개월` : ' '}</span></td>
+                    <td className="l"><span className="eq__name">{famName(it.family)}</span><span className="eq__sub">{it.solution || '솔루션 미지정'}</span></td>
+                    <td className="l">{it.maker || '—'}</td>
+                    <td className="eq__used">{st.customers ? `${st.customers}곳` : '—'}</td>
+                    <td className="eq__used">{st.tickets ? `${st.tickets}건` : '—'}</td>
+                    <td><button type="button" className="btn btn--ghost btn--sm" aria-label={`${it.code} ${admin ? '편집' : '보기'}`} onClick={() => setEdit({ code: it.code })}>{admin ? '편집' : '보기'}</button></td>
+                  </tr>
+                );
+              })}
+              {rows.length === 0 && <tr><td colSpan={8} className="l hint">{m.items.length ? '조건에 맞는 품목이 없습니다.' : '등록된 품목이 없습니다. ‘품목 추가’로 등록합니다.'}</td></tr>}
+            </tbody>
+          </table>
+        </div>
+        <p className="infoline">설치 고객사 수는 이 품목으로 등록된 설치장비(사용 중)의 고객사 수, 요청은 그 장비가 입력된 요청 건수입니다.</p>
+      </section>
+
+      {edit && <ItemModal key={edit.code ?? 'new'} data={data} code={edit.code} readOnly={!admin} onClose={() => setEdit(null)} apply={setData} stats={edit.code ? stats.get(edit.code) : undefined} />}
+    </>
+  );
+}
+
+const blank = (fam: string): Omit<Item, 'code' | 'aliases'> => ({ kind: 'hw', family: fam, solution: '', name: '', model: '', maker: '', versions: [], warranty: 0, active: true });
+
+/** 품목 추가 · 편집 — 코드 · 구분 · 제품군은 등록한 뒤 바꾸지 않는다 */
+function ItemModal({ data, code, readOnly, onClose, apply, stats }: { data: Data; code?: string; readOnly: boolean; onClose: () => void; apply: (d: Data) => void; stats?: { customers: number; equips: number; tickets: number } }) {
+  const m = withMasterDefaults(data.master);
+  const cur = code ? m.items.find((x) => x.code === code) : undefined;
+  const init = cur ? { ...cur } : blank(m.families[0]?.code ?? 'ETC');
+  const [f, setF] = useState(init);
+  const [ver, setVer] = useState<VersionLog>({ version: '', date: today(), note: '' });
+  const [err, setErr] = useState('');
+  const dirty = JSON.stringify(f) !== JSON.stringify(init);
+  const dup = f.name.trim() ? sameItem(m.items, f, cur?.code) : null;
+  const preview = cur ? cur.code : nextCode(m.seq, itemPrefix(f.kind, f.family), 3, m.items.map((x) => x.code)).code;
+  const set = (p: Partial<typeof f>) => { setF({ ...f, ...p }); setErr(''); };
+  const addVer = () => {
+    const v = ver.version.trim();
+    if (!v || f.versions.some((x) => x.version === v)) return;
+    set({ versions: [...f.versions, { version: v, date: ver.date, note: ver.note.trim() }] });
+    setVer({ version: '', date: today(), note: '' });
+  };
+  const save = () => {
+    const r = cur ? updateItem(data, cur.code, { solution: f.solution, name: f.name, model: f.model, maker: f.maker, versions: f.versions, warranty: f.warranty, active: f.active }) : addItem(data, f);
+    if (!r.ok) { setErr(r.why); return; }
+    apply(r.data);
+    onClose();
+  };
+  const inUse = stats?.equips ?? 0;
+  return (
+    <Modal open onClose={onClose} dirty={dirty && !readOnly} title={cur ? (readOnly ? '품목 보기' : '품목 편집') : '품목 추가'}
+      lead={cur ? `${cur.code} · 설치장비 ${inUse}개 · 요청 ${stats?.tickets ?? 0}건` : `저장하면 품목코드 ${preview} 이(가) 붙습니다.`}
+      footer={readOnly ? <><span /><button type="button" className="btn" onClick={onClose}>닫기</button></> : (
+        <>
+          {cur ? (inUse > 0 ? <span className="hint">설치장비 {inUse}개에 연결되어 삭제할 수 없습니다. 사용 안 함으로 숨깁니다.</span>
+            : <ConfirmButton className="btn btn--ghost btn--del" label="삭제" confirm="다시 누르면 삭제" onConfirm={() => { const d = removeItem(data, cur.code); if (d) { apply(d); onClose(); } }} />) : <span />}
+          <span className="row">
+            <button type="button" className="btn" onClick={onClose}>취소</button>
+            <button type="button" className="btn btn--pri" disabled={!f.name.trim() || !!dup} onClick={save}>{cur ? '저장' : '추가'}</button>
+          </span>
+        </>
+      )}>
+      <fieldset className="stack plainset" disabled={readOnly}>
+        <div className="form form--2">
+          <div className="field"><span className="field__label">구분 *</span><ChoiceGroup label="구분" value={KIND_TXT[f.kind]} options={['H/W', 'S/W']} disabled={!!cur || readOnly} onChange={(v) => set({ kind: v === 'S/W' ? 'sw' : 'hw' })} /></div>
+          <Field label="제품군 *" hint={cur ? '품목코드에 들어가므로 바꿀 수 없습니다' : '설정 > 선택 항목에서 관리합니다'}>
+            <select className="input" value={f.family} disabled={!!cur} aria-label="제품군" onChange={(e) => set({ family: e.target.value })}>{m.families.map((x) => <option key={x.code} value={x.code}>{x.name} ({x.code})</option>)}</select>
+          </Field>
+          <Field label="품명 *"><input className="input" value={f.name} aria-label="품명" aria-invalid={!!dup} onChange={(e) => set({ name: e.target.value })} /></Field>
+          <Field label="모델명"><input className="input" value={f.model} aria-label="모델명" onChange={(e) => set({ model: e.target.value })} /></Field>
+          <Field label="제조사"><input className="input" value={f.maker} aria-label="제조사" onChange={(e) => set({ maker: e.target.value })} /></Field>
+          <Field label="솔루션구분"><Sel label="솔루션구분" value={f.solution} options={m.kinds} onChange={(v) => set({ solution: v })} /></Field>
+          <Field label="무상보증(개월)"><input className="input" type="number" min={0} value={f.warranty} aria-label="무상보증 개월" onChange={(e) => set({ warranty: Math.max(0, Math.floor(Number(e.target.value) || 0)) })} /></Field>
+          <div className="field"><span className="field__label">사용여부</span><Toggle checked={f.active} label={f.active ? '사용' : '사용 안 함'} onChange={(v) => set({ active: v })} /></div>
+        </div>
+        {f.kind === 'sw' && (
+          <div className="stack stack--tight" data-versions>
+            <span className="field__label">버전 이력</span>
+            {f.versions.length ? (
+              <table className="tbl"><thead><tr><th className="l">버전</th><th className="l">배포일</th><th className="l">비고</th></tr></thead>
+                <tbody>{f.versions.map((v) => <tr key={v.version}><td className="l">{v.version}</td><td className="l">{v.date || '—'}</td><td className="l">{v.note || '—'}</td></tr>)}</tbody></table>
+            ) : <p className="hint">등록된 버전이 없습니다.</p>}
+            {!readOnly && (
+              <div className="form form--3">
+                <Field label="버전"><input className="input" value={ver.version} aria-label="새 버전" placeholder="예: 2.2" onChange={(e) => setVer({ ...ver, version: e.target.value })} /></Field>
+                <Field label="배포일"><input className="input" type="date" value={ver.date} aria-label="배포일" onChange={(e) => setVer({ ...ver, date: e.target.value })} /></Field>
+                <Field label="비고"><span className="row"><input className="input" value={ver.note} aria-label="버전 비고" onChange={(e) => setVer({ ...ver, note: e.target.value })} /><button type="button" className="btn btn--sm" disabled={!ver.version.trim() || f.versions.some((x) => x.version === ver.version.trim())} onClick={addVer}>버전 추가</button></span></Field>
+              </div>
+            )}
+          </div>
+        )}
+        {cur && cur.aliases.length > 0 && <p className="hint">연결된 장비 이름 · 다른 이름: {cur.aliases.join(', ')}</p>}
+      </fieldset>
+      {(dup || err) && <p className="vcheck is-bad" role="status"><CircleAlert size={16} strokeWidth={1.7} aria-hidden="true" />{err || `같은 품목이 이미 있습니다(${dup!.code} ${itemLabel(dup!)}).`}</p>}
+      {!cur && !dup && !err && f.name.trim() && <Notice tone="info">품목코드 {preview} — 등록한 뒤에는 바꿀 수 없습니다.</Notice>}
+    </Modal>
+  );
+}

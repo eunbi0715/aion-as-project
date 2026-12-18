@@ -2,7 +2,8 @@
 import { useState } from 'react';
 import { CircleAlert, CircleCheck } from 'lucide-react';
 import { uid } from '../lib/store';
-import { ChoiceGroup, ConfirmButton, Field, Modal, Notice } from '../shell/ui';
+import { ChoiceGroup, ConfirmButton, Field, Modal, Notice, Toggle } from '../shell/ui';
+import { itemLabel } from '../domain/items';
 import { type Data, type Equip } from '../domain/as';
 import { resolve } from '../domain/ledger';
 import { hasComma, rename, usedBy } from '../domain/master';
@@ -16,7 +17,10 @@ export type EquipEdit = { mode: 'add' } | { mode: 'edit'; id: string };
 export function EquipModal({ data, edit, defCustomer, onClose, apply }: { data: Data; edit: EquipEdit; defCustomer: string; onClose: () => void; apply: (d: Data, warn: string) => void }) {
   const m = data.master;
   const cur = edit.mode === 'edit' ? m.equips.find((e) => e.id === edit.id) : undefined;
-  const init = { customer: cur?.customer ?? defCustomer, kind: cur?.kind ?? 'hw' as 'hw' | 'sw', name: cur?.name ?? '', location: cur?.location ?? '', detail: cur?.detail ?? '', aliases: cur?.aliases.join(', ') ?? '' };
+  const init = {
+    customer: cur?.customer ?? defCustomer, kind: cur?.kind ?? 'hw' as 'hw' | 'sw', name: cur?.name ?? '', location: cur?.location ?? '', detail: cur?.detail ?? '', aliases: cur?.aliases.join(', ') ?? '',
+    item: cur?.item ?? '', qty: String(cur?.qty ?? 1), serial: cur?.serial ?? '', installed: cur?.installed ?? '', version: cur?.version ?? '', active: cur?.active !== false,
+  };
   const [f, setF] = useState(init);
   const [more, setMore] = useState(false);
   const [err, setErr] = useState('');
@@ -28,13 +32,23 @@ export function EquipModal({ data, edit, defCustomer, onClose, apply }: { data: 
   const others = m.equips.filter((e) => e.id !== cur?.id && e.customer === f.customer && e.kind === f.kind);
   const comma = hasComma(name);
   const dup = [name, ...aliases].map((x) => (x ? resolve(x, others) : null)).find(Boolean) ?? null;
-  const ok = !!name && !comma && !dup && !!f.customer;
+  const its = (m.items ?? []).filter((it) => it.kind === f.kind && (it.active || it.code === f.item));
+  const item = its.find((it) => it.code === f.item);
+  const qty = Math.floor(Number(f.qty));
+  const ok = !!name && !comma && !dup && !!f.customer && !!item && qty >= 1;
+  /** 품목을 고르면 이름이 비어 있거나 앞서 고른 품목 이름 그대로일 때 품목 이름으로 채운다(요청 · 대장에 적히는 이름) */
+  const pickItem = (code: string) => {
+    const prev = (m.items ?? []).find((it) => it.code === f.item);
+    const next = (m.items ?? []).find((it) => it.code === code);
+    const auto = !f.name.trim() || (prev && f.name.trim() === itemLabel(prev));
+    setF({ ...f, item: code, name: auto && next ? itemLabel(next) : f.name, version: f.version || (next?.versions.at(-1)?.version ?? '') });
+  };
   const save = () => {
     if (!ok) return;
-    const patch: Partial<Equip> = { customer: f.customer, kind: f.kind, location: f.location.trim(), detail: f.detail.trim(), aliases };
+    const patch: Partial<Equip> = { customer: f.customer, kind: f.kind, location: f.location.trim(), detail: f.detail.trim(), aliases, item: f.item, qty, serial: f.serial.trim(), installed: f.installed, active: f.active, ...(f.kind === 'sw' ? { version: f.version.trim() } : {}) };
     if (!cur) {
       apply({ ...data, master: { ...m, equips: [...m.equips, { id: uid(), name, ...patch } as Equip] } }, '');
-      if (more) { setF({ ...f, name: '', location: '', detail: '', aliases: '' }); setDone(done + 1); setErr(''); } else onClose();
+      if (more) { setF({ ...f, name: '', location: '', detail: '', aliases: '', item: '', serial: '', version: '' }); setDone(done + 1); setErr(''); } else onClose();
       return;
     }
     const d1 = { ...data, master: { ...m, equips: m.equips.map((e) => (e.id === cur.id ? { ...e, ...patch } : e)) } };
@@ -49,7 +63,7 @@ export function EquipModal({ data, edit, defCustomer, onClose, apply }: { data: 
       lead={cur ? `${cur.customer}의 ${KIND_TXT[cur.kind]} · ${n ? `요청 ${n}건에 사용 중` : '사용한 요청 없음'}` : `${f.customer}에 설치된 장비를 등록합니다. 등록한 장비는 접수할 때 목록에서 선택합니다.`}
       footer={(
         <>
-          {cur ? (n > 0 ? <span className="hint">요청 {n}건에 사용 중이라 삭제할 수 없습니다</span> : <ConfirmButton className="btn btn--ghost btn--del" label="삭제" confirm="다시 누르면 삭제" onConfirm={() => { apply({ ...data, master: { ...m, equips: m.equips.filter((x) => x.id !== cur.id) } }, ''); onClose(); }} />)
+          {cur ? (n > 0 ? <span className="hint">요청 {n}건에 사용 중이라 삭제할 수 없습니다. 사용 안 함으로 숨깁니다</span> : <ConfirmButton className="btn btn--ghost btn--del" label="삭제" confirm="다시 누르면 삭제" onConfirm={() => { apply({ ...data, master: { ...m, equips: m.equips.filter((x) => x.id !== cur.id) } }, ''); onClose(); }} />)
             : <label className="checkline"><input type="checkbox" checked={more} onChange={(e) => setMore(e.target.checked)} />저장 후 계속 추가</label>}
           <span className="row">
             <button type="button" className="btn" onClick={onClose}>취소</button>
@@ -62,15 +76,33 @@ export function EquipModal({ data, edit, defCustomer, onClose, apply }: { data: 
         <Field label="고객사 *" hint={cur && n > 0 ? '요청에 사용된 장비라 변경할 수 없습니다' : undefined}>
           <select className="input" value={f.customer} disabled={!!cur && n > 0} aria-label="고객사" onChange={(e) => setF({ ...f, customer: e.target.value })}>{m.customers.map((c) => <option key={c.id} value={c.name}>{c.name}</option>)}</select>
         </Field>
-        <div className="field"><span className="field__label">종류 *</span><ChoiceGroup label="종류" value={KIND_TXT[f.kind]} options={['H/W', 'S/W']} disabled={!!cur && n > 0} onChange={(v) => setF({ ...f, kind: v === 'S/W' ? 'sw' : 'hw' })} /></div>
+        <div className="field"><span className="field__label">종류 *</span><ChoiceGroup label="종류" value={KIND_TXT[f.kind]} options={['H/W', 'S/W']} disabled={!!cur && n > 0} onChange={(v) => setF({ ...f, kind: v === 'S/W' ? 'sw' : 'hw', item: '' })} /></div>
       </div>
-      <Field label="장비 이름 *" hint="S/W는 이름과 버전을 함께 입력합니다 (예: 좌석예약 관리자 웹 2.1). 쉼표는 쓸 수 없습니다.">
+      <Field label="품목 *" hint={its.length ? '장비 관리에 등록된 품목에서 선택합니다. 없으면 장비 관리에서 먼저 추가합니다.' : '등록된 품목이 없습니다. 장비 관리에서 먼저 추가합니다.'}>
+        <select className="input" value={f.item} aria-label="품목" onChange={(e) => pickItem(e.target.value)}>
+          <option value="">선택</option>
+          {its.map((it) => <option key={it.code} value={it.code}>{it.code} {itemLabel(it)}{it.active ? '' : ' (사용 안 함)'}</option>)}
+        </select>
+      </Field>
+      <Field label="장비 이름 *" hint="요청과 AS대장의 H/W · S/W 항목에 적히는 이름입니다. 품목을 고르면 채워집니다. 쉼표는 쓸 수 없습니다.">
         <input className={'input' + (comma ? ' is-bad' : '')} value={f.name} aria-label="장비 이름" aria-invalid={comma || !!dup} onChange={(e) => setF({ ...f, name: e.target.value })} />
       </Field>
       <div className="form form--2">
         <Field label="위치"><input className="input" value={f.location} aria-label="위치" onChange={(e) => setF({ ...f, location: e.target.value })} /></Field>
         <Field label="상세위치"><input className="input" value={f.detail} aria-label="상세위치" onChange={(e) => setF({ ...f, detail: e.target.value })} /></Field>
       </div>
+      <div className="form form--3">
+        <Field label="수량"><input className="input" type="number" min={1} value={f.qty} aria-label="수량" onChange={(e) => setF({ ...f, qty: e.target.value })} /></Field>
+        <Field label="시리얼"><input className="input" value={f.serial} aria-label="시리얼" onChange={(e) => setF({ ...f, serial: e.target.value })} /></Field>
+        <Field label="설치일"><input className="input" type="date" value={f.installed} aria-label="설치일" onChange={(e) => setF({ ...f, installed: e.target.value })} /></Field>
+      </div>
+      {f.kind === 'sw' && (
+        <Field label="설치 버전" hint={cur ? '설치 후 버전이 바뀌면 기준 정보의 ‘설치 버전 변경’으로 이력을 남깁니다' : undefined}>
+          <input className="input" list="equip-ver" value={f.version} aria-label="설치 버전" disabled={!!cur} onChange={(e) => setF({ ...f, version: e.target.value })} />
+          <datalist id="equip-ver">{(item?.versions ?? []).map((v) => <option key={v.version} value={v.version} />)}</datalist>
+        </Field>
+      )}
+      {cur && <div className="field"><span className="field__label">사용여부</span><Toggle checked={f.active} label={f.active ? '사용' : '사용 안 함 — 접수 목록에서 숨깁니다'} onChange={(v) => setF({ ...f, active: v })} /></div>}
       <Field label="다른 이름" hint="기존 대장에 다르게 입력된 이름을 쉼표로 구분해 입력하면, 대장을 가져올 때 같은 장비로 읽습니다.">
         <input className="input" value={f.aliases} aria-label="다른 이름" onChange={(e) => setF({ ...f, aliases: e.target.value })} />
       </Field>

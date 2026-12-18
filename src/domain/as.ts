@@ -3,7 +3,7 @@
 import { addDays, parseYmd } from '../lib/io';
 
 /** 저장 데이터의 판 번호. 모양이 바뀌면 올리고 `migrate.ts` 에 옮기는 규칙을 더한다. */
-export const DATA_V = 4;
+export const DATA_V = 5;
 
 export type Status = 'received' | 'assigned' | 'working' | 'waiting' | 'held' | 'done';
 export type Stage = 'received' | 'assigned' | 'working' | 'done';
@@ -86,10 +86,47 @@ export type Ticket = {
 
 export type Named = { id: string; name: string; aliases: string[] };
 /** 고객사만 선택 항목 domains(메일 주소 도메인, 자동 입력에서 고객사를 찾는 데 쓴다)를 가진다 — 없어도 된다 */
-export type Customer = Named & { domains?: string[] };
-export type Equip = { id: string; customer: string; kind: 'hw' | 'sw'; name: string; location: string; detail: string; aliases: string[] };
+export type Customer = Named & { domains?: string[]; code?: string; active?: boolean };
+/** 설치장비 — 고객사에 설치된 한 대(또는 한 벌). 품목(item)을 품목코드로 참조한다(5판).
+ *  name 은 요청 기록 · AS대장의 H/W · S/W 칸에 적히는 이름이라 그대로 둔다(품목이 생겨도 지난 요청 · 대장 값이 바뀌지 않게). */
+export type Equip = {
+  id: string; customer: string; kind: 'hw' | 'sw'; name: string; location: string; detail: string; aliases: string[];
+  item: string;            // 품목코드 — 빈 글이면 아직 품목에 연결되지 않은 장비(assignCodes 가 채운다)
+  qty?: number;            // 수량(없으면 1)
+  serial?: string;         // 시리얼
+  installed?: string;      // 설치일
+  version?: string;        // 설치 버전(S/W)
+  verLogs?: VerChange[];   // 설치 버전 변경 이력
+  active?: boolean;        // false = 사용 안 함(접수 목록에서 숨긴다)
+};
+export type VerChange = { at: string; from: string; to: string; note: string };
+/** 품목의 버전 이력(S/W) */
+export type VersionLog = { version: string; date: string; note: string };
+/** 품목 마스터(5판) — 코드는 등록할 때 정해지고 바꾸거나 다시 쓰지 않는다 */
+export type Item = {
+  code: string;            // [H|S]-[제품군코드]-[일련번호 3자리]
+  kind: 'hw' | 'sw';
+  family: string;          // 제품군 코드
+  solution: string;        // 솔루션구분(기준 정보의 ‘구분’ 값)
+  name: string;            // 품명
+  model: string;           // 모델명
+  maker: string;           // 제조사
+  versions: VersionLog[];
+  warranty: number;        // 무상보증 개월
+  active: boolean;         // 사용여부
+  aliases: string[];       // 기존 장비 이름 · 다른 이름(연결할 때 같은 품목을 찾는 데 쓴다)
+};
+/** 제품군 — 이름 + 2~4자 영문 코드(품목코드에 들어간다) */
+export type Family = { code: string; name: string };
+/** 변환 때 품목 연결이 확실하지 않았던 설치장비 — 관리자가 고른다 */
+export type MapReview = { equip: string; item: string; options: string[]; why: string };
 export type Person = { id: string; name: string; dept: string };
-export type Master = { customers: Customer[]; equips: Equip[]; depts: Named[]; people: Person[]; channels: string[]; kinds: string[]; methods: string[] };
+export type Master = {
+  customers: Customer[]; equips: Equip[]; depts: Named[]; people: Person[]; channels: string[]; kinds: string[]; methods: string[];
+  items: Item[]; families: Family[];
+  seq: Record<string, number>;   // 코드 일련번호의 마지막 값(지운 코드를 다시 쓰지 않게) — 키는 ‘C’, ‘H-KSK’ 처럼 코드 앞부분
+  mapReview: MapReview[];
+};
 export type Priority = { name: string; sla: number };
 /** 분기 KPI 목표 */
 export type KpiTargets = { avgDays: number; doneRate: number; okRate: number; checkRate: number; fitRate: number; preventRate: number };

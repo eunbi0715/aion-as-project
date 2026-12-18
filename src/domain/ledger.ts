@@ -355,7 +355,7 @@ export function applyLedger(data: Data, parsed: ParsedLedger, choice: Record<str
       const to = pick(byKey.get(unknownKey(kind, raw, rawCustomer)));
       const target = to === NEW ? null : mine.find((e) => e.name === to);
       if (target) { target.aliases.push(raw); name = target.name; }
-      else { equips.push({ id: uid(), customer, kind, name: raw, location: t.location, detail: t.detail, aliases: [] }); name = raw; }
+      else { equips.push({ id: uid(), customer, kind, name: raw, location: t.location, detail: t.detail, aliases: [], item: '' }); name = raw; }   // 품목은 부른 쪽이 withCodes 로 붙인다(5판)
     }
     equipMemo.set(memoKey, name);
     return name;

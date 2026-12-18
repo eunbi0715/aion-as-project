@@ -117,7 +117,7 @@ export function applyBulk(data: Data, plan: BulkPlan, uid: () => string): Data {
     if (r.action !== 'equip') continue;
     // 미리 본 뒤 데이터가 바뀌었을 수 있다 — 넣는 순간에도 겹치는지 다시 본다
     if (resolve(r.name, equips.filter((e) => e.kind === r.kind && e.customer === r.customer))) continue;
-    equips.push({ id: uid(), customer: r.customer, kind: r.kind, name: r.name, location: r.location, detail: r.detail, aliases: r.aliases.filter((a) => normName(a) !== normName(r.name)) });
+    equips.push({ id: uid(), customer: r.customer, kind: r.kind, name: r.name, location: r.location, detail: r.detail, aliases: r.aliases.filter((a) => normName(a) !== normName(r.name)), item: '' });   // 품목은 부른 쪽이 withCodes 로 붙인다(5판)
   }
   return { ...data, master: { ...data.master, customers, equips } };
 }

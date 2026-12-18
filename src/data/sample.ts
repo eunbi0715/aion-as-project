@@ -3,6 +3,7 @@
 import { addDays } from '../lib/io';
 import { DATA_V, DEFAULT_CHANNELS, DEFAULT_DEPTS, DEFAULT_KINDS, DEFAULT_KPI, DEFAULT_METHODS, HW_NONE, blankTicket, isCounted, move, nextNo, slaFor, splitEquip, type Data, type Master, type Named, type Settings, type Status, type Ticket } from '../domain/as';
 import { LEDGER_HEADERS } from '../domain/ledger';
+import { DEFAULT_FAMILIES, withCodes } from '../domain/items';
 
 export const defaultSettings = (): Settings => ({
   priorities: [{ name: '긴급', sla: 1 }, { name: '일반', sla: 3 }],
@@ -32,20 +33,21 @@ export const sampleMaster = (): Master => ({
     { id: 'c5', name: C[4], aliases: [] },
   ],
   equips: [
-    { id: 'e1', customer: C[0], kind: 'hw', name: '좌석 예약 키오스크 K-200', location: '본관 1층', detail: '로비', aliases: ['K200', '좌석예약키오스크'] },
-    { id: 'e2', customer: C[0], kind: 'hw', name: '회의실 예약 패널 R-10', location: '본관 3층', detail: '대회의실 앞', aliases: [] },
-    { id: 'e3', customer: C[0], kind: 'sw', name: '좌석예약 관리자 웹', location: '', detail: '', aliases: [] },
-    { id: 'e3b', customer: C[0], kind: 'sw', name: '좌석예약 알림 앱 2.1', location: '', detail: '', aliases: [] },   // S/W 는 이름과 버전을 함께 적은 값으로 올려 둔다(4차)
-    { id: 'e4', customer: C[1], kind: 'hw', name: 'ESL 게이트웨이 G-30', location: '1센터', detail: '사무동 2층', aliases: [] },
-    { id: 'e5', customer: C[1], kind: 'hw', name: '방문자 등록 키오스크 V-7', location: '1센터', detail: '정문 안내실', aliases: ['방문자키오스크'] },
-    { id: 'e6', customer: C[1], kind: 'sw', name: '방문자예약 관리자 웹', location: '', detail: '', aliases: [] },
-    { id: 'e7', customer: C[2], kind: 'hw', name: '방문자 등록 키오스크 V-5', location: '1층', detail: '안내 데스크 옆', aliases: ['키오스크'] },
-    { id: 'e8', customer: C[2], kind: 'sw', name: '회의실예약 관리자 웹', location: '', detail: '', aliases: [] },
-    { id: 'e9', customer: C[3], kind: 'hw', name: '회의실 예약 패널 R-8', location: '2관', detail: '201호 앞', aliases: [] },
-    { id: 'e10', customer: C[3], kind: 'sw', name: '팀즈 포탈 앱', location: '', detail: '', aliases: [] },
-    { id: 'e11', customer: C[4], kind: 'hw', name: 'ESL 전자 명패 E-12', location: '3층', detail: '사무실 좌석', aliases: [] },
-    { id: 'e12', customer: C[4], kind: 'hw', name: '좌석 예약 키오스크 K-4', location: '2층', detail: '라운지 입구', aliases: [] },
-    { id: 'e13', customer: C[4], kind: 'sw', name: '스마트오피스 관리자 웹', location: '', detail: '', aliases: [] },
+    { id: 'e1', customer: C[0], kind: 'hw', name: '좌석 예약 키오스크 K-200', location: '본관 1층', detail: '로비', aliases: ['K200', '좌석예약키오스크'], item: '' },
+    { id: 'e2', customer: C[0], kind: 'hw', name: '회의실 예약 패널 R-10', location: '본관 3층', detail: '대회의실 앞', aliases: [], item: '' },
+    { id: 'e3', customer: C[0], kind: 'sw', name: '좌석예약 관리자 웹', location: '', detail: '', aliases: [], item: '' },
+    { id: 'e3b', customer: C[0], kind: 'sw', name: '좌석예약 알림 앱 2.1', location: '', detail: '', aliases: [], item: '' },   // S/W 는 이름과 버전을 함께 적은 값으로 올려 둔다(4차)
+    { id: 'e4', customer: C[1], kind: 'hw', name: 'ESL 게이트웨이 G-30', location: '1센터', detail: '사무동 2층', aliases: [], item: '' },
+    { id: 'e5', customer: C[1], kind: 'hw', name: '방문자 등록 키오스크 V-7', location: '1센터', detail: '정문 안내실', aliases: ['방문자키오스크'], item: '' },
+    { id: 'e6', customer: C[1], kind: 'sw', name: '방문자예약 관리자 웹', location: '', detail: '', aliases: [], item: '' },
+    { id: 'e7', customer: C[2], kind: 'hw', name: '방문자 등록 키오스크 V-5', location: '1층', detail: '안내 데스크 옆', aliases: ['키오스크'], item: '' },
+    { id: 'e8', customer: C[2], kind: 'sw', name: '회의실예약 관리자 웹', location: '', detail: '', aliases: [], item: '' },
+    { id: 'e9', customer: C[3], kind: 'hw', name: '회의실 예약 패널 R-8', location: '2관', detail: '201호 앞', aliases: [], item: '' },
+    { id: 'e14', customer: C[3], kind: 'hw', name: '좌석예약키오스크 K200', location: '2관', detail: '1층 로비', aliases: [], item: '' },   // 같은 품목(K-200)을 다르게 적은 예
+    { id: 'e10', customer: C[3], kind: 'sw', name: '팀즈 포탈 앱', location: '', detail: '', aliases: [], item: '' },
+    { id: 'e11', customer: C[4], kind: 'hw', name: 'ESL 전자 명패 E-12', location: '3층', detail: '사무실 좌석', aliases: [], item: '' },
+    { id: 'e12', customer: C[4], kind: 'hw', name: '좌석 예약 키오스크 K-4', location: '2층', detail: '라운지 입구', aliases: [], item: '' },
+    { id: 'e13', customer: C[4], kind: 'sw', name: '스마트오피스 관리자 웹', location: '', detail: '', aliases: [], item: '' },
   ],
   depts: defaultDepts(),
   people: [
@@ -59,6 +61,7 @@ export const sampleMaster = (): Master => ({
   channels: [...DEFAULT_CHANNELS],
   kinds: [...DEFAULT_KINDS],
   methods: [...DEFAULT_METHODS],
+  items: [], families: DEFAULT_FAMILIES.map((f) => ({ ...f })), seq: {}, mapReview: [],   // 품목 · 코드는 sampleData 끝에서 assignCodes 로 붙인다
 });
 
 /** 셀 수 있는 날(영업일)로 n 일 옮긴 날짜. n 이 음수면 앞으로 간다. */
@@ -132,13 +135,13 @@ export function sampleData(base: string): Data {
   const old2 = shiftDays(base, -12, settings);
   tickets.push({ ...blankTicket(old2), id: 's91', no: nextNo(tickets, old2), customer: C[4], requester: '운영팀 매니저', content: '전자 명패 화면이 가끔 바뀌지 않음', channel: '메일', kind: 'ESL시스템', hw: 'ESL 전자 명패 E-12', location: '3층', detail: '사무실 좌석', type: '', priority: '일반', sla: 3, dept: '기술지원팀', assignee: '박준호', receiver: '', transferer: '', status: 'done', startDate: old2, doneDate: shiftDays(old2, 2, settings), method: '방문', result: '명패 다시 연결', hours: 1, ledgerFixed: true, daysFixed: 3, delayFixed: '지연없음', customerOk: '확인', fit: '적합', logs: [{ at: old2, text: '옛 대장에서 가져옴' }] });
   tickets.sort((a, b) => a.date.localeCompare(b.date) || a.no.localeCompare(b.no));
-  return { v: DATA_V, tickets, master, settings };
+  return withCodes({ v: DATA_V, tickets, master, settings });
 }
 
 /** 빈 대장 — 요청 · 고객사 · 장비 · 사람은 비우고, 대장에서 쓰는 고르는 값(구분 · 요청 경로 · 부서 · 처리방법)은 넣어 둔다 */
 export const emptyData = (): Data => ({
   v: DATA_V,
   tickets: [],
-  master: { customers: [], equips: [], depts: defaultDepts(), people: [], channels: [...DEFAULT_CHANNELS], kinds: [...DEFAULT_KINDS], methods: [...DEFAULT_METHODS] },
+  master: { customers: [], equips: [], depts: defaultDepts(), people: [], channels: [...DEFAULT_CHANNELS], kinds: [...DEFAULT_KINDS], methods: [...DEFAULT_METHODS], items: [], families: DEFAULT_FAMILIES.map((f) => ({ ...f })), seq: {}, mapReview: [] },
   settings: defaultSettings(),
 });

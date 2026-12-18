@@ -10,6 +10,7 @@ import { fmtBytes, fmtSize, roomFor } from '../domain/storage';
 import { XlsxError, openXlsx, type Workbook, type XlsxSheet } from '../domain/xlsx';
 import { storedChars, trySave, usedChars } from '../saveRoom';
 import { SITE } from '../site';
+import { withCodes } from '../domain/items';
 
 /** 미리보기에서 줄을 다 늘어놓지 않는다 — 건너뛴 줄 · 번호가 겹친 줄은 처음 몇 줄만 */
 const LIST = 30;
@@ -35,7 +36,7 @@ export function LedgerImport({ data, setData }: { data: Data; setData: (n: Data 
   // 미리보기 — 실제로 넣었을 때의 데이터를 만들어 보고, 저장 공간에 들어가는지 크기를 계산한다(아직 저장하지 않는다)
   const plan = useMemo(() => {
     if (!parsed || !parsed.rows.length) return null;
-    const next = applyLedger(data, parsed, pick, uid);
+    const next = withCodes(applyLedger(data, parsed, pick, uid));   // 새로 올린 고객사 · 장비에 코드 · 품목을 붙인다(5판)
     const json = JSON.stringify(next);
     return { next, json, room: roomFor(usedChars(), storedChars('data'), SITE.prefix.length + 4 + json.length) };
   }, [parsed, pick, data]);

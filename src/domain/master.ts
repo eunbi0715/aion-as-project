@@ -42,7 +42,7 @@ export function fixStray(data: Data, s: Stray, to: string, uid: () => string): D
   if (to === NEW) {
     if (s.kind === 'customer') m.customers = [...m.customers, { id: uid(), name: s.name, aliases: [] }];
     else if (s.kind === 'dept') m.depts = [...m.depts, { id: uid(), name: s.name, aliases: [] }];
-    else m.equips = [...m.equips, { id: uid(), customer: s.scope, kind: s.kind, name: s.name, location: '', detail: '', aliases: [] }];
+    else m.equips = [...m.equips, { id: uid(), customer: s.scope, kind: s.kind, name: s.name, location: '', detail: '', aliases: [], item: '' }];   // 품목은 부른 쪽이 withCodes 로 붙인다
     return { ...data, master: m };
   }
   const alias = <T extends { name: string; aliases: string[] }>(list: T[], ok: (x: T) => boolean) => list.map((x) => (ok(x) && x.name === to && !x.aliases.includes(s.name) ? { ...x, aliases: [...x.aliases, s.name] } : x));
@@ -87,8 +87,8 @@ export function rename(data: Data, kind: 'customer' | 'dept' | 'person' | 'equip
   return { ok: true, data: { ...data, master: { ...m, equips: m.equips.map((c) => (c.id === id ? { ...c, name } : c)) }, tickets: data.tickets.map((t) => (t.customer === cur.customer ? swapEquip(t, cur.kind, cur.name, name) : t)) } };
 }
 
-/** 접수에서 고를 장비 — 그 고객사에 올린 것만(5차, 요청자: S/W 버전이 고객사마다 다르다). 고객사를 선택 전에는 없다. */
-export const equipsFor = (m: Data['master'], customer: string, kind: 'hw' | 'sw'): Equip[] => (customer ? m.equips.filter((e) => e.customer === customer && e.kind === kind) : []);
+/** 접수에서 고를 장비 — 그 고객사에 올린 것만(5차, 요청자: S/W 버전이 고객사마다 다르다). 고객사를 선택 전에는 없다. ‘사용 안 함’ 장비는 뺀다(5판). */
+export const equipsFor = (m: Data['master'], customer: string, kind: 'hw' | 'sw'): Equip[] => (customer ? m.equips.filter((e) => e.customer === customer && e.kind === kind && e.active !== false) : []);
 
 /**
  * 새 버전 추가(5차, 요청자: 버전이 오르면 이름을 바꾸지 않고 새 값을 더한다).

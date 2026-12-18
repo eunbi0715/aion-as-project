@@ -12,6 +12,7 @@ import { autoFill, equipsIn, firstDomain, toDomains, withDomains, type Source } 
 import { extractChecks, extractOrig, extractPrompt, fillFromExtract, looksLikePrompt } from '../domain/intake';
 import { resolve } from '../domain/ledger';
 import { equipsFor } from '../domain/master';
+import { withCodes } from '../domain/items';
 import { useData } from '../useData';
 import { CoreFields, EquipPick, MoreFields, SaveAlert, Sel, openTicket, useEquipSet } from './parts';
 import { EquipModal, toList } from './EquipModal';
@@ -77,7 +78,7 @@ function CustomerAdd({ data, raw, init, narrow, onClose, onDone }: { data: Data;
     const exist = resolve(name, m.customers);
     if (exist) { onDone(data, exist, true); return; }
     const c = withDomains({ id: uid(), name, aliases: toList(f.aliases) }, toDomains(f.domain));
-    onDone({ ...data, master: { ...m, customers: [...m.customers, c] } }, name, false);
+    onDone(withCodes({ ...data, master: { ...m, customers: [...m.customers, { ...c, active: true }] } }), name, false);
   };
   useEffect(() => {
     if (narrow) return;
@@ -223,7 +224,7 @@ export function Intake() {
   };
   const unsure = Object.values(warn).filter(Boolean).length;
   const autoN = TAG_ROWS.filter((keys) => tagOf(src, draft, keys)).length;
-  const custOpts = data.master.customers.map((c) => c.name);
+  const custOpts = data.master.customers.filter((c) => c.active !== false).map((c) => c.name);   // 사용 안 함 고객사는 목록에서 숨긴다(5판)
   const eq = (k: 'hw' | 'sw') => equipsFor(data.master, draft.customer, k);
   const step1 = !!raw.trim();
   const step2 = !!auto;

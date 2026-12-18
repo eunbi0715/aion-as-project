@@ -1,5 +1,6 @@
 // 저장된 이전 버전 데이터를 지금 판으로 옮긴다. 원칙: 이미 적혀 있는 값은 지우지 않고, 없는 칸만 채운다.
 // 값의 뜻이 바뀐 것(우선순위 ‘높음’, 옛 지연 값, 기존 대장에서 가져온 건의 ‘SLA(일)’)만 규칙으로 옮기고, 무엇을 옮겼는지 글로 돌려준다.
+import { assignCodes } from './items';
 import { DATA_V, LEDGER_HEADERS, LEDGER_HEADERS_V3, DEFAULT_CHANNELS, DEFAULT_DEPTS, DEFAULT_KINDS, DEFAULT_KPI, DEFAULT_METHODS, LEDGER_DELAY, blankTicket, isYmd, ledgerVals, networkDays, slaFor, type Archive, type Data, type Named, type Pruned, type Settings, type Ticket } from './as';
 
 export type Migrated = { data: Data; notes: string[]; changed: boolean };
@@ -42,6 +43,7 @@ export function migrate(raw: unknown, on: string): Migrated {
   if (from < 2) data = toV2(data, on, notes);
   if (from < 3) data = toV3(data, notes);
   if (from < 4) data = toV4(data, notes);
+  if (from < 5) data = toV5(data, notes);
   return { data, notes, changed: true };
 }
 
@@ -154,7 +156,21 @@ function toV4(old: Data, notes: string[]): Data {
   const heldOpen = held.filter((t) => t.status !== 'done').length;
   if (held.length) notes.push(`보류로 둔 기간도 목표 기한에서 빼도록 바뀌었습니다(고객 대기와 같은 방식). 보류 기록이 있는 ${held.length}건(진행 ${heldOpen}건 · 끝난 ${held.length - heldOpen}건)의 남은 날 · ‘기한 넘김’ 표시가 달라질 수 있습니다: ${held.slice(0, 20).map((t) => t.no || t.id).join(', ')}${held.length > 20 ? ' 외' : ''}. 요청 기록과 대장에 나가는 값은 바뀌지 않습니다.`);
   notes.push('4차 버전으로 바뀌었습니다 — S/W 도 여러 개 선택할 수 있고, ‘기준 정보 > 엑셀로 일괄 등록’에서 양식 파일로 고객사 · 설치장비를 한 번에 등록할 수 있습니다. 접수번호는 AS대장 26개 항목 뒤 추가 항목의 첫 열로 나가고, ‘설정 > 데이터 관리 > 연도별 보관 · 정리’에서 오래된 끝난 건을 연도별 대장 파일로 보관한 뒤 정리할 수 있습니다.');
-  return { ...old, v: DATA_V, settings };
+  return { ...old, v: 4, settings };
+}
+
+/**
+ * 4차 → 5판: 요청 기록은 한 칸도 고치지 않는다(장비 이름 · AS대장 값 그대로).
+ * - 설치장비마다 품목을 만들거나 찾아 품목코드로 연결한다(이름 · 다른 이름이 같으면 한 품목). 비슷하기만 한 것은 ‘매핑 확인 필요’로 남긴다.
+ * - 고객사에 고객사 코드(C-0001)를 붙인다.
+ */
+function toV5(old: Data, notes: string[]): Data {
+  const r = assignCodes(old);
+  const m = r.data.master;
+  notes.push(`5판으로 바뀌었습니다 — 설치장비 ${m.equips.length}개를 품목 ${m.items.length}개에 연결하고, 고객사 ${m.customers.length}곳에 고객사 코드를 붙였습니다. 요청 기록과 AS대장 값은 바뀌지 않습니다. 품목은 ‘장비 관리’에서 확인합니다.`);
+  if (r.review.length) notes.push(`품목 연결이 확실하지 않은 설치장비 ${r.review.length}개가 있습니다. ‘장비 관리 > 매핑 확인 필요’에서 같은 품목인지 선택해 주세요.`);
+  if (m.items.some((it) => it.family === 'ETC')) notes.push('제품군을 짐작하지 못한 품목은 ‘기타’로 두었습니다. 품목코드는 바뀌지 않으니, 새로 등록할 품목부터 맞는 제품군을 선택해 주세요.');
+  return { ...r.data, v: DATA_V };
 }
 
 /** 접수 칸에 적다 만 초안도 지금 모양으로 */

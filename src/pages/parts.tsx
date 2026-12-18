@@ -108,7 +108,7 @@ export function CoreFields({ t, set, data }: { t: Ticket; set: (p: Partial<Ticke
   return (
     <>
       <div className="form form--2">
-        <Field label="고객사 *"><Sel label="고객사" value={t.customer} options={m.customers.map((c) => c.name)} onChange={(v) => set({ customer: v, hw: '', sw: '' })} /></Field>
+        <Field label="고객사 *"><Sel label="고객사" value={t.customer} options={m.customers.filter((c) => c.active !== false).map((c) => c.name)} onChange={(v) => set({ customer: v, hw: '', sw: '' })} /></Field>
         <Field label="요청자 *"><input className="input" value={t.requester} aria-label="요청자" placeholder="부서 · 직함 (연락처는 입력하지 않음)" onChange={(e) => set({ requester: e.target.value })} /></Field>
       </div>
       {/* 1안: 요청유형 · 우선순위 · 요청 경로는 버튼 그룹. 값 목록은 기존 select 와 같은 원천(TYPES · 설정 우선순위 · 설정 > 선택 항목의 요청 경로) */}

@@ -9,9 +9,10 @@ import { ConfirmButton, Notice, PageHead, Segmented, Tip, Toggle } from '../shel
 import { LEDGER_HEADERS, headersOf } from '../domain/ledger';
 import { LedgerImport } from './LedgerImport';
 import { ArchivePanel } from './Archive';
-import { DEFAULT_KPI, DELAY_OK_MAX, DELAY_PARTIAL_MAX, TYPES, isYmd, type Data, type Settings as S } from '../domain/as';
+import { DEFAULT_KPI, DELAY_OK_MAX, DELAY_PARTIAL_MAX, TYPES, isYmd, type Data, type Family, type Settings as S } from '../domain/as';
 import { KPI_NAMES, type KpiId } from '../domain/kpi';
 import { looksLikeData, migrate } from '../domain/migrate';
+import { parseFamilies, withMasterDefaults } from '../domain/items';
 import { emptyData, sampleData } from '../data/sample';
 import { useData } from '../useData';
 import { useMe } from '../me';
@@ -107,6 +108,38 @@ function ChoiceRow({ data, k, field, label, onSave }: { data: Data; k: ListKey; 
   );
 }
 
+/** 5판: 제품군 — ‘이름(코드)’ 를 쉼표로 이어 고친다(읽는 규칙은 items.ts parseFamilies). 품목이 쓰는 코드는 뺄 수 없다 */
+function FamilyRow({ data, onSave }: { data: Data; onSave: (v: Family[]) => void }) {
+  const value = withMasterDefaults(data.master).families;
+  const items = withMasterDefaults(data.master).items;
+  const [edit, setEdit] = useState(false);
+  const [text, setText] = useState('');
+  const { list, bad } = parseFamilies(text);
+  const lost = value.filter((f) => !list.some((x) => x.code === f.code) && items.some((it) => it.family === f.code));
+  const ok = edit && list.length > 0 && !bad.length && !lost.length;
+  return (
+    <div className="srow" data-choice="families">
+      <div className="srow__text">
+        <strong>제품군</strong>
+        {edit ? (
+          <div className="stack stack--tight">
+            <input className="input" aria-label="제품군 선택 값" value={text} onChange={(e) => setText(e.target.value)} />
+            <span>‘이름(영문 코드 2~4자)’를 쉼표로 구분해 입력합니다. 코드는 품목코드에 들어가며, 품목이 쓰는 코드는 뺄 수 없습니다.</span>
+            {bad.length > 0 && <Notice tone="warn">형식을 확인해 주세요: {bad.join(', ')}</Notice>}
+            {lost.length > 0 && <Notice tone="warn">품목이 쓰는 제품군이라 뺄 수 없습니다: {lost.map((f) => `${f.name}(${f.code})`).join(', ')}</Notice>}
+          </div>
+        ) : <div className="chips chips--ro">{value.map((f) => <span key={f.code} className="chip">{f.name} ({f.code})</span>)}</div>}
+      </div>
+      <div className="srow__ctl">
+        {edit ? <>
+          <button type="button" className="btn btn--pri btn--sm" disabled={!ok} onClick={() => { onSave(list); setEdit(false); }}>저장</button>
+          <button type="button" className="btn btn--ghost btn--sm" onClick={() => setEdit(false)}>취소</button>
+        </> : <button type="button" className="btn btn--sm" aria-label="제품군 편집" onClick={() => { setText(value.map((f) => `${f.name}(${f.code})`).join(', ')); setEdit(true); }}>편집</button>}
+      </div>
+    </div>
+  );
+}
+
 export function Settings() {
   const { data, setData, asOf, saveFailed } = useData();
   const s = data.settings;
@@ -118,7 +151,7 @@ export function Settings() {
   const [restore, setRestore] = useState<{ name: string; data: Data; notes: string[] } | null>(null);   // 복원 전 확인
   const file = useRef<HTMLInputElement>(null);
   // 시스템이 새 버전으로 바뀔 때 따로 남겨 둔, 변환 전 데이터
-  const olds = ([['data_v1', '1차 버전'], ['data_v2', '2차 버전'], ['data_v3', '3차 버전']] as const).map(([k, label]) => ({ label, raw: load<unknown>(k, null) })).filter((x) => x.raw != null);
+  const olds = ([['data_v1', '1차 버전'], ['data_v2', '2차 버전'], ['data_v3', '3차 버전'], ['data_v4', '4차 버전']] as const).map(([k, label]) => ({ label, raw: load<unknown>(k, null) })).filter((x) => x.raw != null);
   const room = roomFor(usedChars(), 0, 0);
   const up = (p: Partial<S>) => setData((d) => ({ ...d, settings: { ...d.settings, ...p } }));
   const setHead = (i: number, v: string) => setData((d) => ({ ...d, settings: { ...d.settings, headers: headersOf(d.settings).map((h, k) => (k === i ? v : h)) } }));
@@ -189,6 +222,7 @@ export function Settings() {
             <h3>선택 항목</h3>
             <p className="setcard__lead">접수 화면과 AS대장에서 쓰는 선택 값입니다. AS대장(QP-910-1)의 드롭다운 값과 같아야 합니다.</p>
             {LIST_ROWS.map((r) => <ChoiceRow key={r.k} data={data} k={r.k} field={r.field} label={r.label} onSave={(v) => setData((d) => ({ ...d, master: { ...d.master, [r.k]: v } }))} />)}
+            <FamilyRow data={data} onSave={(v) => setData((d) => ({ ...d, master: { ...withMasterDefaults(d.master), families: v } }))} />
             <Row title="요청유형" desc="고정 · AS대장 KPI 계산 기준"><div className="chips chips--ro">{TYPES.map((x) => <span key={x} className="chip">{x}</span>)}</div></Row>
           </fieldset>
 
