@@ -5,7 +5,8 @@ import { clearAll, load } from '../lib/store';
 import { fmtSize, roomFor } from '../domain/storage';
 import { usedChars } from '../saveRoom';
 import { SaveAlert } from './parts';
-import { ConfirmButton, Notice, PageHead, Segmented, Tip, Toggle } from '../shell/ui';
+import { ConfirmButton, CopyButton, Notice, PageHead, Segmented, Tip, Toggle } from '../shell/ui';
+import { JUDGE_COLS, expiringCustomers, expiryMessage, judgeOn } from '../domain/notify';
 import { LEDGER_HEADERS, headersOf } from '../domain/ledger';
 import { LedgerImport } from './LedgerImport';
 import { ArchivePanel } from './Archive';
@@ -23,7 +24,7 @@ const KPI_ROWS: { id: KpiId; unit: string; word: string }[] = [
   { id: 'checkRate', unit: '%', word: '이상' }, { id: 'fitRate', unit: '%', word: '이상' }, { id: 'preventRate', unit: '%', word: '이상' },
 ];
 const SECTIONS = [
-  { id: 'set-target', label: '목표 기한' }, { id: 'set-lists', label: '선택 항목' }, { id: 'set-ledger', label: 'AS대장 계산' }, { id: 'set-kpi', label: '분기 KPI 목표' },
+  { id: 'set-target', label: '목표 기한' }, { id: 'set-lists', label: '선택 항목' }, { id: 'set-ledger', label: 'AS대장 계산' }, { id: 'set-kpi', label: '분기 KPI 목표' }, { id: 'set-notify', label: '알림' },
   { id: 'set-data', label: '데이터 관리' }, { id: 'set-reset', label: '초기화 · 테스트', danger: true },
 ];
 
@@ -155,8 +156,11 @@ export function Settings() {
   const [restore, setRestore] = useState<{ name: string; data: Data; notes: string[] } | null>(null);   // 복원 전 확인
   const file = useRef<HTMLInputElement>(null);
   // 시스템이 새 버전으로 바뀔 때 따로 남겨 둔, 변환 전 데이터
-  const olds = ([['data_v1', '1차 버전'], ['data_v2', '2차 버전'], ['data_v3', '3차 버전'], ['data_v4', '4차 버전'], ['data_v5', '5판']] as const).map(([k, label]) => ({ label, raw: load<unknown>(k, null) })).filter((x) => x.raw != null);
+  const olds = ([['data_v1', '1차 버전'], ['data_v2', '2차 버전'], ['data_v3', '3차 버전'], ['data_v4', '4차 버전'], ['data_v5', '5판'], ['data_v6', '6판']] as const).map(([k, label]) => ({ label, raw: load<unknown>(k, null) })).filter((x) => x.raw != null);
   const room = roomFor(usedChars(), 0, 0);
+  const [notice, setNotice] = useState(false);
+  const expiring = expiringCustomers(data, asOf);
+  const expiryText = expiryMessage(expiring, asOf, s.expireSoon ?? DEFAULT_EXPIRE_SOON);
   const up = (p: Partial<S>) => setData((d) => ({ ...d, settings: { ...d.settings, ...p } }));
   const setHead = (i: number, v: string) => setData((d) => ({ ...d, settings: { ...d.settings, headers: headersOf(d.settings).map((h, k) => (k === i ? v : h)) } }));
   const num = (v: string, min = 0) => { const n = Math.floor(Number(v || 0)); return Number.isFinite(n) && n >= min ? n : null; };
@@ -241,6 +245,9 @@ export function Settings() {
               <Toggle checked={s.ledgerHolidays} label="SLA(일) 계산 시 휴일 제외" onChange={(v) => up({ ledgerHolidays: v })} />
             </Row>
             {s.ledgerHolidays && <Notice tone="warn">켜 둔 동안에는 ‘SLA(일)’ · ‘지연여부’가 <strong>대장과 달라집니다</strong>. 대장은 주말만 빼기 때문입니다. 대장과 같은 값을 쓰려면 꺼 주세요.</Notice>}
+            <Row title="판정 열 포함" desc={`AS대장 맨 오른쪽에 ${JUDGE_COLS.join(' · ')} 열을 붙입니다. 기본값은 사용 안 함이고, 끄면 기존 대장과 같은 양식입니다.`}>
+              <Toggle checked={judgeOn(s)} label="판정 열 포함" onChange={(v) => up({ ledgerJudge: v })} />
+            </Row>
             <Row title="계산 규칙" desc={`SLA(일) = 처리시작일~처리완료일, 주말 제외 · 양 끝 포함 / 지연여부 ${DELAY_OK_MAX}일 이하 지연없음 · ${DELAY_PARTIAL_MAX}일 이하 일부지연 · 그 이상 완전지연`} />
             <Tip label="자세히"><dl className="kv">
               <dt>SLA(일)</dt><dd>처리시작일부터 처리완료일까지 <strong>실제로 걸린 날</strong>. <strong>주말만 빼고</strong> 시작일과 완료일을 모두 넣어 셉니다(엑셀 NETWORKDAYS 와 같습니다 — 당일 처리 1일, 수요일에 시작해 다음 화요일에 끝내면 5일). 공휴일은 빼지 않습니다. 처리시작일이 비어 있으면 접수일부터 셉니다.</dd>
@@ -276,6 +283,15 @@ export function Settings() {
             </div>
             <div className="row"><ConfirmButton className="linkbtn" label="QP-930 기준값으로 되돌리기" confirm="다시 누르면 기준값으로" onConfirm={() => up({ kpi: { ...DEFAULT_KPI } })} /></div>
           </fieldset>
+
+          <section className="card setcard" id="set-notify" data-card="notify">
+            <h3>알림</h3>
+            <p className="setcard__lead">유지보수 계약 만료 임박 고객사를 팀즈 채널에 알리는 메시지입니다. 아직 자동 발송은 연결되지 않아, 미리보기를 복사해 붙여 넣습니다.</p>
+            <Row title="만료 임박 메시지" desc={`기준일 ${asOf} · 종료 ${s.expireSoon ?? DEFAULT_EXPIRE_SOON}일 이내 ${expiring.length}곳 · 고객사명 · 계약번호 · 종료일 · D-n · 영업담당`}>
+              <span className="row"><button type="button" className="btn" aria-expanded={notice} onClick={() => setNotice(!notice)}>{notice ? '미리보기 닫기' : '메시지 미리보기'}</button><CopyButton text={expiryText} label="복사" className="btn btn--pri" /></span>
+            </Row>
+            {notice && <pre className="pre" data-notify-preview>{expiryText}</pre>}
+          </section>
 
           <section className="card setcard" id="set-data" data-card="backup">
             <h3>데이터 관리</h3>

@@ -171,6 +171,7 @@ export type Settings = {
   asOf: string;            // 기준일(빈 글이면 오늘)
   ledgerHolidays: boolean; // 대장의 ‘SLA(일)’을 셀 때 쉬는 날도 뺀다(엑셀 NETWORKDAYS 의 holidays 인수). 기본은 주말만 뺀다
   ledgerExtra: boolean;    // 대장을 내보낼 때 26개 항목 뒤에 추가 항목을 붙인다
+  ledgerJudge?: boolean;   // 7판 4단계 — 대장 맨 오른쪽에 판정 · 계약번호 · 품목코드(선택 칸, 없으면 끔)
   kpi: KpiTargets;
   archives: Archive[];     // 연도별 대장 파일을 내보낸 기록(4차) — 이 기록이 있어야 그 해의 끝난 건을 덜어 낼 수 있다
   pruned: Pruned[];        // 덜어 낸 기록(4차)

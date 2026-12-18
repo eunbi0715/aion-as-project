@@ -8,7 +8,8 @@ import { byUrgency, count, summarize, urgency, weekStart, type Data, type Ticket
 import { kpiMet, kpiOf, kpiTarget, kpiValue, quarterLabel, quarterOf, quartersIn } from '../domain/kpi';
 import { weekOf } from '../domain/report';
 import { useData } from '../useData';
-import { DueText, SaveAlert, StatusBadge, dueOf, kpiBarOf, openTicket } from './parts';
+import { DueText, SaveAlert, StatusBadge, dueOf, kpiBarOf, openCustomers, openList, openTicket } from './parts';
+import { contractWatch } from '../domain/notify';
 import { useMe } from '../me';
 
 /** ‘조치가 필요한 요청’에 보이는 줄 수 */
@@ -188,6 +189,8 @@ export function Dashboard() {
         <Stat label="미입력 항목" value={sum.incomplete.length} tone={sum.incomplete.length ? 'warn' : undefined} sub={sum.incomplete.length ? '요청 관리 > 미입력 항목 있는 건' + (sum.noKind.length ? ` · 구분 미입력 ${sum.noKind.length}건` : '') : '미입력 항목 없음'} />
       </div>
 
+      <ContractCard data={data} asOf={asOf} />
+
       <div className="grid grid--main">
         <ActionCard data={data} asOf={asOf} open={sum.open} />
         <Overview admin={me.role === 'admin'} title="분기 KPI"><KpiCard data={data} asOf={asOf} /></Overview>
@@ -277,6 +280,28 @@ export function Dashboard() {
       </div>
       </Overview>
     </>
+  );
+}
+
+/** 4단계 — 계약 확인 필요: 숫자를 누르면 그 조건을 건 목록으로 간다 */
+function ContractCard({ data, asOf }: { data: Data; asOf: string }) {
+  const w = contractWatch(data, asOf);
+  const month = asOf.slice(0, 7);
+  const btn = (key: string, label: string, n: number, sub: string, go: () => void, tone?: 'warn' | 'bad') => (
+    <button type="button" className={'stat stat--btn' + (tone && n ? ' stat--' + tone : '')} data-watch={key} aria-label={`${label} ${n} — 목록 보기`} onClick={go}>
+      <span className="stat__label">{label}</span><strong className="stat__value">{n}</strong><span className="stat__sub">{sub}</span>
+    </button>
+  );
+  return (
+    <section className="card" data-card="contract-watch">
+      <div className="card__head"><h3>계약 확인 필요</h3><span className="hint">숫자를 누르면 해당 목록으로 이동합니다</span></div>
+      <div className="stats">
+        {btn('soon', '만료 임박 고객사', w.soon.length, w.soon.length ? w.soon.slice(0, 2).map((x) => `${x.customer} D-${x.dday}`).join(' · ') : `종료 ${data.settings.expireSoon ?? 30}일 이내 없음`, () => openCustomers('soon'), 'warn')}
+        {btn('period', '이번 달 기간 외 접수', w.periodOut.length, `${month} 접수 · 유상(기간 외)`, () => openList({ verdict: 'paidPeriod', since: `${month}-01` }), 'bad')}
+        {btn('check', '판정 보류', w.check.length, '확인 필요 · 판정 없음', () => openList({ judgeCheck: true }))}
+        {btn('equip', '장비 등록 요청', w.equipReq.length, '장비 확인 필요', () => openList({ equipReq: true }), 'warn')}
+      </div>
+    </section>
   );
 }
 

@@ -78,6 +78,20 @@ export function slaLine(t: Ticket, s: Settings, asOf: string): string {
 }
 
 /** 요청 목록의 그 건으로 간다 */
+/** 요청 관리를 조건 하나로 연다(4단계) — 다른 빠른 조건은 모두 끄고 연다 */
+export function openList(p: Record<string, unknown>) {
+  save('filter', { status: '', dept: '', customer: '', q: '', late: false, blank: false, unchecked: false, noKind: false, paid: false, judgeCheck: false, equipReq: false, verdict: '', since: '', ...p });
+  save('sel', '');
+  location.hash = '/list';
+  window.scrollTo(0, 0);
+}
+/** 고객사 관리를 요약 카드 하나로 연다(4단계) — 한 번 읽고 지운다 */
+export function openCustomers(card: string) {
+  save('cust_card', card);
+  location.hash = '/customers';
+  window.scrollTo(0, 0);
+}
+
 export function openTicket(id: string) {
   save('sel', id);
   location.hash = '/list';

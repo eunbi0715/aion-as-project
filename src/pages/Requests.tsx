@@ -255,7 +255,7 @@ function Sec({ title, sum, open, children }: { title: string; sum?: string; open
   );
 }
 
-type Filter = { status: string; dept: string; customer: string; q: string; late: boolean; blank: boolean; unchecked?: boolean; noKind?: boolean; paid?: boolean; judgeCheck?: boolean; equipReq?: boolean };
+type Filter = { status: string; dept: string; customer: string; q: string; late: boolean; blank: boolean; unchecked?: boolean; noKind?: boolean; paid?: boolean; judgeCheck?: boolean; equipReq?: boolean; verdict?: string; since?: string };
 type Quick = 'late' | 'blank' | 'unchecked' | 'noKind' | 'paid' | 'judgeCheck' | 'equipReq';
 /** 한 쪽에 보이는 줄 수 — 기존 대장 천여 건을 가져와도 화면이 느려지지 않게 나눠 그린다 */
 export const PAGE = 50;
@@ -285,6 +285,7 @@ export function Requests() {
     const common = data.tickets.filter((t) =>
       (!f.dept || t.dept === f.dept || t.coDepts.includes(f.dept)) &&
       (!f.customer || t.customer === f.customer) &&
+      (!f.verdict || t.judge?.v === f.verdict) && (!f.since || t.date >= f.since) &&
       (!q || [t.no, t.customer, t.requester, t.content, t.kind, t.hw, t.sw, t.assignee, t.result].join(' ').toLowerCase().includes(q)));
     const quickOn = (Object.keys(quickOk) as Quick[]).filter((k) => f[k]);
     const base = common.filter((t) => quickOn.every((k) => quickOk[k](t)));          // 상태만 빼고 거른 것
@@ -352,6 +353,7 @@ export function Requests() {
           ))}
         </div>
       </section>
+      {(f.verdict || f.since) && <Notice tone="info">추가 조건: {f.verdict ? `판정 ${VERDICT_LABEL[f.verdict as Verdict] ?? f.verdict}` : ''}{f.verdict && f.since ? ' · ' : ''}{f.since ? `${f.since} 이후 접수` : ''} <button type="button" className="linkbtn" onClick={() => setFilter({ ...f, verdict: '', since: '' })}>조건 해제</button></Notice>}
       {f.noKind && rows.length > 0 && <Notice tone="info">‘구분’은 대장에서 가장 자주 빠지는 항목입니다. 요청내용 아래의 ‘구분 선택’에서 바로 선택하면 그 건은 이 목록에서 빠집니다.</Notice>}
       {rows.length === 0 ? <Notice tone="info">조건에 맞는 요청이 없습니다.</Notice> : (
         <section className="card card--table">

@@ -8,7 +8,8 @@ import { useStore } from '../lib/store';
 import { CopyButton, Field, Notice, Tip } from '../shell/ui';
 import { missing } from '../domain/as';
 import { quarterOf, quarterRange } from '../domain/kpi';
-import { LEDGER_EXTRA, ledgerHead, ledgerRows, toTsv } from '../domain/ledger';
+import { LEDGER_EXTRA, toTsv } from '../domain/ledger';
+import { JUDGE_COLS, judgeOn, ledgerHeadJ, ledgerRowsJ } from '../domain/notify';
 import { XLSX_TYPE, makeXlsx } from '../domain/xlsxWrite';
 import { useData } from '../useData';
 import { SaveAlert, downloadBytes } from './parts';
@@ -44,11 +45,12 @@ export function LedgerExport() {
   const [allCols, setAllCols] = useState(false);
   const range = rangeOf(mode, asOf, custom);
   const extra = data.settings.ledgerExtra;
-  const HEAD = ledgerHead(data.settings);
+  const judge = judgeOn(data.settings);   // 4단계: 판정 · 계약번호 · 품목코드 열(기본 끔). 끄면 ledgerRows 와 같다
+  const HEAD = ledgerHeadJ(data.settings);
   const [cust, setCust] = useStore('ledger_customer', '');
   // 7판: 고객사로 거를 때는 그 고객사의 요청만 넘긴다 — 한 줄의 값은 ledgerRows 그대로
   const scoped = useMemo(() => (cust ? { ...data, tickets: data.tickets.filter((t) => t.customer === cust) } : data), [data, cust]);
-  const rows = useMemo(() => ledgerRows(scoped, asOf, range.from, range.to, extra), [scoped, asOf, range.from, range.to, extra]);
+  const rows = useMemo(() => ledgerRowsJ(scoped, asOf, range.from, range.to, extra, judge), [scoped, asOf, range.from, range.to, extra, judge]);
   const inRange = useMemo(() => scoped.tickets.filter((t) => (!range.from || t.date >= range.from) && (!range.to || t.date <= range.to)), [scoped.tickets, range.from, range.to]);
   const byStatus = useMemo(() => { const o: Record<string, number> = {}; for (const r of rows) o[r[15]] = (o[r[15]] ?? 0) + 1; return o; }, [rows]);
   const blank = inRange.filter((t) => missing(t).length > 0).length;
@@ -74,6 +76,7 @@ export function LedgerExport() {
             <div className="row"><button type="button" className="btn" onClick={() => setRange({ from: '', to: '' })}>전체 기간</button></div>
           </div>
         )}
+        <label className="checkline" data-judge-cols><input type="checkbox" checked={judge} onChange={(e) => setData((d) => ({ ...d, settings: { ...d.settings, ledgerJudge: e.target.checked } }))} />판정 열 {JUDGE_COLS.length}개 포함 ({JUDGE_COLS.join(' · ')}) — 맨 오른쪽에 붙습니다. 끄면 기존 대장과 같은 양식입니다</label>
         <div className="form form--3"><Field label="고객사" hint="비우면 전체 고객사"><CustomerPick data={data} asOf={asOf} filter label="대장 고객사 필터" value={cust} onChange={(v) => setCust(v)} /></Field></div>
         <label className="checkline"><input type="checkbox" checked={extra} onChange={(e) => setData((d) => ({ ...d, settings: { ...d.settings, ledgerExtra: e.target.checked } }))} />추가 항목 {LEDGER_EXTRA.length}개 포함 ({LEDGER_EXTRA.join(' · ')})</label>
       </section>

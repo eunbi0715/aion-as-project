@@ -6,6 +6,7 @@ import { ResultCheck } from '../shell/ResultCheck';
 import { missing, slaOf, weekStart, type Ticket } from '../domain/as';
 import { kpiMet, kpiTarget, kpiValue, quarterLabel } from '../domain/kpi';
 import { polishChecks, polishPrompt, weekOf, weeklyText } from '../domain/report';
+import { byVerdict, weeklyJudgeText } from '../domain/notify';
 import { useData } from '../useData';
 import { kpiBarOf, openTicket } from './parts';
 
@@ -35,7 +36,8 @@ export function Weekly() {
   const [full, setFull] = useState(false);
   const w = useMemo(() => weekOf(data, from, asOf), [data, from, asOf]);
   const prev = useMemo(() => weekOf(data, addDays(from, -7), asOf), [data, from, asOf]);
-  const text = useMemo(() => weeklyText(w, data, asOf), [w, data, asOf]);
+  // 1~8번(weeklyText)은 그대로 두고, 4단계의 9 · 10번(판정별 접수 · 유상 공수)을 뒤에 붙인다
+  const text = useMemo(() => `${weeklyText(w, data, asOf)}\n\n${weeklyJudgeText(w)}`, [w, data, asOf]);
   const prompt = useMemo(() => polishPrompt(w, data, asOf), [w, data, asOf]);
   const checks = useMemo(() => polishChecks(w, data, asOf), [w, data, asOf]);
   const future = from > asOf;
@@ -83,6 +85,7 @@ export function Weekly() {
               <Pairs title="구분" rows={w.byKind} total={w.received.length} />
               <Pairs title="처리담당부서" rows={w.byDept} total={w.received.length} />
               <Pairs title="고객사" rows={w.byCustomer} total={w.received.length} />
+              <Pairs title="판정" rows={byVerdict(w.received)} total={w.received.length} />
             </div>
             {top && (
               <p className="infoline">

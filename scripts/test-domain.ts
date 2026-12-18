@@ -24,6 +24,7 @@ import { snap, SNAP_ON } from './snap/snap';
 import { AUTO_NO, addContract, addMonths, autoWarranties, blankContract, contractsOf, coverOf, custState, daysBetween, historyOf, overlapping, setSites, updateContract } from '../src/domain/contract';
 import { chosung, matchText } from '../src/domain/search';
 import { BULK_HEADS, apply4, dropHint, plan4, templateRows } from '../src/domain/bulk4';
+import { JUDGE_COLS, byVerdict, contractWatch, expiringCustomers, expiryMessage, ledgerHeadJ, ledgerRowsJ, paidThisYear, weeklyJudgeText } from '../src/domain/notify';
 import { changeVerdict, equipsOfTicket, fillJudges, judge, judgeTicket, snapshotOf } from '../src/domain/judge';
 
 let n = 0;
@@ -2305,6 +2306,68 @@ ok('7판 — AI 답변의 고객사 · 장비도 등록 목록과 맞추고, 맞
   const badEq = ans('한빛정밀', '가상 프린터 Z-1, 좌석 예약 키오스크 K-200');
   assert.deepEqual([fillFromExtract(badEq, d).hw, unmatchedOf(badEq, d)], ['좌석 예약 키오스크 K-200', [{ key: 'H/W', value: '가상 프린터 Z-1' }]]);
   assert.deepEqual(unmatchedOf(ans('한빛정밀', '해당 없음', '확인 필요'), d), []);
+});
+
+// ── 4단계: 현황 · 보고 반영 ─────────────────────────────────────────
+
+ok('4단계 — 만료 임박 목록 · 팀즈 메시지 글(고객사명 · 계약번호 · 종료일 · D-n · 영업담당)', () => {
+  const d = sampleData(BASE);
+  const list = expiringCustomers(d, BASE);
+  assert.deepEqual(list.map((x) => [x.customer, x.dday]), [['대성로지스', 20]]);
+  const msg = expiryMessage(list, BASE, d.settings.expireSoon);
+  assert.ok(msg.includes('대성로지스 (C-0002)') && msg.includes(list[0].no) && msg.includes('종료 ' + list[0].end) && msg.includes('D-20') && msg.includes('영업담당'));
+  assert.ok(expiryMessage([], BASE).includes('없습니다'));
+  // 기준을 늘리면 더 들어오고, 사용 안 함 고객사는 빠진다
+  const wide = { ...d, settings: { ...d.settings, expireSoon: 400 } };
+  assert.ok(expiringCustomers(wide, BASE).length > 1);
+  const off = { ...wide, master: { ...wide.master, customers: wide.master.customers.map((c) => ({ ...c, active: c.name !== '대성로지스' })) } };
+  assert.ok(!expiringCustomers(off, BASE).some((x) => x.customer === '대성로지스'));
+});
+
+ok('4단계 — 계약 확인 필요 숫자 · 연간 유상 전환 · 판정별 접수', () => {
+  const d = sampleData(BASE);
+  const w = contractWatch(d, BASE);
+  assert.equal(w.soon.length, 1);
+  assert.ok(w.periodOut.every((t) => t.date.startsWith('2026-12') && t.judge?.v === 'paidPeriod') && w.periodOut.length > 0);
+  assert.deepEqual([w.check.length, w.equipReq.length], [d.tickets.filter((t) => t.judge?.v === 'check').length, 0]);
+  const paid = paidThisYear(d, BASE);
+  assert.equal([...paid.values()].reduce((a, b) => a + b, 0), d.tickets.filter((t) => t.date.startsWith('2026') && (t.judge?.v === 'paidScope' || t.judge?.v === 'paidPeriod')).length);
+  assert.deepEqual(byVerdict(d.tickets).map(([k]) => k), ['무상(범위 내)', '유상(범위 외)', '유상(기간 외)', '확인 필요']);
+  assert.deepEqual(byVerdict([{ ...d.tickets[0], judge: undefined }]), [['확인 필요', 1]]);
+});
+
+ok('4단계 — 주간 보고: 1~8번은 그대로, 9 · 10번만 뒤에 붙는다', () => {
+  const d = sampleData(BASE);
+  const w = weekOf(d, '2026-11-30', BASE);
+  const extra = weeklyJudgeText(w);
+  assert.ok(extra.startsWith('9. 판정별 접수') && extra.includes('\n10. 계약 외(유상) 처리 공수 합계'));
+  assert.ok(!weeklyText(w, d, BASE).includes('9. 판정별'));            // 원래 글에는 없다(화면이 뒤에 잇는다)
+  // 유상 판정으로 끝낸 건의 공수만 센다
+  const done = { ...d, tickets: d.tickets.map((t) => (t.no === 'AS-2612-003' ? { ...t, status: 'done' as const, doneDate: '2026-12-02', hours: 2.5 } : t)) };
+  const w2 = weekOf(done, '2026-11-30', BASE);
+  assert.ok(weeklyJudgeText(w2).includes('공수 합계 2.5시간') && weeklyJudgeText(w2).includes('AS-2612-003 | 대성로지스 | 유상(범위 외) | 공수 2.5시간'), weeklyJudgeText(w2));
+});
+
+ok('4단계 — AS대장 판정 열: 끄면 기존과 같은 줄 · 같은 엑셀 파일, 켜면 맨 오른쪽에 3열', () => {
+  const d = sampleData(BASE);
+  for (const extra of [false, true]) {
+    assert.deepEqual(ledgerRowsJ(d, BASE, '', '', extra, false), ledgerRows(d, BASE, '', '', extra));
+    assert.deepEqual(ledgerHeadJ({ ...d.settings, ledgerExtra: extra }), ledgerHead({ ...d.settings, ledgerExtra: extra }));
+  }
+  const at = new Date(Date.UTC(2026, 11, 9));
+  assert.deepEqual(makeXlsx('AS대장', [ledgerHeadJ(d.settings), ...ledgerRowsJ(d, BASE)], at, { dateCols: [0, 16, 17] }), makeXlsx('AS대장', [ledgerHead(d.settings), ...ledgerRows(d, BASE)], at, { dateCols: [0, 16, 17] }));
+  assert.equal(d.settings.ledgerJudge, undefined);                       // 처음 값은 끔
+  const on = { ...d.settings, ledgerJudge: true };
+  assert.deepEqual(ledgerHeadJ(on).slice(-3), JUDGE_COLS);
+  assert.deepEqual(ledgerHeadJ(on).slice(0, 26), ledgerHead(on));
+  const rows = ledgerRowsJ(d, BASE, '', '', false, true);
+  const base = ledgerRows(d, BASE);
+  assert.ok(rows.every((r, i) => r.length === 29 && JSON.stringify(r.slice(0, 26)) === JSON.stringify(base[i])));
+  const k200 = rows.find((r) => r[8] === '좌석 예약 키오스크 K-200' && r[0] === '2026-10-30')!;
+  assert.deepEqual(k200.slice(-3), ['무상(범위 내)', 'MA-2026-001', 'H-KSK-001']);
+  // 판정 열이 붙은 파일을 다시 올려도 26개 항목은 그대로 읽힌다(판정 열은 읽지 않는다)
+  const p = parseLedgerTable([ledgerHeadJ(on), ...rows], emptyData());
+  assert.deepEqual([p.headerFound, p.rows.length], [true, rows.length]);
 });
 
 console.log(`시험 ${n}개 통과`);

@@ -14,7 +14,8 @@ import { AUTO_NO, CSTATUS_LABEL, CSTATUS_TONE, SCOPE_LABEL, addContract, blankCo
 import { matchText } from '../domain/search';
 import { useData } from '../useData';
 import { useMe } from '../me';
-import { SaveAlert, Sel } from './parts';
+import { SaveAlert, Sel, openList } from './parts';
+import { paidThisYear } from '../domain/notify';
 import { EquipModal, KIND_TXT, toList, type EquipEdit } from './EquipModal';
 import { BulkUpload } from './BulkUpload';
 
@@ -58,7 +59,7 @@ function CustomerList({ data, setData, asOf, missing }: { data: Data; setData: (
   const admin = useMe().role === 'admin';
   const m = withContractDefaults(data.master);
   const [q, setQ] = useState('');
-  const [card, setCard] = useState<Card>('');
+  const [card, setCard] = useState<Card>(() => { const v = load<string>('cust_card', ''); save('cust_card', ''); return (['', 'active', 'soon', 'off'].includes(v) ? v : '') as Card; });   // 대시보드에서 연 카드(한 번만)
   const [st, setSt] = useState<'' | CStatus>('');
   const [scope, setScope] = useState('');
   const [sol, setSol] = useState('');
@@ -70,13 +71,14 @@ function CustomerList({ data, setData, asOf, missing }: { data: Data; setData: (
   const [reqAdd, setReqAdd] = useState<{ id: string; name: string } | null>(null);   // 7판 — 등록 요청을 처리하며 추가
   const reqs = (data.master.custReqs ?? []).filter((r) => !r.done);
   const doneReq = (id: string, how: string) => setData((d) => ({ ...d, master: { ...d.master, custReqs: (d.master.custReqs ?? []).map((r) => (r.id === id ? { ...r, done: `${today()} ${how}` } : r)) } }));
+  const paidYear = useMemo(() => paidThisYear(data, asOf), [data, asOf]);
   const rows = useMemo(() => m.customers.map((c) => {
     const s = custState(data, c.id, asOf);
     const eqs = m.equips.filter((e) => e.customer === c.name && e.active !== false);
     const sols = new Set(eqs.map((e) => m.items.find((it) => it.code === e.item)?.solution).filter(Boolean) as string[]);
     const open = data.tickets.filter((t) => t.customer === c.name && t.status !== 'done').length;
-    return { c, s, eqs: eqs.length, sols, open };
-  }), [data, asOf]);   // eslint-disable-line react-hooks/exhaustive-deps
+    return { c, s, eqs: eqs.length, sols, open, paid: paidYear.get(c.name) ?? 0 };
+  }).sort((a, b) => Number(b.s.status === 'soon') - Number(a.s.status === 'soon') || (a.s.status === 'soon' ? (a.s.dday ?? 0) - (b.s.dday ?? 0) : 0)), [data, asOf]);   // 4단계: 만료 임박을 위로(남은 날이 적은 순), 나머지는 등록 순   // eslint-disable-line react-hooks/exhaustive-deps
   const base = rows.filter((r) => off || r.c.active !== false);
   const shown = base.filter((r) => CARD_OK[card](r.s.status) && (!st || r.s.status === st) && (!scope || r.s.scope.includes(scope as 'hw' | 'sw'))
     && (!sol || r.sols.has(sol)) && (!sales || r.c.sales === sales) && matchText(q, [r.c.name, ...r.c.aliases, r.c.code ?? '']));
@@ -134,9 +136,9 @@ function CustomerList({ data, setData, asOf, missing }: { data: Data; setData: (
       <section className="card" data-card="customers">
         <div className="tablewrap">
           <table className="tbl tbl--equip">
-            <thead><tr><th className="l">코드</th><th className="l">고객사명</th><th className="l">계약 상태</th><th className="l">유지보수 기간</th><th className="l">범위</th><th>설치장비</th><th>진행 중 요청</th></tr></thead>
+            <thead><tr><th className="l">코드</th><th className="l">고객사명</th><th className="l">계약 상태</th><th className="l">유지보수 기간</th><th className="l">범위</th><th>설치장비</th><th>진행 중 요청</th><th title={`${asOf.slice(0, 4)}년 접수 가운데 유상 판정 건`}>연간 유상 전환</th></tr></thead>
             <tbody>
-              {shown.map(({ c, s, eqs, open }) => (
+              {shown.map(({ c, s, eqs, open, paid }) => (
                 <tr key={c.id} data-cust={c.code}>
                   <td className="l">{c.code}</td>
                   <td className="l"><a className="eq__name" href={`#/customers/${c.id}`}>{c.name}</a>{c.active === false && <Badge>사용 안 함</Badge>}<span className="eq__sub">{c.aliases.join(', ') || ' '}</span></td>
@@ -145,9 +147,10 @@ function CustomerList({ data, setData, asOf, missing }: { data: Data; setData: (
                   <td className="l"><span className="row">{s.scope.length ? s.scope.map((k) => <Badge key={k} tone="blue">{SCOPE_LABEL[k]}</Badge>) : '—'}</span></td>
                   <td>{eqs}</td>
                   <td>{open ? <button type="button" className="btn btn--ghost btn--sm" aria-label={`${c.name} 진행 중 요청 ${open}건 보기`} onClick={() => openRequests(c.name)}>{open}건</button> : '—'}</td>
+                  <td data-paid-year>{paid ? <button type="button" className="btn btn--ghost btn--sm" aria-label={`${c.name} 올해 유상 판정 ${paid}건 보기`} onClick={() => openList({ customer: c.name, paid: true, since: `${asOf.slice(0, 4)}-01-01` })}>{paid}건</button> : '—'}</td>
                 </tr>
               ))}
-              {shown.length === 0 && <tr><td colSpan={7} className="l hint">{m.customers.length ? '조건에 맞는 고객사가 없습니다.' : '등록된 고객사가 없습니다. ‘고객사 추가’로 등록합니다.'}</td></tr>}
+              {shown.length === 0 && <tr><td colSpan={8} className="l hint">{m.customers.length ? '조건에 맞는 고객사가 없습니다.' : '등록된 고객사가 없습니다. ‘고객사 추가’로 등록합니다.'}</td></tr>}
             </tbody>
           </table>
         </div>
