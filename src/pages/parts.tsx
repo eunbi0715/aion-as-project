@@ -1,7 +1,11 @@
 // 여러 화면이 함께 쓰는 조각 — 상태 · 기한 표시, 고르는 칸, 접수 칸 묶음.
 import { useState } from 'react';
 import { save } from '../lib/store';
-import { equipsFor, guessKind } from '../domain/master';
+import { guessKind } from '../domain/master';
+import { itemLabel } from '../domain/items';
+import { contractsOf, covers, inPeriod } from '../domain/contract';
+import { VERDICT_LABEL, VERDICT_TONE, type JudgeOut, type Verdict } from '../domain/judge';
+import { CustomerPick } from './CustomerPick';
 import { Badge, ChoiceGroup, Field, Notice } from '../shell/ui';
 import { HW_NONE, LEDGER_DELAY, STATUS_LABEL, TYPES, URGENCY_LABEL, isYmd, joinEquip, ledgerVals, slaFor, slaOf, splitEquip, urgency, type Data, type Equip, type Settings, type Status, type Ticket, type Urgency } from '../domain/as';
 import type { Kpi } from '../domain/kpi';
@@ -90,25 +94,27 @@ export function Sel({ value, onChange, options, empty = '선택', label }: { val
   );
 }
 
-/** 장비를 선택하면 비어 있는 ‘구분’을 지난 요청에서 짐작해 채운다(6차) */
+/** 장비를 선택하면 비어 있는 ‘구분’ · 위치 · 상세위치를 채운다 — 구분은 품목의 솔루션 구분, 없으면 지난 요청에서 짐작(6차) */
 export function useEquipSet(t: Ticket, set: (p: Partial<Ticket>) => void, data: Data) {
   return (p: Partial<Ticket>) => {
     const next = { ...t, ...p };
     if (!next.kind.trim() && (p.hw !== undefined || p.sw !== undefined)) {
-      const k = guessKind(data, [...splitEquip(next.hw), ...splitEquip(next.sw)]);
+      const names = [...splitEquip(next.hw), ...splitEquip(next.sw)];
+      const fromItem = names.map((n) => data.master.equips.find((e) => e.customer === next.customer && e.name === n)).map((e) => data.master.items?.find((it) => it.code === e?.item)?.solution ?? '').find((x) => x && data.master.kinds.includes(x));
+      const k = fromItem || guessKind(data, names);
       if (k) p = { ...p, kind: k };
     }
     set(p);
   };
 }
 
-/** 6차 — 접수 때 사람이 꼭 적는 칸(고객사 · 요청자 · 요청유형 · 요청 경로 · 우선순위 · 요청내용) */
-export function CoreFields({ t, set, data }: { t: Ticket; set: (p: Partial<Ticket>) => void; data: Data }) {
+/** 6차 — 접수 때 사람이 꼭 적는 칸(고객사 · 요청자 · 요청유형 · 요청 경로 · 우선순위 · 요청내용). 7판: 고객사는 검색형 선택 */
+export function CoreFields({ t, set, data, asOf, onRequest }: { t: Ticket; set: (p: Partial<Ticket>) => void; data: Data; asOf?: string; onRequest?: (name: string) => void }) {
   const m = data.master;
   return (
     <>
       <div className="form form--2">
-        <Field label="고객사 *"><Sel label="고객사" value={t.customer} options={m.customers.filter((c) => c.active !== false).map((c) => c.name)} onChange={(v) => set({ customer: v, hw: '', sw: '' })} /></Field>
+        <Field label="고객사 *"><CustomerPick data={data} asOf={asOf || t.date} value={t.customer} site={t.site} onRequest={onRequest} onChange={(name, site) => set(name === t.customer ? { site } : { customer: name, site, hw: '', sw: '' })} /></Field>
         <Field label="요청자 *"><input className="input" value={t.requester} aria-label="요청자" placeholder="부서 · 직함 (연락처는 입력하지 않음)" onChange={(e) => set({ requester: e.target.value })} /></Field>
       </div>
       {/* 1안: 요청유형 · 우선순위 · 요청 경로는 버튼 그룹. 값 목록은 기존 select 와 같은 원천(TYPES · 설정 우선순위 · 설정 > 선택 항목의 요청 경로) */}
@@ -125,13 +131,11 @@ export function CoreFields({ t, set, data }: { t: Ticket; set: (p: Partial<Ticke
 /** 6차 — 나중에 채워도 되는 칸(장비 · 구분 · 위치 · 기한 · 접수일 · 접수자 · 이관자) */
 export function MoreFields({ t, set, data }: { t: Ticket; set: (p: Partial<Ticket>) => void; data: Data }) {
   const m = data.master;
-  const eq = (k: 'hw' | 'sw') => equipsFor(m, t.customer, k);
   const people = m.people.filter((p) => p.active !== false).map((p) => p.name);
   const setE = useEquipSet(t, set, data);
   return (
     <>
-      <HwPick t={t} set={setE} options={eq('hw')} />
-      <EquipPick kind="sw" t={t} set={setE} options={eq('sw')} />
+      <EquipChips t={t} set={setE} data={data} />
       <div className="form">
         <Field label="구분 (장비 선택 시 자동)" hint="배정할 때 필수"><Sel label="구분" value={t.kind} options={m.kinds} onChange={(v) => set({ kind: v })} /></Field>
         <Field label="위치"><input className="input" value={t.location} onChange={(e) => set({ location: e.target.value })} /></Field>
@@ -146,49 +150,100 @@ export function MoreFields({ t, set, data }: { t: Ticket; set: (p: Partial<Ticke
 }
 
 /** 접수 칸 전체 — 요청 상세의 ‘접수 내용’이 쓴다 */
-export function IntakeFields({ t, set, data }: { t: Ticket; set: (p: Partial<Ticket>) => void; data: Data }) {
-  return <><CoreFields t={t} set={set} data={data} /><MoreFields t={t} set={set} data={data} /></>;
+export function IntakeFields({ t, set, data, asOf }: { t: Ticket; set: (p: Partial<Ticket>) => void; data: Data; asOf?: string }) {
+  return <><CoreFields t={t} set={set} data={data} asOf={asOf} /><MoreFields t={t} set={set} data={data} /></>;
 }
 
-/** H/W 는 여러 대를 고를 수 있다 — 기준 정보의 장비에서 고르고, 목록에 없으면 직접 쓴다. 대장에는 쉼표로 이어 한 칸에 나간다. */
-export const HwPick = (p: { t: Ticket; set: (p: Partial<Ticket>) => void; options: Equip[] }) => <EquipPick kind="hw" {...p} />;
+/** 그 고객사(사업장을 골랐으면 그 사업장 + 사업장 미지정)의 사용 중인 설치장비 */
+export function equipsOfSite(data: Data, customer: string, site = ''): Equip[] {
+  return data.master.equips.filter((e) => e.customer === customer && e.active !== false && (!site || !e.site || e.site === site));
+}
+/** 접수일에 유효한 계약이 있는데 그 장비를 덮는 계약이 없으면 ‘범위 외’ */
+function outOfScope(data: Data, customer: string, date: string, e: Equip): boolean {
+  const c = data.master.customers.find((x) => x.name === customer);
+  if (!c) return false;
+  const active = contractsOf(data, c.id).filter((k) => inPeriod(k, date));
+  return active.length > 0 && !active.some((k) => covers(k, e));
+}
 
-const PICK_TEXT = {
-  hw: { label: 'H/W', hint: '여러 대면 모두 선택 · 완료 시 필수', none: '이 고객사에 등록된 H/W 가 없습니다. 아래에 직접 입력하거나 ‘기준 정보’에 등록해 주세요.', ph: '목록에 없는 장비는 직접 입력합니다 (여러 대면 쉼표로)', picked: (n: number) => `선택한 장비 ${n}대 · AS대장에는 쉼표로 이어 한 항목에 나갑니다` },
-  sw: { label: 'S/W', hint: '이름 + 버전', none: '이 고객사에 등록된 S/W 가 없습니다. ‘기준 정보’에 이름과 버전을 함께 입력한 값(예: 좌석예약 관리자 웹 2.1)으로 등록하면 여기서 선택합니다.', ph: '목록에 없는 S/W 는 직접 입력합니다 (이름과 버전을 함께, 여러 개면 쉼표로)', picked: (n: number) => `선택한 S/W ${n}개 · AS대장에는 쉼표로 이어 한 항목에 나갑니다` },
-};
-
-/** 장비 선택(H/W · S/W 공통, 4차부터 S/W 도 여러 개). 기준 정보에서 고르고, 목록에 없으면 직접 쓴다. */
-export function EquipPick({ kind, t, set, options }: { kind: 'hw' | 'sw'; t: Ticket; set: (p: Partial<Ticket>) => void; options: Equip[] }) {
-  const [txt, setTxt] = useState('');
-  const T = PICK_TEXT[kind];
-  const picked = splitEquip(t[kind]);
-  const known = options.map((e) => e.name);
-  const all = [...known, ...picked.filter((p) => !known.includes(p) && p !== HW_NONE)];
-  const toggle = (name: string, on: boolean) => {
-    const e = options.find((x) => x.name === name);
-    // 첫 H/W 를 고를 때만 위치를 채운다(적어 둔 위치는 건드리지 않는다). S/W 는 위치를 채우지 않는다.
-    const place = kind === 'hw' && on && e ? { ...(!t.location ? { location: e.location } : {}), ...(!t.detail ? { detail: e.detail } : {}) } : {};
-    const rest = picked.filter((x) => x !== HW_NONE);
-    set({ [kind]: joinEquip(on ? [...rest, name] : rest.filter((x) => x !== name)), ...place });
+/**
+ * 7판 장비 선택 — 그 고객사(· 사업장)의 설치장비만 칩으로 고른다(직접 입력 없음). 칩: ‘품목코드 품명 · 위치’.
+ * 목록에 없는 장비는 ‘등록 요청’(품명 · 위치 메모)만 — 요청에 ‘장비 확인 필요’가 붙고, 장비 관리의 등록 요청 목록에 보인다.
+ * 요청과 AS대장에는 지금처럼 장비 이름(쉼표로 이은 글)이 들어간다.
+ */
+export function EquipChips({ t, set, data }: { t: Ticket; set: (p: Partial<Ticket>) => void; data: Data }) {
+  const [req, setReq] = useState<{ name: string; place: string } | null>(null);
+  const items = data.master.items ?? [];
+  const list = t.customer ? equipsOfSite(data, t.customer, t.site) : [];
+  const none = splitEquip(t.hw).includes(HW_NONE);
+  const toggle = (e: Equip, on: boolean) => {
+    const cur = splitEquip(t[e.kind]).filter((x) => x !== HW_NONE);
+    const place = on ? { ...(!t.location && e.location ? { location: e.location } : {}), ...(!t.detail && e.detail ? { detail: e.detail } : {}) } : {};
+    set({ [e.kind]: joinEquip(on ? [...cur, e.name] : cur.filter((x) => x !== e.name)), ...place });
   };
-  const add = () => { const names = splitEquip(txt).filter((x) => x !== HW_NONE); if (names.length) set({ [kind]: joinEquip([...picked.filter((x) => x !== HW_NONE), ...names]) }); setTxt(''); };
-  const none = kind === 'hw' && picked.includes(HW_NONE);
+  const drop = (kind: 'hw' | 'sw', name: string) => set({ [kind]: joinEquip(splitEquip(t[kind]).filter((x) => x !== name)) });
+  const group = (kind: 'hw' | 'sw') => {
+    const picked = splitEquip(t[kind]).filter((x) => x !== HW_NONE);
+    const eqs = list.filter((e) => e.kind === kind);
+    const stray = picked.filter((n) => !eqs.some((e) => e.name === n));
+    return (
+      <div className="field" data-field={kind}>
+        <span className="field__label">{kind === 'hw' ? 'H/W' : 'S/W'} <span className="hint">{kind === 'hw' ? '여러 대면 모두 선택 · 완료 시 필수' : '설치 버전은 장비 관리 · 고객사 관리에서'}</span></span>
+        <div className="row eqchips" role="group" aria-label={kind === 'hw' ? 'H/W' : 'S/W'}>
+          {eqs.map((e) => {
+            const it = items.find((x) => x.code === e.item);
+            const on = picked.includes(e.name);
+            const out = outOfScope(data, t.customer, t.date, e);
+            return (
+              <button key={e.id} type="button" className={'eqchip' + (on ? ' is-on' : '')} aria-pressed={on} title={e.name} data-equip-chip={e.name} disabled={kind === 'hw' && none} onClick={() => toggle(e, !on)}>
+                <span className="eqchip__code">{e.item || '품목 미연결'}</span>
+                <span>{it ? itemLabel(it) : e.name}{[e.location, e.detail].filter(Boolean).length ? ` · ${[e.location, e.detail].filter(Boolean).join(' ')}` : ''}</span>
+                {out && <Badge tone="warn">범위 외</Badge>}
+              </button>
+            );
+          })}
+          {stray.map((n) => <button key={n} type="button" className="eqchip is-on" aria-pressed title="기준 정보에 없는 이름 — 누르면 뺍니다" onClick={() => drop(kind, n)}><span>{n}</span><Badge>기준에 없음</Badge></button>)}
+          {eqs.length === 0 && stray.length === 0 && <span className="hint">{t.customer ? `이 고객사${t.site ? '(사업장)' : ''}에 등록된 ${kind === 'hw' ? 'H/W' : 'S/W'}가 없습니다.` : '고객사를 먼저 선택하면 그 고객사의 장비가 보입니다.'}</span>}
+          {kind === 'hw' && <label className="checkline checkline--none"><input type="checkbox" checked={none} onChange={(e) => set({ hw: e.target.checked ? HW_NONE : '' })} />{HW_NONE} <span className="hint">(장비와 무관)</span></label>}
+        </div>
+      </div>
+    );
+  };
   return (
-    <div className="field" data-field={kind}>
-      <span className="field__label">{T.label} <span className="hint">{kind === 'hw' && t.ledgerFixed ? '여러 대면 모두 선택' : T.hint}</span></span>
-      <div className="row" role="group" aria-label={T.label}>
-        {all.map((name) => (
-          <label key={name} className="checkline"><input type="checkbox" checked={picked.includes(name)} onChange={(e) => toggle(name, e.target.checked)} />{name}{known.includes(name) ? '' : ' (기준에 없음)'}</label>
-        ))}
-        {all.length === 0 && <span className="hint">{t.customer ? T.none : `고객사를 먼저 선택하면 그 고객사의 ${T.label} 가 보입니다.`}</span>}
-        {kind === 'hw' && <label className="checkline checkline--none"><input type="checkbox" checked={none} onChange={(e) => set({ hw: e.target.checked ? HW_NONE : '' })} />{HW_NONE} <span className="hint">(장비와 무관)</span></label>}
-      </div>
-      <div className="row">
-        <input className="input" style={{ flex: 1, minWidth: 160 }} value={txt} disabled={none} aria-label={`${T.label} 직접 입력`} placeholder={T.ph} onChange={(e) => setTxt(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } }} />
-        <button type="button" className="btn btn--sm" disabled={!txt.trim()} onClick={add}>{T.label} 추가</button>
-      </div>
-      {picked.length > 0 && !none && <span className="field__hint">{T.picked(picked.length)}: {picked.join(', ')}</span>}
+    <div className="stack stack--tight" data-equip-chips>
+      {group('hw')}
+      {group('sw')}
+      {t.equipReq ? (
+        <p className="infoline" data-equip-req><Badge tone="warn">장비 확인 필요</Badge> 등록 요청: {t.equipReq} <button type="button" className="linkbtn" onClick={() => set({ equipReq: '' })}>요청 취소</button></p>
+      ) : req ? (
+        <div className="row" data-equip-req-form>
+          <input className="input" style={{ flex: 1, minWidth: 140 }} value={req.name} aria-label="요청할 장비 품명" placeholder="품명 (예: 키오스크 3층)" onChange={(e) => setReq({ ...req, name: e.target.value })} />
+          <input className="input" style={{ flex: 1, minWidth: 120 }} value={req.place} aria-label="요청할 장비 위치" placeholder="위치 메모" onChange={(e) => setReq({ ...req, place: e.target.value })} />
+          <button type="button" className="btn btn--sm" disabled={!req.name.trim() || !t.customer} onClick={() => { set({ equipReq: [req.name.trim(), req.place.trim()].filter(Boolean).join(' · ') }); setReq(null); }}>요청</button>
+          <button type="button" className="btn btn--ghost btn--sm" onClick={() => setReq(null)}>취소</button>
+        </div>
+      ) : (
+        <div className="row"><button type="button" className="btn btn--ghost btn--sm" disabled={!t.customer} data-equip-request onClick={() => setReq({ name: '', place: '' })}>목록에 없는 장비 등록 요청</button><span className="hint">관리자가 장비를 등록하면 이 요청에서 선택합니다.</span></div>
+      )}
+    </div>
+  );
+}
+
+/** 판정 배지 — 근거 계약번호를 함께 */
+export function VerdictBadge({ v }: { v?: Verdict }) {
+  return v ? <Badge tone={VERDICT_TONE[v]}>{VERDICT_LABEL[v]}</Badge> : <Badge>판정 없음</Badge>;
+}
+const BANNER_TONE: Record<Verdict, 'ok' | 'warn' | 'bad' | 'info'> = { free: 'ok', paidScope: 'warn', paidPeriod: 'bad', check: 'info' };
+/** 유지보수 판정 배너 — 무상 초록 / 유상 범위 외 주황 / 유상 기간 외 빨강 / 확인 필요 회색. 접수를 막지 않는다 */
+export function JudgeBanner({ r }: { r: JudgeOut }) {
+  const k = r.contract;
+  return (
+    <div data-judge={r.verdict}>
+      <Notice tone={BANNER_TONE[r.verdict]}>
+        <strong>유지보수 판정: {VERDICT_LABEL[r.verdict]}</strong>
+        {k && <> · 근거 {k.no} (~{k.end}{r.soon && r.dday != null ? `, D-${r.dday} 만료 임박` : ''})</>}
+        <br />{r.why}{r.verdict === 'paidScope' || r.verdict === 'paidPeriod' ? ' 유상 대상일 수 있습니다 — 접수는 그대로 진행합니다.' : ''}
+      </Notice>
     </div>
   );
 }

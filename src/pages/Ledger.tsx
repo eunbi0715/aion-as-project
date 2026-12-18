@@ -12,6 +12,7 @@ import { LEDGER_EXTRA, ledgerHead, ledgerRows, toTsv } from '../domain/ledger';
 import { XLSX_TYPE, makeXlsx } from '../domain/xlsxWrite';
 import { useData } from '../useData';
 import { SaveAlert, downloadBytes } from './parts';
+import { CustomerPick } from './CustomerPick';
 
 /** 미리보기 — 처음 5줄 · 8개 항목(전체 항목 보기로 26개 모두) */
 const SHOW = 5;
@@ -44,13 +45,16 @@ export function LedgerExport() {
   const range = rangeOf(mode, asOf, custom);
   const extra = data.settings.ledgerExtra;
   const HEAD = ledgerHead(data.settings);
-  const rows = useMemo(() => ledgerRows(data, asOf, range.from, range.to, extra), [data, asOf, range.from, range.to, extra]);
-  const inRange = useMemo(() => data.tickets.filter((t) => (!range.from || t.date >= range.from) && (!range.to || t.date <= range.to)), [data.tickets, range.from, range.to]);
+  const [cust, setCust] = useStore('ledger_customer', '');
+  // 7판: 고객사로 거를 때는 그 고객사의 요청만 넘긴다 — 한 줄의 값은 ledgerRows 그대로
+  const scoped = useMemo(() => (cust ? { ...data, tickets: data.tickets.filter((t) => t.customer === cust) } : data), [data, cust]);
+  const rows = useMemo(() => ledgerRows(scoped, asOf, range.from, range.to, extra), [scoped, asOf, range.from, range.to, extra]);
+  const inRange = useMemo(() => scoped.tickets.filter((t) => (!range.from || t.date >= range.from) && (!range.to || t.date <= range.to)), [scoped.tickets, range.from, range.to]);
   const byStatus = useMemo(() => { const o: Record<string, number> = {}; for (const r of rows) o[r[15]] = (o[r[15]] ?? 0) + 1; return o; }, [rows]);
   const blank = inRange.filter((t) => missing(t).length > 0).length;
   const cols = allCols ? HEAD.map((_, i) => i) : BRIEF;
   const from = range.from || '처음', to = range.to || asOf;
-  const name = `AS대장_${from}_${to}`;
+  const name = `AS대장_${cust ? cust + '_' : ''}${from}_${to}`;
   const xlsx = () => downloadBytes(name + '.xlsx', makeXlsx('AS대장', [HEAD, ...rows], new Date(), { dateCols: DATE_COLS }), XLSX_TYPE);
 
   return (
@@ -70,6 +74,7 @@ export function LedgerExport() {
             <div className="row"><button type="button" className="btn" onClick={() => setRange({ from: '', to: '' })}>전체 기간</button></div>
           </div>
         )}
+        <div className="form form--3"><Field label="고객사" hint="비우면 전체 고객사"><CustomerPick data={data} asOf={asOf} filter label="대장 고객사 필터" value={cust} onChange={(v) => setCust(v)} /></Field></div>
         <label className="checkline"><input type="checkbox" checked={extra} onChange={(e) => setData((d) => ({ ...d, settings: { ...d.settings, ledgerExtra: e.target.checked } }))} />추가 항목 {LEDGER_EXTRA.length}개 포함 ({LEDGER_EXTRA.join(' · ')})</label>
       </section>
 

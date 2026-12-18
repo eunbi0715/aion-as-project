@@ -67,6 +67,9 @@ function CustomerList({ data, setData, asOf, missing }: { data: Data; setData: (
   const [add, setAdd] = useState(false);
   const [merge, setMerge] = useState(false);
   const [bulk, setBulk] = useState(false);
+  const [reqAdd, setReqAdd] = useState<{ id: string; name: string } | null>(null);   // 7판 — 등록 요청을 처리하며 추가
+  const reqs = (data.master.custReqs ?? []).filter((r) => !r.done);
+  const doneReq = (id: string, how: string) => setData((d) => ({ ...d, master: { ...d.master, custReqs: (d.master.custReqs ?? []).map((r) => (r.id === id ? { ...r, done: `${today()} ${how}` } : r)) } }));
   const rows = useMemo(() => m.customers.map((c) => {
     const s = custState(data, c.id, asOf);
     const eqs = m.equips.filter((e) => e.customer === c.name && e.active !== false);
@@ -92,6 +95,26 @@ function CustomerList({ data, setData, asOf, missing }: { data: Data; setData: (
           <button type="button" className="btn btn--pri" onClick={() => setAdd(true)}><SquarePlus size={16} strokeWidth={1.7} aria-hidden="true" />고객사 추가</button>
         </span>} />
       {missing && <Notice tone="warn">찾는 고객사가 없습니다. 병합되었거나 삭제되었을 수 있습니다.</Notice>}
+      {reqs.length > 0 && (
+        <section className="card" data-card="cust-requests">
+          <div className="card__head"><h3>신규 고객사 등록 요청 <span className="count">{reqs.length}</span></h3><span className="hint">신규 접수에서 목록에 없는 고객사를 요청했습니다.{admin ? ' 등록하거나, 이미 있는 고객사면 처리 완료로 닫습니다.' : ' 관리자가 처리합니다.'}</span></div>
+          <div className="tablewrap">
+            <table className="tbl">
+              <thead><tr><th className="l">요청한 이름</th><th className="l">요청내용 메모</th><th className="l">요청일 · 요청자</th><th className="l">처리</th></tr></thead>
+              <tbody>
+                {reqs.map((r) => (
+                  <tr key={r.id} data-cust-req={r.name}>
+                    <td className="l"><strong>{r.name}</strong>{similarCustomers(r.name, m.customers).length > 0 && <span className="hint"> · 비슷한 고객사: {similarCustomers(r.name, m.customers).join(', ')}</span>}</td>
+                    <td className="l wrapcell">{r.memo || '-'}</td>
+                    <td className="l nowrap">{r.at} · {r.by || '-'}</td>
+                    <td className="l">{admin ? <span className="row"><button type="button" className="btn btn--sm btn--pri" onClick={() => setReqAdd({ id: r.id, name: r.name })}>등록</button><ConfirmButton className="btn btn--sm" label="처리 완료" confirm="다시 누르면 닫습니다" onConfirm={() => doneReq(r.id, '처리 완료')} /></span> : <Badge tone="warn">대기</Badge>}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
       <div className="stats" data-card="cust-stats">
         {cardBtn('', '전체')}
         {cardBtn('active', '유지보수 중')}
@@ -129,6 +152,7 @@ function CustomerList({ data, setData, asOf, missing }: { data: Data; setData: (
           </table>
         </div>
       </section>
+      {reqAdd && <CustomerModal data={data} initName={reqAdd.name} onClose={() => setReqAdd(null)} apply={(d, newId) => { setData({ ...d, master: { ...d.master, custReqs: (d.master.custReqs ?? []).map((r) => (r.id === reqAdd.id ? { ...r, done: `${today()} 등록` } : r)) } }); if (newId) location.hash = `/customers/${newId}`; }} />}
       {add && <CustomerModal data={data} onClose={() => setAdd(false)} apply={(d, newId) => { setData(d); if (newId) location.hash = `/customers/${newId}`; }} />}
       {merge && <MergeModal data={data} onClose={() => setMerge(false)} apply={(d) => setData(d)} />}
       <Modal open={bulk} wide onClose={() => setBulk(false)} title="엑셀로 일괄 등록" lead="양식을 받아 작성한 뒤 올리면, 확인 화면을 거쳐 한 번에 등록합니다.">
@@ -292,9 +316,9 @@ function CustomerDetail({ data, setData, asOf, c }: { data: Data; setData: (d: D
 }
 
 /** 고객사 추가 · 편집 — 이름을 바꾸면 요청 기록도 함께 바뀐다(rename 그대로). 같은 이름은 막고, 비슷한 이름은 알린다 */
-function CustomerModal({ data, cur, onClose, apply }: { data: Data; cur?: Customer; onClose: () => void; apply: (d: Data, newId?: string) => void }) {
+function CustomerModal({ data, cur, initName, onClose, apply }: { data: Data; cur?: Customer; initName?: string; onClose: () => void; apply: (d: Data, newId?: string) => void }) {
   const m = withContractDefaults(data.master);
-  const init = { name: cur?.name ?? '', aliases: cur?.aliases.join(', ') ?? '', domains: cur?.domains?.join(', ') ?? '', bizNo: cur?.bizNo ?? '', sales: cur?.sales ?? '', contactDept: cur?.contactDept ?? '', contactTitle: cur?.contactTitle ?? '', memo: cur?.memo ?? '', active: cur?.active !== false };
+  const init = { name: cur?.name ?? initName ?? '', aliases: cur?.aliases.join(', ') ?? '', domains: cur?.domains?.join(', ') ?? '', bizNo: cur?.bizNo ?? '', sales: cur?.sales ?? '', contactDept: cur?.contactDept ?? '', contactTitle: cur?.contactTitle ?? '', memo: cur?.memo ?? '', active: cur?.active !== false };
   const [f, setF] = useState(init);
   const [err, setErr] = useState('');
   const name = f.name.trim();

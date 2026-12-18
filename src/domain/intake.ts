@@ -1,7 +1,7 @@
 // 메일 · 문자로 온 요청 글에서 접수 항목을 뽑는 AI 요청문과, AI 가 돌려준 결과의 검증 규칙.
 // AI 는 글에서 값을 옮겨 적는 일만 맡고, 기준 정보에 있는 이름인지 · 지어낸 값이 없는지는 규칙으로 확인한다.
 import type { Check } from '../lib/harness';
-import { TYPES, isYmd, joinEquip, slaFor, splitEquip, type Data, type Ticket } from './as';
+import { HW_NONE, TYPES, isYmd, joinEquip, slaFor, splitEquip, type Data, type Ticket } from './as';
 import { resolve } from './ledger';
 
 export const EXTRACT_KEYS = ['접수일', '고객사', '요청자', '요청내용', '위치', '상세위치', '요청 경로', '구분', 'H/W', 'S/W', '요청유형', '우선순위'];
@@ -142,4 +142,25 @@ export function extractChecks(raw: string, data: Data, today: string): Check[] {
     { id: 'guess', label: '짐작한 표현(추정 · 아마 · ~것 같)이 없다', test: (t) => !/추정|아마도?\s|것\s?같|듯합니다|듯하다|로 보입니다/.test(t), fix: `짐작한 문장을 지우고, 원문에서 알 수 없는 값은 ‘${UNSURE}’이라고 적어줘.` },
     { id: 'unsure', label: `‘${UNSURE} 목록’이 있다`, test: (t) => t.replace(/\s/g, '').includes(UNSURE.replace(/\s/g, '') + '목록'), fix: `맨 끝에 ‘${UNSURE} 목록’ 제목을 쓰고 이유를 한 줄씩 적어줘. 없으면 ‘${NONE}’이라고 적어줘.` },
   ];
+}
+
+/**
+ * 7판 — AI 답변의 고객사 · H/W · S/W 가운데 등록 목록과 맞추지 못한 값(fillFromExtract 가 빈칸으로 둔 것).
+ * 화면이 ‘매칭 실패 — 빈칸으로 두었습니다’로 알린다. ‘해당 없음’ · ‘확인 필요’ · ‘없음’은 세지 않는다
+ */
+export function unmatchedOf(text: string, data: Data): { key: string; value: string }[] {
+  const r = parseExtract(text);
+  const f = fillFromExtract(text, data);
+  const out: { key: string; value: string }[] = [];
+  const v = (k: string) => (blank(r[k]) ? '' : r[k].trim());
+  if (v('고객사') && !f.customer) out.push({ key: '고객사', value: v('고객사') });
+  for (const [k, kind] of [['H/W', 'hw'], ['S/W', 'sw']] as const) {
+    const got = splitEquip(f[kind] ?? '');
+    for (const name of splitEquip(v(k))) {
+      if (name === HW_NONE) continue;
+      const hit = data.master.equips.find((e) => e.customer === f.customer && e.kind === kind && got.includes(e.name) && (e.name === name || resolve(name, [e])));
+      if (!hit) out.push({ key: k, value: name });
+    }
+  }
+  return out;
 }

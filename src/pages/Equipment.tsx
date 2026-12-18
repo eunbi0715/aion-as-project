@@ -7,7 +7,7 @@ import { type Data, type Item, type VersionLog } from '../domain/as';
 import { addItem, itemLabel, itemPrefix, itemStats, nextCode, removeItem, resolveReview, sameItem, updateItem, withMasterDefaults } from '../domain/items';
 import { useData } from '../useData';
 import { useMe } from '../me';
-import { SaveAlert, Sel } from './parts';
+import { SaveAlert, Sel, openTicket } from './parts';
 import { KIND_TXT } from './EquipModal';
 import { BulkUpload } from './BulkUpload';
 
@@ -30,6 +30,7 @@ export function Equipment() {
   const rows = m.items.filter((it) =>
     (kind === 'all' || it.kind === kind) && (!fam || it.family === fam) && (use === 'all' || (use === 'on') === it.active)
     && (!word || [it.code, it.name, it.model, it.maker, it.solution, ...it.aliases].join(' ').toLowerCase().includes(word)));
+  const eqReqs = data.tickets.filter((t) => t.equipReq?.trim());   // 7판 — 접수에서 남긴 장비 등록 요청
   const byKind = (k: 'hw' | 'sw') => m.items.filter((it) => it.kind === k).length;
 
   return (
@@ -62,6 +63,31 @@ export function Equipment() {
                         </select>
                       </td>
                       <td className="l">{admin && <button type="button" className="btn btn--sm" onClick={() => setData((d) => resolveReview(d, r.equip, to))}>적용</button>}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+
+      {eqReqs.length > 0 && (
+        <section className="card" data-card="equip-requests">
+          <div className="card__head"><h3>장비 등록 요청 <span className="count">{eqReqs.length}</span></h3><span className="hint">접수 때 목록에 없던 장비입니다. 고객사 관리의 설치장비에 등록한 뒤, 요청에서 장비를 선택하고 처리 완료로 닫습니다.</span></div>
+          <div className="tablewrap">
+            <table className="tbl">
+              <thead><tr><th className="l">접수번호</th><th className="l">고객사</th><th className="l">요청한 장비 (품명 · 위치)</th><th className="l">접수일</th><th className="l">처리</th></tr></thead>
+              <tbody>
+                {eqReqs.map((t) => {
+                  const c = m.customers.find((x) => x.name === t.customer);
+                  return (
+                    <tr key={t.id} data-equip-req={t.no}>
+                      <td className="l"><button type="button" className="linkbtn" onClick={() => openTicket(t.id)}>{t.no}</button></td>
+                      <td className="l">{c ? <a href={`#/customers/${c.id}`}>{t.customer}</a> : t.customer}</td>
+                      <td className="l wrapcell"><Badge tone="warn">장비 확인 필요</Badge> {t.equipReq}</td>
+                      <td className="l nowrap">{t.date}</td>
+                      <td className="l">{admin && <ConfirmButton className="btn btn--sm" label="처리 완료" confirm="다시 누르면 요청을 닫습니다" onConfirm={() => setData((d) => ({ ...d, tickets: d.tickets.map((x) => (x.id === t.id ? { ...x, equipReq: '', logs: [...x.logs, { at: today(), text: `장비 등록 요청 처리: ${t.equipReq}` }] } : x)) }))} />}</td>
                     </tr>
                   );
                 })}

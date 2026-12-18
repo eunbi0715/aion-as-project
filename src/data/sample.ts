@@ -5,6 +5,7 @@ import { DEFAULT_CONTRACT_TYPES, DATA_V, DEFAULT_CHANNELS, DEFAULT_DEPTS, DEFAUL
 import { LEDGER_HEADERS } from '../domain/ledger';
 import { DEFAULT_FAMILIES, withCodes } from '../domain/items';
 import { DEFAULT_EXPIRE_SOON, addContract, addMonths } from '../domain/contract';
+import { fillJudges } from '../domain/judge';
 
 export const defaultSettings = (): Settings => ({
   priorities: [{ name: '긴급', sla: 1 }, { name: '일반', sla: 3 }],
@@ -63,7 +64,7 @@ export const sampleMaster = (): Master => ({
   channels: [...DEFAULT_CHANNELS],
   kinds: [...DEFAULT_KINDS],
   methods: [...DEFAULT_METHODS],
-  items: [], families: DEFAULT_FAMILIES.map((f) => ({ ...f })), seq: {}, mapReview: [], contracts: [], contractTypes: [...DEFAULT_CONTRACT_TYPES],   // 품목 · 코드는 sampleData 끝에서 assignCodes 로, 계약은 sampleContracts 로
+  items: [], families: DEFAULT_FAMILIES.map((f) => ({ ...f })), seq: {}, mapReview: [], contracts: [], contractTypes: [...DEFAULT_CONTRACT_TYPES], custReqs: [],   // 품목 · 코드는 sampleData 끝에서 assignCodes 로, 계약은 sampleContracts 로
 });
 
 /** 셀 수 있는 날(영업일)로 n 일 옮긴 날짜. n 이 음수면 앞으로 간다. */
@@ -137,14 +138,14 @@ export function sampleData(base: string): Data {
   const old2 = shiftDays(base, -12, settings);
   tickets.push({ ...blankTicket(old2), id: 's91', no: nextNo(tickets, old2), customer: C[4], requester: '운영팀 매니저', content: '전자 명패 화면이 가끔 바뀌지 않음', channel: '메일', kind: 'ESL시스템', hw: 'ESL 전자 명패 E-12', location: '3층', detail: '사무실 좌석', type: '', priority: '일반', sla: 3, dept: '기술지원팀', assignee: '박준호', receiver: '', transferer: '', status: 'done', startDate: old2, doneDate: shiftDays(old2, 2, settings), method: '방문', result: '명패 다시 연결', hours: 1, ledgerFixed: true, daysFixed: 3, delayFixed: '지연없음', customerOk: '확인', fit: '적합', logs: [{ at: old2, text: '옛 대장에서 가져옴' }] });
   tickets.sort((a, b) => a.date.localeCompare(b.date) || a.no.localeCompare(b.no));
-  return sampleContracts(withCodes({ v: DATA_V, tickets, master, settings }), base);
+  return fillJudges(sampleContracts(withCodes({ v: DATA_V, tickets, master, settings }), base), base);   // 7판: 판정은 계약을 넣은 뒤 채운다
 }
 
 /** 빈 대장 — 요청 · 고객사 · 장비 · 사람은 비우고, 대장에서 쓰는 고르는 값(구분 · 요청 경로 · 부서 · 처리방법)은 넣어 둔다 */
 export const emptyData = (): Data => ({
   v: DATA_V,
   tickets: [],
-  master: { customers: [], equips: [], depts: defaultDepts(), people: [], channels: [...DEFAULT_CHANNELS], kinds: [...DEFAULT_KINDS], methods: [...DEFAULT_METHODS], items: [], families: DEFAULT_FAMILIES.map((f) => ({ ...f })), seq: {}, mapReview: [], contracts: [], contractTypes: [...DEFAULT_CONTRACT_TYPES] },
+  master: { customers: [], equips: [], depts: defaultDepts(), people: [], channels: [...DEFAULT_CHANNELS], kinds: [...DEFAULT_KINDS], methods: [...DEFAULT_METHODS], items: [], families: DEFAULT_FAMILIES.map((f) => ({ ...f })), seq: {}, mapReview: [], contracts: [], contractTypes: [...DEFAULT_CONTRACT_TYPES], custReqs: [] },
   settings: defaultSettings(),
 });
 

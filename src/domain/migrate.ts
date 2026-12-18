@@ -2,6 +2,7 @@
 // 값의 뜻이 바뀐 것(우선순위 ‘높음’, 옛 지연 값, 기존 대장에서 가져온 건의 ‘SLA(일)’)만 규칙으로 옮기고, 무엇을 옮겼는지 글로 돌려준다.
 import { assignCodes } from './items';
 import { DEFAULT_EXPIRE_SOON, withContractDefaults } from './contract';
+import { fillJudges } from './judge';
 import { DATA_V, LEDGER_HEADERS, LEDGER_HEADERS_V3, DEFAULT_CHANNELS, DEFAULT_DEPTS, DEFAULT_KINDS, DEFAULT_KPI, DEFAULT_METHODS, LEDGER_DELAY, blankTicket, isYmd, ledgerVals, networkDays, slaFor, type Archive, type Data, type Named, type Pruned, type Settings, type Ticket } from './as';
 
 export type Migrated = { data: Data; notes: string[]; changed: boolean };
@@ -46,6 +47,7 @@ export function migrate(raw: unknown, on: string): Migrated {
   if (from < 4) data = toV4(data, notes);
   if (from < 5) data = toV5(data, notes);
   if (from < 6) data = toV6(data, notes);
+  if (from < 7) data = toV7(data, notes, on);
   return { data, notes, changed: true };
 }
 
@@ -183,7 +185,19 @@ function toV6(old: Data, notes: string[]): Data {
   const os = old.settings as Settings & Partial<Pick<Settings, 'expireSoon'>>;
   const settings: Settings = { ...os, expireSoon: typeof os.expireSoon === 'number' ? os.expireSoon : DEFAULT_EXPIRE_SOON };
   notes.push('6판으로 바뀌었습니다 — ‘고객사 관리’ 메뉴에서 고객사별 유지보수 계약 · 사업장 · 설치장비를 관리합니다. 고객사 · 설치장비 등록은 기준 정보에서 고객사 관리로 옮겼습니다. 등록된 계약이 없어 모든 고객사가 ‘계약 없음’으로 보입니다.');
-  return { ...old, v: DATA_V, master: withContractDefaults(old.master), settings };
+  return { ...old, v: 6, master: withContractDefaults(old.master), settings };
+}
+
+/**
+ * 6판 → 7판: 요청의 기존 값은 한 칸도 고치지 않는다. 판정(judge)이 없는 요청에만 접수일 기준으로 한 번 판정을 채운다
+ * (계약 정보가 없는 고객사는 ‘확인 필요’). 기준 정보에 신규 고객사 등록 요청 목록(빈 목록)을 더한다.
+ */
+function toV7(old: Data, notes: string[], at: string): Data {
+  const filled = fillJudges(old, at);
+  const n = filled.tickets.filter((t, i) => t.judge && !old.tickets[i]?.judge);
+  const by = (v: string) => n.filter((t) => t.judge!.v === v).length;
+  if (n.length) notes.push(`7판으로 바뀌었습니다 — 요청 ${n.length}건에 접수일 기준 유지보수 판정을 채웠습니다(무상 ${by('free')} · 유상 ${by('paidScope') + by('paidPeriod')} · 확인 필요 ${by('check')}). 계약 정보가 없는 고객사의 요청은 ‘확인 필요’입니다. AS대장 값은 바뀌지 않습니다.`);
+  return { ...filled, v: DATA_V, master: { ...filled.master, custReqs: filled.master.custReqs ?? [] } };
 }
 
 /** 접수 칸에 적다 만 초안도 지금 모양으로 */

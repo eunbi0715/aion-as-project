@@ -4,8 +4,11 @@ import { useStore } from '../lib/store';
 import { Badge, ConfirmButton, Field, Notice, PageHead } from '../shell/ui';
 import { CHECK, DELAY_OK_MAX, HW_NONE, PREVENT_TEMPLATES, PREVENT_TYPE, splitEquip, DELAY_PARTIAL_MAX, LEDGER_STATUS, STATUSES, STATUS_LABEL, byUrgency, isYmd, ledgerVals, missing, move, nextOf, slaOf, stageOf, urgency, type Stage, type Status, type Ticket, type Wait } from '../domain/as';
 import { equipsFor } from '../domain/master';
+import { VERDICTS, VERDICT_LABEL, changeVerdict, isPaid, type Verdict } from '../domain/judge';
 import { useData } from '../useData';
-import { DueText, IntakeFields, KeptBadge, SaveAlert, Sel, StatusBadge, delayTone, dueOf, isLedgerKept, slaLine } from './parts';
+import { useMe } from '../me';
+import { DueText, IntakeFields, KeptBadge, SaveAlert, Sel, StatusBadge, VerdictBadge, delayTone, dueOf, isLedgerKept, slaLine } from './parts';
+import { CustomerPick } from './CustomerPick';
 
 const FLOW: Stage[] = ['received', 'assigned', 'working', 'done'];
 const DUE_TONE = { late: 'bad', soon: 'warn', ok: 'mute', mute: 'mute' } as const;
@@ -25,6 +28,10 @@ function Detail({ t, back, ctx }: { t: Ticket; back: () => void; ctx: ReturnType
   const [note, setNote] = useState('');
   const [memo, setMemo] = useState('');
   const [err, setErr] = useState<{ why: string; missing: string[] } | null>(null);
+  const [jEdit, setJEdit] = useState<{ to: Verdict; why: string } | null>(null);   // 7판 판정 변경
+  const canJudge = useMe().role !== 'intake';
+  const cust = m.customers.find((c) => c.name === t.customer);
+  const j = t.judge;
   const set = (p: Partial<Ticket>) => upTicket({ ...t, ...p });
   const setDate = (k: 'startDate', v: string) => set({ [k]: v });
   const r = slaOf(t, s, asOf);
@@ -63,7 +70,7 @@ function Detail({ t, back, ctx }: { t: Ticket; back: () => void; ctx: ReturnType
   const openSpan = spans.some((x) => !x.w.to);
   const gateMark = (on: boolean) => (on && !t.ledgerFixed ? ' *' : '');
   const hwList = splitEquip(t.hw);
-  const hwOptions = [...equipsFor(m, t.customer, 'hw').map((e) => e.name), HW_NONE];
+  const hwOptions = [...equipsFor(m, t.customer, 'hw').filter((e) => e.active !== false && (!t.site || !e.site || e.site === t.site)).map((e) => e.name), HW_NONE];   // 7판: 접수와 같은 목록에서만
 
   return (
     <div className="detail">
@@ -79,6 +86,24 @@ function Detail({ t, back, ctx }: { t: Ticket; back: () => void; ctx: ReturnType
         <ol className="flow" aria-label="상태 흐름">
           {FLOW.map((x, i) => <li key={x} className={i < stepAt ? 'is-past' : i === stepAt ? 'is-now' : ''} aria-current={i === stepAt ? 'step' : undefined}>{STATUS_LABEL[x]}</li>)}
         </ol>
+        <p className="actionbar__off" data-judge-line>
+          {cust ? <a href={`#/customers/${cust.id}`} data-cust-link>{t.customer}</a> : <span>{t.customer || '고객사 없음'}</span>}
+          <VerdictBadge v={j?.v} />
+          {j?.no && <span>근거 {j.no}{j.end ? ` (~${j.end})` : ''}</span>}
+          {t.equipReq && <Badge tone="warn">장비 확인 필요</Badge>}
+          {j?.manual && <span className="hint">변경 사유: {j.manual}</span>}
+          {canJudge && !jEdit && <button type="button" className="linkbtn" data-judge-edit onClick={() => setJEdit({ to: j?.v ?? 'check', why: '' })}>판정 변경</button>}
+        </p>
+        {jEdit && (
+          <div className="actionbar__row" data-judge-form>
+            <select className="input" value={jEdit.to} aria-label="바꿀 판정" onChange={(e) => setJEdit({ ...jEdit, to: e.target.value as Verdict })}>{VERDICTS.map((v) => <option key={v} value={v}>{VERDICT_LABEL[v]}</option>)}</select>
+            <input className="input actionbar__memo" value={jEdit.why} aria-label="판정 변경 사유" placeholder="변경 사유 (필수)" onChange={(e) => setJEdit({ ...jEdit, why: e.target.value })} />
+            <div className="row">
+              <button type="button" className="btn btn--pri" disabled={!jEdit.why.trim() || jEdit.to === j?.v} onClick={() => { const n = changeVerdict(t, jEdit.to, jEdit.why, asOf); if (n) { upTicket(n); setJEdit(null); } }}>판정 변경</button>
+              <button type="button" className="btn" onClick={() => setJEdit(null)}>취소</button>
+            </div>
+          </div>
+        )}
         {(t.status === 'waiting' || t.status === 'held') && <p className="actionbar__off">지금은 흐름 밖 상태 <StatusBadge s={t.status} /> — 목표 기한 계산이 멈춰 있습니다.</p>}
         <div className="actionbar__row">
           <input className="input actionbar__date" type="date" value={on} aria-label="처리 날짜" title="상태를 변경하는 날짜" onChange={(e) => setOn(e.target.value)} />
@@ -97,7 +122,7 @@ function Detail({ t, back, ctx }: { t: Ticket; back: () => void; ctx: ReturnType
       </section>
 
       <Sec title="접수 정보" open={stage === 'received'} sum={[t.type, t.priority, t.kind || '구분 미입력', t.hw || t.sw ? [t.hw, t.sw].filter(Boolean).join(' / ') : '장비 미입력', `${t.date.slice(5)} ${t.receiver} 접수`].filter(Boolean).join(' · ')}>
-        <IntakeFields t={t} set={set} data={data} />
+        <IntakeFields t={t} set={set} data={data} asOf={asOf} />
       </Sec>
 
       <Sec title="배정" open={stage === 'received' || stage === 'assigned'} sum={t.dept ? `${t.dept} · ${t.assignee || '담당자 미정'}${t.coDepts.length ? ` · 협업 ${t.coDepts.join(', ')}` : ''}` : '배정 전'}>
@@ -136,6 +161,13 @@ function Detail({ t, back, ctx }: { t: Ticket; back: () => void; ctx: ReturnType
           </div>
           <textarea className="input area" rows={2} value={t.prevent} aria-label="재발방지" placeholder="재발 방지를 위한 조치를 입력합니다" onChange={(e) => set({ prevent: e.target.value })} />
         </div>
+        {isPaid(j?.v) && (
+          <div className="form form--3" data-bill>
+            <Field label="청구여부" hint="유상 판정 건 · 선택 입력"><label className="checkline"><input type="checkbox" checked={!!t.bill?.charge} onChange={(e) => set({ bill: { amount: '', sent: '', ...t.bill, charge: e.target.checked } })} />청구합니다</label></Field>
+            <Field label="견적금액(원)"><input className="input input--num" inputMode="numeric" value={t.bill?.amount ?? ''} aria-label="견적금액" placeholder="0" onChange={(e) => set({ bill: { charge: false, sent: '', ...t.bill, amount: e.target.value.replace(/[^0-9,]/g, '') } })} /></Field>
+            <Field label="견적발송일"><input className="input" type="date" value={t.bill?.sent ?? ''} aria-label="견적발송일" onChange={(e) => set({ bill: { charge: false, amount: '', ...t.bill, sent: e.target.value } })} /></Field>
+          </div>
+        )}
         <div className="form">
           <label className="checkline"><input type="checkbox" checked={t.fault} onChange={(e) => set({ fault: e.target.checked })} />고객사 귀책 (회신 지연 · 사용 잘못 등)</label>
           {t.fault && <Field label="귀책 사유"><input className="input" value={t.faultNote} aria-label="귀책 사유" onChange={(e) => set({ faultNote: e.target.value })} /></Field>}
@@ -223,8 +255,8 @@ function Sec({ title, sum, open, children }: { title: string; sum?: string; open
   );
 }
 
-type Filter = { status: string; dept: string; customer: string; q: string; late: boolean; blank: boolean; unchecked?: boolean; noKind?: boolean };
-type Quick = 'late' | 'blank' | 'unchecked' | 'noKind';
+type Filter = { status: string; dept: string; customer: string; q: string; late: boolean; blank: boolean; unchecked?: boolean; noKind?: boolean; paid?: boolean; judgeCheck?: boolean; equipReq?: boolean };
+type Quick = 'late' | 'blank' | 'unchecked' | 'noKind' | 'paid' | 'judgeCheck' | 'equipReq';
 /** 한 쪽에 보이는 줄 수 — 기존 대장 천여 건을 가져와도 화면이 느려지지 않게 나눠 그린다 */
 export const PAGE = 50;
 
@@ -243,6 +275,9 @@ export function Requests() {
     blank: (t) => missing(t).length > 0,
     unchecked: (t) => t.status === 'done' && ledgerVals(t, s).ok === CHECK.no,
     noKind: (t) => !t.kind.trim(),
+    paid: (t) => isPaid(t.judge?.v),
+    judgeCheck: (t) => !t.judge || t.judge.v === 'check',
+    equipReq: (t) => !!t.equipReq?.trim(),
   };
   const statusOk = (st: string) => (t: Ticket) => st === '' || (st === 'open' ? t.status !== 'done' : t.status === st);
   const { rows, base, quickBase } = useMemo(() => {
@@ -290,6 +325,7 @@ export function Requests() {
   const statusBtns: { id: string; label: string }[] = [{ id: 'open', label: '진행 중' }, { id: '', label: '전체' }, ...STATUSES.map((x) => ({ id: x as string, label: STATUS_LABEL[x] }))];
   const quicks: { id: Quick; label: string }[] = [
     { id: 'late', label: '기한 넘김만' }, { id: 'blank', label: '미입력 항목 있는 건만' }, { id: 'unchecked', label: '고객확인 전 완료 건만' }, { id: 'noKind', label: '구분 미입력만' },
+    { id: 'paid', label: '유상 대상만' }, { id: 'judgeCheck', label: '판정 보류만' }, { id: 'equipReq', label: '장비 확인 필요만' },
   ];
 
   return (
@@ -306,7 +342,7 @@ export function Requests() {
         </div>
         <div className="form form--3">
           <Field label="주관 · 협업 부서"><Sel label="부서 필터" value={f.dept} options={data.master.depts.map((d) => d.name)} empty="전체" onChange={(v) => setFilter({ ...f, dept: v })} /></Field>
-          <Field label="고객사"><Sel label="고객사 필터" value={f.customer} options={data.master.customers.map((c) => c.name)} empty="전체" onChange={(v) => setFilter({ ...f, customer: v })} /></Field>
+          <Field label="고객사"><CustomerPick data={data} asOf={asOf} filter label="고객사 필터" value={f.customer} onChange={(v) => setFilter({ ...f, customer: v })} /></Field>
           <Field label="검색"><input className="input" value={f.q} aria-label="찾기" placeholder="번호 · 내용 · 장비 · 담당자" onChange={(e) => setFilter({ ...f, q: e.target.value })} /></Field>
         </div>
         <div className="filters__quick">
@@ -321,7 +357,7 @@ export function Requests() {
         <section className="card card--table">
           <div className="tablewrap tablewrap--list">
             <table className="tbl tbl--req">
-              <thead><tr><th className="l">접수번호</th><th className="l">접수일</th><th className="l">고객사</th><th className="l">요청내용</th><th className="l">주관 부서 · 담당자</th><th className="l">상태</th><th>목표 기한</th></tr></thead>
+              <thead><tr><th className="l">접수번호</th><th className="l">접수일</th><th className="l">고객사</th><th className="l">요청내용</th><th className="l">주관 부서 · 담당자</th><th className="l">상태</th><th className="l">판정</th><th>목표 기한</th></tr></thead>
               <tbody>
                 {shown.map((t) => {
                   const miss = missing(t);
@@ -345,6 +381,7 @@ export function Requests() {
                         </span>
                       </td>
                       <td className="l"><StatusBadge s={t.status} /></td>
+                      <td className="l" data-judge-cell><VerdictBadge v={t.judge?.v} />{t.equipReq && <span className="req__sub">장비 확인 필요</span>}</td>
                       <td><DueText t={t} s={s} asOf={asOf} two /></td>
                     </tr>
                   );
@@ -359,7 +396,7 @@ export function Requests() {
               return (
                 <button key={t.id} type="button" className="tcard" onClick={() => open(t.id)}>
                   <span className="tcard__top"><span>{t.no}</span><span className="row"><StatusBadge s={t.status} /><DueText t={t} s={s} asOf={asOf} /></span></span>
-                  <span className="tcard__cust">{t.customer} · {t.kind || '구분 미입력'}</span>
+                  <span className="tcard__cust">{t.customer} · {t.kind || '구분 미입력'} <VerdictBadge v={t.judge?.v} /></span>
                   <span className="tcard__text">{t.content}</span>
                   <span className="tcard__meta">{t.date} · {t.dept || '배정 전'}{t.assignee ? ` · ${t.assignee}` : ''} · {slaLine(t, s, asOf)}</span>
                   {miss.length > 0 && <span className="tcard__miss">미입력: {miss.join(' · ')}</span>}

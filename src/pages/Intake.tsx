@@ -1,21 +1,19 @@
-import { useEffect, useMemo, useRef, useState, type ClipboardEvent, type ReactNode } from 'react';
+import { useMemo, useState, type ClipboardEvent, type ReactNode } from 'react';
 import { Check } from 'lucide-react';
 import okIcon from '../assets/source-ok.svg';
 import warnIcon from '../assets/row-warn.svg';
 import { today } from '../lib/io';
 import { uid, useStore } from '../lib/store';
-import { ChoiceGroup, Field, Modal, Notice, PageHead, PromptBox, Segmented, StepNo } from '../shell/ui';
+import { ChoiceGroup, Field, Notice, PageHead, PromptBox, Segmented, StepNo } from '../shell/ui';
 import { ResultCheck } from '../shell/ResultCheck';
-import { HW_NONE, TYPES, blankTicket, joinEquip, missing, nextNo, slaFor, splitEquip, withStart, type Data, type Ticket } from '../domain/as';
+import { TYPES, blankTicket, missing, nextNo, slaFor, withStart, type Data, type Ticket } from '../domain/as';
 import { mapPriority } from '../domain/migrate';
-import { autoFill, equipsIn, firstDomain, toDomains, withDomains, type Source } from '../domain/autofill';
-import { extractChecks, extractOrig, extractPrompt, fillFromExtract, looksLikePrompt } from '../domain/intake';
-import { resolve } from '../domain/ledger';
-import { equipsFor } from '../domain/master';
-import { withCodes } from '../domain/items';
+import { autoFill, equipsIn, type Source } from '../domain/autofill';
+import { extractChecks, extractOrig, extractPrompt, fillFromExtract, looksLikePrompt, unmatchedOf } from '../domain/intake';
+import { VERDICT_LABEL, judgeTicket, snapshotOf } from '../domain/judge';
 import { useData } from '../useData';
-import { CoreFields, EquipPick, MoreFields, SaveAlert, Sel, openTicket, useEquipSet } from './parts';
-import { EquipModal, toList } from './EquipModal';
+import { CoreFields, EquipChips, JudgeBanner, MoreFields, SaveAlert, openTicket, useEquipSet } from './parts';
+import { CustomerPick } from './CustomerPick';
 import { useMe } from '../me';
 
 /** 접수 때 필수 일곱 항목 — missing(t, 'received') 의 이름과 같다 */
@@ -45,17 +43,6 @@ const PASTED_PROMPT = 'AI 요청문을 붙여 넣으셨어요. 요청문을 AI �
 const TAG_ROWS: (keyof Ticket)[][] = [['date'], ['channel'], ['customer'], ['requester'], ['priority'], ['hw', 'sw'], ['content']];
 const tagOf = (src: Sources, t: Ticket, keys: (keyof Ticket)[]): Source | undefined => keys.map((k) => (String(t[k] ?? '').trim() ? src[k] : undefined)).find(Boolean);
 
-function useNarrow(q = '(max-width: 768px)') {
-  const [on, setOn] = useState(() => typeof matchMedia !== 'undefined' && matchMedia(q).matches);
-  useEffect(() => {
-    const m = matchMedia(q);
-    const f = () => setOn(m.matches);
-    m.addEventListener('change', f);
-    return () => m.removeEventListener('change', f);
-  }, [q]);
-  return on;
-}
-
 /** 자동 입력의 한 줄 — 라벨 | 내용 | 근거 태그. warn 이면 주황 줄(확인 필요). */
 function ARow({ label, warn, tag, children, id }: { label: string; warn?: boolean; tag?: Source; children: ReactNode; id: string }) {
   return (
@@ -67,53 +54,6 @@ function ARow({ label, warn, tag, children, id }: { label: string; warn?: boolea
   );
 }
 
-/** 고객사 바로 등록 — 넓은 화면은 버튼 아래 팝오버, 좁은 화면은 팝업 */
-function CustomerAdd({ data, raw, init, narrow, onClose, onDone }: { data: Data; raw: string; init: string; narrow: boolean; onClose: () => void; onDone: (d: Data, name: string, existed: boolean) => void }) {
-  const m = data.master;
-  const [f, setF] = useState({ name: init, domain: firstDomain(raw), aliases: '' });
-  const box = useRef<HTMLDivElement>(null);
-  const name = f.name.trim();
-  const save = () => {
-    if (!name) return;
-    const exist = resolve(name, m.customers);
-    if (exist) { onDone(data, exist, true); return; }
-    const c = withDomains({ id: uid(), name, aliases: toList(f.aliases) }, toDomains(f.domain));
-    onDone(withCodes({ ...data, master: { ...m, customers: [...m.customers, { ...c, active: true }] } }), name, false);
-  };
-  useEffect(() => {
-    if (narrow) return;
-    box.current?.querySelector('input')?.focus();
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
-    const onDown = (e: MouseEvent) => { if (box.current && !box.current.contains(e.target as Node) && !(e.target as HTMLElement).closest('[data-cust-add]')) onClose(); };
-    document.addEventListener('keydown', onKey);
-    document.addEventListener('mousedown', onDown);
-    return () => { document.removeEventListener('keydown', onKey); document.removeEventListener('mousedown', onDown); };
-  }, [narrow, onClose]);
-  const lead = '원문 표기를 이름으로 채웠습니다. 등록하면 이 접수에 바로 선택되고, 기준 정보에도 저장됩니다.';
-  const fields = (
-    <>
-      <Field label="고객사 이름 *"><input className="input" value={f.name} aria-label="고객사 이름" onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
-      <Field label="메일 도메인" hint="이 도메인에서 온 메일은 다음부터 이 고객사로 자동으로 채웁니다."><input className="input" value={f.domain} aria-label="메일 도메인" placeholder="예: company.co.kr" onChange={(e) => setF({ ...f, domain: e.target.value })} /></Field>
-      <Field label="다른 이름 (선택)"><input className="input" value={f.aliases} aria-label="다른 이름" placeholder="쉼표로 구분합니다" onChange={(e) => setF({ ...f, aliases: e.target.value })} /></Field>
-    </>
-  );
-  const actions = (
-    <span className="row">
-      <button type="button" className="btn" onClick={onClose}>취소</button>
-      <button type="button" className="btn btn--pri" disabled={!name} onClick={save}>등록하고 선택</button>
-    </span>
-  );
-  if (narrow) return <Modal open onClose={onClose} title="새 고객사 등록" lead={lead} footer={<><span />{actions}</>}>{fields}</Modal>;
-  return (
-    <div className="popover" ref={box} role="dialog" aria-label="새 고객사 등록" data-cust-pop>
-      <h4>새 고객사 등록</h4>
-      <p className="hint">{lead}</p>
-      {fields}
-      <div className="popover__foot">{actions}</div>
-    </div>
-  );
-}
-
 export function Intake() {
   const { data, setData, asOf, saveFailed } = useData();
   const [mode, setMode] = useStore<'form' | 'ai'>('intake_mode', 'form');
@@ -121,16 +61,13 @@ export function Intake() {
   const [draft, setDraft] = useStore<Ticket>('draft', () => blankTicket(asOf));
   const [auto, setAuto] = useStore<AutoState | null>('intake_auto', null);
   const [msg, setMsg] = useState<{ tone: 'ok' | 'bad' | 'info'; text: string; id?: string } | null>(null);
-  const [aiFill, setAiFill] = useState<{ fill: Partial<Ticket>; orig: Record<string, string> } | null>(null);
-  const [custAdd, setCustAdd] = useState(false);
+  const [aiFill, setAiFill] = useState<{ fill: Partial<Ticket>; orig: Record<string, string>; miss: { key: string; value: string }[] } | null>(null);
   const [custNote, setCustNote] = useState('');
-  const [eqAdd, setEqAdd] = useState(false);
   const day = today();
   const prompt = useMemo(() => extractPrompt(raw, data, day), [raw, data, day]);
   const checks = useMemo(() => extractChecks(raw, data, day), [raw, data, day]);
   const set = (p: Partial<Ticket>) => setDraft((d) => ({ ...d, ...p }));
   const me = useMe();
-  const narrow = useNarrow();
   const [more, setMore] = useState(false);
   // 접수자 · 이관자는 지금 쓰는 사람으로 자동(비어 있을 때만), 접수일은 오늘
   const who = draft.receiver || me.name;
@@ -143,6 +80,15 @@ export function Intake() {
   };
   const pending = toTicket(draft);
   const preMiss = missing(pending, 'received');
+  // 7판: 유지보수 판정 — 고객사를 고르면 늘 계산해 보여 준다(접수를 막지 않는다)
+  const verdict = draft.customer ? judgeTicket(data, pending) : null;
+  /** 목록에 없는 고객사 — 관리자에게 등록 요청을 남긴다(고객사 관리에서 처리) */
+  const requestCustomer = (name: string) => {
+    const n = name.trim();
+    if (!n) return;
+    setData((d) => ({ ...d, master: { ...d.master, custReqs: [...(d.master.custReqs ?? []).filter((r) => r.done || r.name !== n), { id: uid(), name: n, memo: draft.content.slice(0, 80), at: day, by: me.name }] } }));
+    setCustNote(`‘${n}’ 신규 고객사 등록을 요청했습니다. 관리자가 고객사 관리에서 등록하면 여기서 선택합니다.`);
+  };
 
   const submit = () => {
     const t = toTicket(draft);
@@ -155,7 +101,9 @@ export function Intake() {
     const id = uid();
     const no = nextNo(data.tickets, t.date);
     // 처리시작일의 기본값은 접수일이다(대장은 처리시작일에 접수일을 자동으로 넣는다). 실제 시작한 날이 다르면 요청 상세에서 변경한다.
-    setData((d) => ({ ...d, tickets: [...d.tickets, { ...withStart(t), id, no, status: 'received', prev: 'received', logs: [{ at: t.date, text: `접수 (${t.channel || '경로 미기재'})` }] }] }));
+    // 7판: 접수 시점의 판정 · 고객사명 · 품목코드를 스냅샷으로 남긴다(계약이 바뀌어도 다시 계산하지 않는다)
+    const judge = snapshotOf(data, t, day);
+    setData((d) => ({ ...d, tickets: [...d.tickets, { ...withStart(t), id, no, status: 'received', prev: 'received', judge, logs: [{ at: t.date, text: `접수 (${t.channel || '경로 미기재'})` }, { at: t.date, text: `판정: ${VERDICT_LABEL[judge.v]}${judge.no ? ` (근거 ${judge.no})` : ''}` }] }] }));
     setDraft(blankTicket(asOf));
     setMsg({ tone: 'ok', text: `${no} 로 접수했습니다.`, id });
   };
@@ -169,7 +117,6 @@ export function Intake() {
     const filled = TAG_ROWS.filter((keys) => keys.some((k) => r.source[k] && String(r.fill[k] ?? '').trim())).length;
     setAuto({ source: r.source, rawCustomer: r.rawCustomer, removed: r.removedContacts, filled });
     setAiFill(null);
-    setCustAdd(false);
     setCustNote('');
     setMsg(null);
   };
@@ -180,9 +127,10 @@ export function Intake() {
   };
   const editE = useEquipSet(draft, edit, data);
   /** 고객사를 정하면 그 고객사의 장비를 원문에서 다시 찾는다 */
-  const pickCustomer = (name: string, d: Data = data) => {
+  const pickCustomer = (name: string, site = '', d: Data = data) => {
+    if (name === draft.customer) { set({ site }); return; }
     const eq = name ? equipsIn(raw, d, name) : { hw: '', sw: '', kind: '' };
-    set({ customer: name, hw: eq.hw, sw: eq.sw, ...(eq.kind ? { kind: eq.kind } : {}) });
+    set({ customer: name, site, hw: eq.hw, sw: eq.sw, ...(eq.kind ? { kind: eq.kind } : {}) });
     setAuto((a) => {
       if (!a) return a;
       const source = { ...a.source };
@@ -214,6 +162,7 @@ export function Intake() {
     edit(p);
     const orig = aiFill.orig['고객사'];
     if (orig && !cust) setAuto((a) => (a ? { ...a, rawCustomer: orig } : a));
+    if (aiFill.miss.length) setCustNote(`등록 목록과 맞추지 못해 빈칸으로 두었습니다: ${aiFill.miss.map((x) => `${x.key} ‘${x.value}’`).join(', ')}. 목록에서 선택하거나 등록을 요청해 주세요.`);
     setAiFill(null);
   };
 
@@ -224,8 +173,6 @@ export function Intake() {
   };
   const unsure = Object.values(warn).filter(Boolean).length;
   const autoN = TAG_ROWS.filter((keys) => tagOf(src, draft, keys)).length;
-  const custOpts = data.master.customers.filter((c) => c.active !== false).map((c) => c.name);   // 사용 안 함 고객사는 목록에서 숨긴다(5판)
-  const eq = (k: 'hw' | 'sw') => equipsFor(data.master, draft.customer, k);
   const step1 = !!raw.trim();
   const step2 = !!auto;
   const step3 = step2 && preMiss.length === 0;
@@ -264,6 +211,7 @@ export function Intake() {
                   <span className="asum">자동 {autoN}<span className="asum__dot">·</span><span className={unsure ? 'asum__warn' : ''}>확인 필요 {unsure}</span></span>
                 </div>
                 <p className="hint">자동으로 채운 값은 오른쪽에 근거가 보입니다. 주황색 줄만 선택하면 바로 접수할 수 있습니다.</p>
+                {verdict && <JudgeBanner r={verdict} />}
                 <div className="arows">
                   <ARow id="date" label="접수일 *" warn={warn.date} tag={tagOf(src, draft, ['date'])}>
                     <input className="input input--date" type="date" value={draft.date} aria-label="접수일" onChange={(e) => edit({ date: e.target.value })} />
@@ -276,16 +224,8 @@ export function Intake() {
                       <p className="arow__line">원문 표기 <strong>{auto.rawCustomer}</strong> <span className="arow__note">· 기준 정보에 없음</span></p>
                     )}
                     <div className="arow__ctl">
-                      <Field label={draft.customer ? '고객사' : '기존 고객사에서 선택'}><Sel label="고객사" value={draft.customer} options={custOpts} empty="고객사 선택" onChange={(v) => { pickCustomer(v); setCustNote(''); }} /></Field>
-                      {auto.rawCustomer && !draft.customer && (
-                        <span className="popwrap">
-                          <button type="button" className="btn" data-cust-add aria-expanded={custAdd} onClick={() => setCustAdd(!custAdd)}>+ ‘{auto.rawCustomer}’ 새로 등록</button>
-                          {custAdd && (
-                            <CustomerAdd data={data} raw={raw} init={auto.rawCustomer} narrow={narrow} onClose={() => setCustAdd(false)}
-                              onDone={(d, name, existed) => { if (!existed) setData(d); pickCustomer(name, d); setCustAdd(false); setCustNote(existed ? `이미 등록된 고객사 ‘${name}’을(를) 선택했습니다.` : `‘${name}’을(를) 기준 정보에 등록하고 선택했습니다.`); }} />
-                          )}
-                        </span>
-                      )}
+                      <Field label={draft.customer ? '고객사' : '등록된 고객사에서 선택'}><CustomerPick data={data} asOf={draft.date || asOf} value={draft.customer} site={draft.site} onRequest={requestCustomer} onChange={(v, site) => { pickCustomer(v, site); setCustNote(''); }} /></Field>
+                      {auto.rawCustomer && !draft.customer && <button type="button" className="btn" data-cust-request onClick={() => requestCustomer(auto.rawCustomer!)}>‘{auto.rawCustomer}’ 등록 요청</button>}
                     </div>
                     {custNote && <p className="hint" role="status">{custNote}</p>}
                   </ARow>
@@ -300,21 +240,7 @@ export function Intake() {
                     <ChoiceGroup label="우선순위" value={draft.priority} options={data.settings.priorities.map((p) => p.name)} allowEmpty onChange={(v) => edit({ priority: v, sla: v ? slaFor(data.settings, v) : draft.sla })} />
                   </ARow>
                   <ARow id="equip" label="H/W · S/W" warn={warn.equip} tag={tagOf(src, draft, ['hw', 'sw'])}>
-                    {!draft.customer ? (
-                      <>
-                        <p className="arow__note">고객사를 고르면 그 고객사의 장비가 여기에 나옵니다.</p>
-                        <div className="row">
-                          <label className="checkline"><input type="checkbox" checked={draft.hw === HW_NONE} onChange={(e) => edit({ hw: e.target.checked ? HW_NONE : '' })} />{HW_NONE} <span className="hint">(장비와 무관)</span></label>
-                          <button type="button" className="btn" disabled title="고객사를 먼저 선택합니다">+ 장비 추가</button>
-                        </div>
-                      </>
-                    ) : (
-                      <>
-                        <EquipPick kind="hw" t={draft} set={editE} options={eq('hw')} />
-                        <EquipPick kind="sw" t={draft} set={editE} options={eq('sw')} />
-                        <div className="row"><button type="button" className="btn" data-equip-add onClick={() => setEqAdd(true)}>+ 장비 추가</button></div>
-                      </>
-                    )}
+                    <EquipChips t={draft} set={editE} data={data} />
                   </ARow>
                   <ARow id="location" label="위치">
                     <div className="form form--2">
@@ -339,7 +265,7 @@ export function Intake() {
                           title="AI 답변 붙여 넣고 확인"
                           checks={checks}
                           guard={(text) => (looksLikePrompt(text) ? PASTED_PROMPT : null)}
-                          onPass={(text) => setAiFill({ fill: fillFromExtract(text, data), orig: extractOrig(text) })}
+                          onPass={(text) => setAiFill({ fill: fillFromExtract(text, data), orig: extractOrig(text), miss: unmatchedOf(text, data) })}
                         >
                           {aiFill && (
                             <div className="row" data-ai-apply>
@@ -379,25 +305,11 @@ export function Intake() {
               <ul className="notes">
                 <li>자동 채움은 AI를 쓰지 않습니다. 기준 정보의 이름 · 다른 이름 · 메일 도메인과 메일 서명으로 찾고, 글은 밖으로 보내지 않습니다.</li>
                 <li>근거가 없는 값은 채우지 않고 주황색으로 남깁니다. 채운 값 옆에는 근거가 표시됩니다.</li>
-                <li>기준 정보에 없는 고객사 · 장비는 이 화면에서 바로 등록합니다. 기준 정보에도 함께 저장됩니다.</li>
+                <li>고객사 · 장비는 등록 목록에서만 선택합니다. 목록에 없으면 등록을 요청하고, 관리자가 고객사 관리 · 장비 관리에서 등록합니다.</li>
                 <li>요청내용 다듬기(AI)는 선택입니다. 사내 승인 후 서버 연동 단계에서 버튼 하나로 바뀝니다.</li>
               </ul>
             </section>
           </aside>
-          {eqAdd && draft.customer && (
-            <EquipModal data={data} edit={{ mode: 'add' }} defCustomer={draft.customer} onClose={() => setEqAdd(false)}
-              apply={(d) => {
-                const before = new Set(data.master.equips.map((e) => e.id));
-                const added = d.master.equips.filter((e) => !before.has(e.id) && e.customer === draft.customer);
-                setData(d);
-                const p: Partial<Ticket> = {};
-                for (const k of ['hw', 'sw'] as const) {
-                  const names = added.filter((e) => e.kind === k).map((e) => e.name);
-                  if (names.length) p[k] = joinEquip([...splitEquip(draft[k]).filter((x) => x !== HW_NONE), ...names]);
-                }
-                if (Object.keys(p).length) editE(p);
-              }} />
-          )}
         </div>
       )}
 
@@ -405,7 +317,9 @@ export function Intake() {
         <div className="grid grid--main">
           <section className="card">
             <div className="card__head"><h3>요청 정보</h3><button type="button" className="btn btn--ghost btn--sm" onClick={() => { setDraft(blankTicket(asOf)); setMsg(null); }}>초기화</button></div>
-            <CoreFields t={draft} set={set} data={data} />
+            {verdict && <JudgeBanner r={verdict} />}
+            {custNote && <Notice tone="info">{custNote}</Notice>}
+            <CoreFields t={draft} set={set} data={data} asOf={draft.date || asOf} onRequest={requestCustomer} />
             <p className="autoline">
               <span>접수자 · 이관자 <strong>{who || '사용자 미선택'}</strong>{!draft.receiver && me.name ? ' (자동)' : ''}</span>
               <span>접수일 <strong>{draft.date}</strong></span>
@@ -435,6 +349,7 @@ export function Intake() {
                   );
                 })}
               </ul>
+              <p className="infoline" data-precheck-judge>유지보수 판정 <strong>{verdict ? VERDICT_LABEL[verdict.verdict] : '고객사 선택 후 표시'}</strong>{verdict?.contract ? ` · ${verdict.contract.no}` : ''}{draft.equipReq ? ' · 장비 확인 필요' : ''} — 접수를 막지 않습니다.</p>
             </section>
             <section className="card">
               <h3>다음 단계 필수 항목</h3>

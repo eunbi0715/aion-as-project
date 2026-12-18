@@ -1,9 +1,10 @@
+import type { Judgement } from './judge';
 // AS 요청 한 건의 모양, 상태 흐름, 날 세기. 같은 데이터면 늘 같은 답이 나와야 하는 일은 모두 여기에 둔다.
 // 날 세기는 두 가지다 — ① 대장에 나가는 값(엑셀 대장과 같은 방식) ② 앱 안에서만 쓰는 목표 기한(고객 대기 · 보류 기간을 뺀다). 둘을 섞지 않는다.
 import { addDays, parseYmd } from '../lib/io';
 
 /** 저장 데이터의 판 번호. 모양이 바뀌면 올리고 `migrate.ts` 에 옮기는 규칙을 더한다. */
-export const DATA_V = 6;
+export const DATA_V = 7;
 
 export type Status = 'received' | 'assigned' | 'working' | 'waiting' | 'held' | 'done';
 export type Stage = 'received' | 'assigned' | 'working' | 'done';
@@ -82,7 +83,16 @@ export type Ticket = {
   delayFixed: string;         // 대장의 ‘지연여부’
   customerOk: string;         // 대장의 ‘고객확인’ (2차부터 앱에서는 자동 판정 — 손으로 고르지 않는다)
   fit: string;                // 대장의 ‘적합성’
+  // 7판 — 모두 선택 칸이고 AS대장 26항목에는 나가지 않는다
+  judge?: Judgement;          // 접수 때의 유지보수 판정(스냅샷 — 계약이 바뀌어도 다시 계산하지 않는다)
+  site?: string;              // 사업장 id(고객사에 사업장이 있을 때)
+  equipReq?: string;          // 목록에 없는 장비 등록 요청(품명 · 위치 메모) — 있으면 ‘장비 확인 필요’
+  bill?: Bill;                // 유상 건의 청구 · 견적(선택 입력)
 };
+/** 유상 판정 건의 청구 · 견적 — 모두 선택 입력 */
+export type Bill = { charge: boolean; amount: string; sent: string };
+/** 신규 고객사 등록 요청(접수 화면에서 목록에 없을 때) — 관리자가 고객사 관리에서 처리 */
+export type CustReq = { id: string; name: string; memo: string; at: string; by: string; done?: string };
 
 export type Named = { id: string; name: string; aliases: string[]; active?: boolean };
 /** 고객사만 선택 항목 domains(메일 주소 도메인, 자동 입력에서 고객사를 찾는 데 쓴다)를 가진다 — 없어도 된다 */
@@ -146,6 +156,7 @@ export type Master = {
   mapReview: MapReview[];
   contracts: Contract[];         // 6판
   contractTypes: string[];       // 6판 — 설정 > 선택 항목
+  custReqs?: CustReq[];          // 7판 — 신규 고객사 등록 요청
 };
 export type Priority = { name: string; sla: number };
 /** 분기 KPI 목표 */

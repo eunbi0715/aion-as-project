@@ -786,3 +786,23 @@ fieldset:disabled .btn, fieldset:disabled .input, fieldset:disabled .toggle, fie
 .custhead__name { margin: 0; font-size: 20px; }
 @media (max-width: 767px) { .custhead { top: 56px; } }
 .tbl tr.is-current td { background: var(--soft); }
+
+/* 7판 — 검색형 고객사 선택 · 장비 칩 (기존 토큰만) */
+.combo { position: relative; }
+.combo__row { display: flex; gap: 6px; }
+.combo__row > .input:first-child { flex: 1; min-width: 0; }
+.combo__site { flex: 0 1 140px; }
+.combo__list { position: absolute; top: calc(100% + 4px); left: 0; right: 0; z-index: 40; max-height: 300px; overflow-y: auto; list-style: none; margin: 0; padding: 6px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow-pop); }
+.combo__opt { display: grid; gap: 4px; padding: 6px 8px; border-radius: 8px; cursor: pointer; }
+.combo__opt.is-on { background: var(--surface-2); }
+.combo__group { font-size: 11px; color: var(--ter); }
+.combo__line { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.combo__name { font-size: 13px; color: var(--ink); white-space: nowrap; }
+.combo__sub { flex: 1; min-width: 0; font-size: 12px; color: var(--ter); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.combo__empty { display: grid; gap: 8px; justify-items: start; padding: 8px; }
+.eqchips { gap: 6px; }
+.eqchip { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); background: var(--surface); border-radius: 8px; padding: 5px 10px; font-size: 12px; color: var(--sub); cursor: pointer; max-width: 100%; text-align: left; }
+.eqchip:hover { border-color: var(--bar-light); color: var(--ink); }
+.eqchip.is-on { border-color: var(--ink); background: var(--surface-2); color: var(--ink); }
+.eqchip:disabled { opacity: .45; cursor: default; }
+.eqchip__code { font-size: 11px; color: var(--ter); white-space: nowrap; }

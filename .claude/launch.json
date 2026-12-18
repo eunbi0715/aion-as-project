@@ -1,0 +1,6 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    { "name": "aion-dev", "runtimeExecutable": "npx", "runtimeArgs": ["vite", "--port", "5305", "--strictPort"], "port": 5305 }
+  ]
+}
