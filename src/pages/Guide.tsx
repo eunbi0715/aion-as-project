@@ -14,7 +14,7 @@ export function Guide() {
           <ol className="steps">
             <li><span><strong>신규 접수</strong>에서 고객사를 검색해 선택하고(이름 · 초성 · 코드), 그 고객사의 장비를 선택합니다. 요청자 · 요청유형 · 요청내용을 입력합니다. 위에 뜨는 <strong>유지보수 판정</strong>을 확인합니다.</span></li>
             <li><span>받은 메일 · 문자는 <strong>자동 입력</strong>에 붙여 넣으면 접수 항목이 채워집니다. 주황색 항목만 선택하고 바로 접수합니다.</span></li>
-            <li><span><strong>요청 관리</strong>에서 처리 부서 · 담당자 · 구분을 지정해 배정합니다.</span></li>
+            <li><span>접수하면서 <strong>처리담당부서</strong>를 선택합니다(필수). 담당자를 알면 같이 선택하고, 모르면 비워 두면 <strong>요청 관리</strong>에서 지정합니다.</span></li>
           </ol>
         </section>
         <section className="card">
@@ -74,8 +74,8 @@ export function Guide() {
           <table className="tbl">
             <thead><tr><th>단계</th><th className="l">필수 항목</th></tr></thead>
             <tbody>
-              <tr><td>접수</td><td className="l">접수일 · 고객사 · 요청자 · 요청내용 · 요청유형 · 접수자 · 이관자</td></tr>
-              <tr><td>담당 배정</td><td className="l">처리담당부서 · 담당자 · 구분</td></tr>
+              <tr><td>접수</td><td className="l">접수일 · 고객사 · 요청자 · 요청내용 · 요청유형 · 접수자 · 처리담당부서 (이관자는 접수자와 같게 자동, 담당자는 선택)</td></tr>
+              <tr><td>담당 배정</td><td className="l">처리담당부서 · 담당자 · 구분 (접수 때 담당자까지 고르면 바로 이 단계)</td></tr>
               <tr><td>처리 중</td><td className="l">처리시작일(기본값: 접수일)</td></tr>
               <tr><td>처리완료</td><td className="l">처리완료일 · 처리방법 · 처리결과 · 처리 공수 · H/W(없으면 ‘해당 없음’) · 확인자 · 재발방지(오류 유형만)</td></tr>
             </tbody>

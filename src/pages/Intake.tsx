@@ -6,17 +6,17 @@ import { today } from '../lib/io';
 import { uid, useStore } from '../lib/store';
 import { ChoiceGroup, Field, Notice, PageHead, PromptBox, Segmented, StepNo } from '../shell/ui';
 import { ResultCheck } from '../shell/ResultCheck';
-import { TYPES, blankTicket, missing, nextNo, slaFor, withStart, type Data, type Ticket } from '../domain/as';
+import { TYPES, blankTicket, missing, move, nextNo, slaFor, withStart, type Data, type Ticket } from '../domain/as';
 import { mapPriority } from '../domain/migrate';
 import { autoFill, equipsIn, type Source } from '../domain/autofill';
 import { extractChecks, extractOrig, extractPrompt, fillFromExtract, looksLikePrompt, unmatchedOf } from '../domain/intake';
 import { VERDICT_LABEL, judgeTicket, snapshotOf } from '../domain/judge';
 import { useData } from '../useData';
-import { CoreFields, EquipChips, JudgeBanner, MoreFields, SaveAlert, openTicket, useEquipSet } from './parts';
+import { AssignFields, CoreFields, EquipChips, JudgeBanner, MoreFields, SaveAlert, openTicket, useEquipSet } from './parts';
 import { CustomerPick } from './CustomerPick';
 import { useMe } from '../me';
 
-/** 접수 때 필수 일곱 항목 — missing(t, 'received') 의 이름과 같다 */
+/** 접수 때 필수 항목 — missing(t, 'received') 의 이름 + 처리담당부서(접수하면서 배정). 이관자는 접수자와 같게 자동 */
 const RECEIVED: { label: string; val: (t: Ticket) => string }[] = [
   { label: '접수일', val: (t) => t.date },
   { label: '고객사', val: (t) => t.customer },
@@ -24,7 +24,7 @@ const RECEIVED: { label: string; val: (t: Ticket) => string }[] = [
   { label: '요청유형', val: (t) => t.type },
   { label: '요청내용', val: (t) => (t.content.trim() ? '입력됨' : '') },
   { label: '접수자', val: (t) => t.receiver },
-  { label: '이관자', val: (t) => t.transferer },
+  { label: '처리담당부서', val: (t) => t.dept },
 ];
 
 /** 자동 채움의 근거 — 줄 오른쪽 태그 */
@@ -69,17 +69,19 @@ export function Intake() {
   const set = (p: Partial<Ticket>) => setDraft((d) => ({ ...d, ...p }));
   const me = useMe();
   const [more, setMore] = useState(false);
-  // 접수자 · 이관자는 지금 쓰는 사람으로 자동(비어 있을 때만), 접수일은 오늘
+  // 접수자는 지금 쓰는 사람으로 자동(비어 있을 때만), 이관자는 늘 접수자와 같다, 접수일은 오늘
   const who = draft.receiver || me.name;
   const moreFilled = [draft.hw, draft.sw, draft.kind, draft.location, draft.detail].filter((x) => x.trim()).length;
 
   /** 접수할 때 실제로 저장되는 모양 — 접수 전 확인도 이 값으로 본다(저장 로직은 그대로) */
   const toTicket = (d: Ticket): Ticket => {
     const priority = mapPriority(d.priority, data.settings);
-    return { ...blankTicket(asOf), ...d, receiver: d.receiver || me.name, transferer: d.transferer || d.receiver || me.name, priority, sla: d.sla || slaFor(data.settings, priority) };
+    return { ...blankTicket(asOf), ...d, receiver: d.receiver || me.name, transferer: d.receiver || me.name, priority, sla: d.sla || slaFor(data.settings, priority) };
   };
   const pending = toTicket(draft);
-  const preMiss = missing(pending, 'received');
+  /** 접수 게이트 — missing() 그대로 + 처리담당부서(화면에서만 더한다, 계산 로직은 그대로) */
+  const intakeMiss = (t: Ticket) => [...missing(t, 'received').filter((x) => x !== '이관자'), ...(t.dept.trim() ? [] : ['처리담당부서'])];   // 이관자는 접수자에서 따라온다
+  const preMiss = intakeMiss(pending);
   // 7판: 유지보수 판정 — 고객사를 고르면 늘 계산해 보여 준다(접수를 막지 않는다)
   const verdict = draft.customer ? judgeTicket(data, pending) : null;
   /** 목록에 없는 고객사 — 관리자에게 등록 요청을 남긴다(고객사 관리에서 처리) */
@@ -92,10 +94,10 @@ export function Intake() {
 
   const submit = () => {
     const t = toTicket(draft);
-    const miss = missing(t, 'received');
+    const miss = intakeMiss(t);
     if (miss.length) {
-      const noMe = !me.name && (miss.includes('접수자') || miss.includes('이관자'));
-      setMsg({ tone: 'bad', text: `미입력 필수 항목이 있어 접수하지 않았습니다: ${miss.join(' · ')}${noMe ? ' — 사이드바 아래(모바일은 ‘메뉴’)에서 사용자를 선택하면 접수자 · 이관자가 자동으로 입력됩니다.' : ''}` });
+      const noMe = !me.name && miss.includes('접수자');
+      setMsg({ tone: 'bad', text: `미입력 필수 항목이 있어 접수하지 않았습니다: ${miss.join(' · ')}${noMe ? ' — 사이드바 아래(모바일은 ‘메뉴’)에서 사용자를 선택하면 접수자가 자동으로 입력됩니다.' : ''}` });
       return;
     }
     const id = uid();
@@ -103,17 +105,22 @@ export function Intake() {
     // 처리시작일의 기본값은 접수일이다(대장은 처리시작일에 접수일을 자동으로 넣는다). 실제 시작한 날이 다르면 요청 상세에서 변경한다.
     // 7판: 접수 시점의 판정 · 고객사명 · 품목코드를 스냅샷으로 남긴다(계약이 바뀌어도 다시 계산하지 않는다)
     const judge = snapshotOf(data, t, day);
-    setData((d) => ({ ...d, tickets: [...d.tickets, { ...withStart(t), id, no, status: 'received', prev: 'received', judge, logs: [{ at: t.date, text: `접수 (${t.channel || '경로 미기재'})` }, { at: t.date, text: `판정: ${VERDICT_LABEL[judge.v]}${judge.no ? ` (근거 ${judge.no})` : ''}` }] }] }));
+    const made: Ticket = { ...withStart(t), id, no, status: 'received', prev: 'received', judge, logs: [{ at: t.date, text: `접수 (${t.channel || '경로 미기재'})` }, { at: t.date, text: `판정: ${VERDICT_LABEL[judge.v]}${judge.no ? ` (근거 ${judge.no})` : ''}` }] };
+    // 담당자까지 골랐으면 상태 흐름(move)대로 바로 ‘담당 배정’ — 배정 단계 필수(구분 · 부서 · 담당자)가 비면 ‘접수’로 둔다
+    const moved = t.assignee.trim() ? move(made, 'assigned', t.date, `접수 시 배정: ${t.dept} · ${t.assignee}`) : null;
+    const saved = moved?.ok ? moved.t : made;
+    setData((d) => ({ ...d, tickets: [...d.tickets, saved] }));
     setDraft(blankTicket(asOf));
-    setMsg({ tone: 'ok', text: `${no} 로 접수했습니다.`, id });
+    const tail = moved?.ok ? ` ${t.dept} · ${t.assignee}에게 배정했습니다.` : t.assignee.trim() ? ` 구분이 비어 있어 ‘접수’ 상태로 두었습니다 — 요청 관리에서 구분을 입력하고 담당 배정으로 변경합니다.` : ` ${t.dept}에 넘겼습니다. 담당자는 요청 관리에서 지정합니다.`;
+    setMsg({ tone: 'ok', text: `${no} 로 접수했습니다.${tail}`, id });
   };
 
   // ── 자동 입력 ──
-  /** 붙여 넣은 글로 접수 항목을 채운다 — 접수자 · 이관자만 그대로 두고 나머지는 새로 채운다 */
+  /** 붙여 넣은 글로 접수 항목을 채운다 — 접수자 · 배정(부서 · 담당자)만 그대로 두고 나머지는 새로 채운다 */
   const runAuto = (text: string) => {
     if (!text.trim()) return;
     const r = autoFill(text, data, asOf);
-    setDraft((d) => ({ ...blankTicket(asOf), ...r.fill, receiver: d.receiver, transferer: d.transferer }));
+    setDraft((d) => ({ ...blankTicket(asOf), ...r.fill, receiver: d.receiver, transferer: d.receiver, dept: d.dept, assignee: d.assignee }));
     const filled = TAG_ROWS.filter((keys) => keys.some((k) => r.source[k] && String(r.fill[k] ?? '').trim())).length;
     setAuto({ source: r.source, rawCustomer: r.rawCustomer, removed: r.removedContacts, filled });
     setAiFill(null);
@@ -169,7 +176,7 @@ export function Intake() {
   const src = auto?.source ?? {};
   const warn = {
     date: !draft.date, customer: !draft.customer, requester: !draft.requester.trim(), type: !draft.type,
-    equip: !draft.hw.trim() && !draft.sw.trim(), content: !draft.content.trim(),
+    equip: !draft.hw.trim() && !draft.sw.trim(), content: !draft.content.trim(), assign: !draft.dept,
   };
   const unsure = Object.values(warn).filter(Boolean).length;
   const autoN = TAG_ROWS.filter((keys) => tagOf(src, draft, keys)).length;
@@ -248,6 +255,9 @@ export function Intake() {
                       <Field label="상세위치"><input className="input" value={draft.detail} aria-label="상세위치" placeholder="선택 입력" onChange={(e) => edit({ detail: e.target.value })} /></Field>
                     </div>
                   </ARow>
+                  <ARow id="assign" label="배정 *" warn={warn.assign}>
+                    <AssignFields t={draft} set={edit} data={data} />
+                  </ARow>
                   <ARow id="content" label="요청내용 *" warn={warn.content} tag={tagOf(src, draft, ['content'])}>
                     <textarea className="input area" rows={4} value={draft.content} aria-label="요청내용" placeholder="고객이 요청한 내용을 입력합니다" onChange={(e) => edit({ content: e.target.value })} />
                     <details className="refine" data-refine>
@@ -320,8 +330,9 @@ export function Intake() {
             {verdict && <JudgeBanner r={verdict} />}
             {custNote && <Notice tone="info">{custNote}</Notice>}
             <CoreFields t={draft} set={set} data={data} asOf={draft.date || asOf} onRequest={requestCustomer} />
+            <AssignFields t={draft} set={set} data={data} />
             <p className="autoline">
-              <span>접수자 · 이관자 <strong>{who || '사용자 미선택'}</strong>{!draft.receiver && me.name ? ' (자동)' : ''}</span>
+              <span>접수자 <strong>{who || '사용자 미선택'}</strong>{!draft.receiver && me.name ? ' (자동)' : ''}</span>
               <span>접수일 <strong>{draft.date}</strong></span>
               <span>처리시작일 <strong>접수일과 같음</strong></span>
             </p>
@@ -331,7 +342,7 @@ export function Intake() {
             </details>
             <div className="row">
               <button type="button" className="btn btn--pri btn--lg" onClick={submit}>접수하기</button>
-              <span className="hint">접수 후 요청 관리에서 처리 부서를 배정합니다.</span>
+              <span className="hint">담당자까지 선택하면 담당 배정 상태로 접수합니다.</span>
             </div>
           </section>
           <aside className="stack stack--cards">
@@ -354,7 +365,7 @@ export function Intake() {
             <section className="card">
               <h3>다음 단계 필수 항목</h3>
               <dl className="nextreq">
-                <dt>담당 배정</dt><dd>처리담당부서 · 담당자 · 구분</dd>
+                <dt>담당 배정</dt><dd>담당자 · 구분 (부서는 접수 때 선택)</dd>
                 <dt>처리 중</dt><dd>처리시작일 (기본값: 접수일)</dd>
                 <dt>처리완료</dt><dd>처리방법 · 처리결과 · 처리 공수 · H/W · 확인자</dd>
                 <dt>오류 유형</dt><dd>재발방지 추가</dd>

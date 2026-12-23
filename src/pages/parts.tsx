@@ -142,7 +142,7 @@ export function CoreFields({ t, set, data, asOf, onRequest }: { t: Ticket; set: 
   );
 }
 
-/** 6차 — 나중에 채워도 되는 칸(장비 · 구분 · 위치 · 기한 · 접수일 · 접수자 · 이관자) */
+/** 6차 — 나중에 채워도 되는 칸(장비 · 구분 · 위치 · 기한 · 접수일 · 접수자). 이관자는 접수자와 같은 값으로 저장한다(화면 칸 없음) */
 export function MoreFields({ t, set, data }: { t: Ticket; set: (p: Partial<Ticket>) => void; data: Data }) {
   const m = data.master;
   const people = m.people.filter((p) => p.active !== false).map((p) => p.name);
@@ -156,10 +156,22 @@ export function MoreFields({ t, set, data }: { t: Ticket; set: (p: Partial<Ticke
         <Field label="상세위치"><input className="input" value={t.detail} onChange={(e) => set({ detail: e.target.value })} /></Field>
         <Field label="목표 기한(일)" hint="우선순위를 선택하면 채워집니다"><input className="input input--num" inputMode="numeric" value={String(t.sla)} aria-label="목표 기한(일)" onChange={(e) => { const n = Number(e.target.value || 0); if (Number.isFinite(n) && n >= 0) set({ sla: Math.floor(n) }); }} /></Field>
         <Field label="접수일 *"><input className="input" type="date" value={t.date} onChange={(e) => set({ date: e.target.value })} /></Field>
-        <Field label="접수자 *"><Sel label="접수자" value={t.receiver} options={people} onChange={(v) => set({ receiver: v, ...(t.transferer ? {} : { transferer: v }) })} /></Field>
-        <Field label="이관자 *" hint="접수한 요청을 처리 담당 부서로 넘긴(배정한) 사람"><Sel label="이관자" value={t.transferer} options={people} onChange={(v) => set({ transferer: v })} /></Field>
+        <Field label="접수자 *" hint="AS대장의 이관자도 같은 사람으로 기록됩니다"><Sel label="접수자" value={t.receiver} options={people} onChange={(v) => set({ receiver: v, transferer: v })} /></Field>
       </div>
     </>
+  );
+}
+
+/** 접수하면서 배정 — 처리담당부서는 필수, 담당자는 선택(부서를 고르면 그 부서 사람만) */
+export function AssignFields({ t, set, data }: { t: Ticket; set: (p: Partial<Ticket>) => void; data: Data }) {
+  const m = data.master;
+  const depts = m.depts.filter((d) => d.active !== false).map((d) => d.name);
+  const people = m.people.filter((p) => p.active !== false && (!t.dept || p.dept === t.dept)).map((p) => p.name);
+  return (
+    <div className="form form--2" data-assign>
+      <Field label="처리담당부서 *"><Sel label="처리담당부서" value={t.dept} options={depts} onChange={(v) => set({ dept: v, coDepts: t.coDepts.filter((d) => d !== v), ...(t.assignee && !m.people.some((p) => p.name === t.assignee && p.dept === v) ? { assignee: '' } : {}) })} /></Field>
+      <Field label="담당자" hint={t.dept ? `선택 · ${t.dept} 사람만 표시합니다` : '선택 · 모르면 비워 둡니다'}><Sel label="담당자" value={t.assignee} options={people} empty="나중에 지정" onChange={(v) => set({ assignee: v })} /></Field>
+    </div>
   );
 }
 

@@ -81,7 +81,7 @@ export function Master() {
               <li key={p.id}><button type="button" className="rlist__row" aria-label={`${p.name} 편집`} onClick={() => setNm({ kind: 'person', id: p.id })}><span>{p.name}</span><span className="rlist__mid">{p.dept || '—'}</span>{p.active === false ? off : <span className="rlist__n">{n ? `요청 ${n}건` : '—'}</span>}</button></li>
             ); })}
           </ul>
-          <p className="hint">접수자 · 이관자 · 담당자 · 확인자 · 영업담당을 여기서 선택합니다.</p>
+          <p className="hint">접수자 · 담당자 · 확인자 · 영업담당을 여기서 선택합니다.</p>
         </section>
       </div>
 
