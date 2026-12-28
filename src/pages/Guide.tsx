@@ -51,20 +51,22 @@ export function Guide() {
         <p className="hint">접수일을 기준으로 위에서부터 차례로 봅니다. 판정은 접수를 막지 않고, 접수할 때의 값이 요청에 저장됩니다(나중에 계약이 바뀌어도 다시 계산하지 않습니다).</p>
         <div className="tablewrap">
           <table className="tbl">
-            <thead><tr><th className="l">조건</th><th className="l">판정</th></tr></thead>
+            <thead><tr><th>순서</th><th className="l">조건</th><th className="l">판정</th></tr></thead>
             <tbody>
-              <tr><td className="l">접수일에 유효한 계약이 건별 유상뿐임</td><td className="l">유상(범위 외)</td></tr>
-              <tr><td className="l">유효한 계약이 없고, 자동갱신 계약의 종료일이 지남</td><td className="l">확인 필요</td></tr>
-              <tr><td className="l">접수일에 유효한 계약(하자보수 포함)이 없음</td><td className="l">유상(기간 외)</td></tr>
-              <tr><td className="l">장비를 선택하지 않음 · 목록에 없는 장비(등록 요청) · 요청유형 ‘문의’</td><td className="l">확인 필요</td></tr>
-              <tr><td className="l">선택한 장비 중 하나라도 계약 범위(H/W · S/W)나 대상 장비 밖</td><td className="l">유상(범위 외)</td></tr>
-              <tr><td className="l">그 밖</td><td className="l">무상(범위 내)</td></tr>
+              <tr><td>1</td><td className="l">접수일에 유효한 계약이 건별 유상뿐임</td><td className="l">유상(범위 외)</td></tr>
+              <tr><td>2</td><td className="l">유효한 계약이 없고, 자동갱신 계약의 종료일이 지남(갱신 여부를 확인)</td><td className="l">확인 필요</td></tr>
+              <tr><td>3</td><td className="l">접수일에 유효한 계약(하자보수 포함)이 없음 · 시작 예정 계약만 있음</td><td className="l">유상(기간 외)</td></tr>
+              <tr><td>4</td><td className="l">장비를 선택하지 않음 · 목록에 없는 장비(등록 요청) · 요청유형 ‘문의’</td><td className="l">확인 필요</td></tr>
+              <tr><td>5</td><td className="l">선택한 장비 중 하나라도 계약 범위(H/W · S/W)나 대상 장비 밖 (예: S/W 계약인데 H/W 선택)</td><td className="l">유상(범위 외)</td></tr>
+              <tr><td>6</td><td className="l">모두 범위 안이고, 근거 계약의 부품비가 별도이며 H/W 를 선택함</td><td className="l">무상(범위 내) + H/W 부품비 별도</td></tr>
+              <tr><td>7</td><td className="l">그 밖</td><td className="l">무상(범위 내)</td></tr>
             </tbody>
           </table>
         </div>
         <dl className="kv">
-          <dt>근거 계약</dt><dd>유효한 계약이 여럿이면 종료일이 늦은 계약입니다. 종료까지 {DEFAULT_EXPIRE_SOON}일(설정값) 이하이면 무상이어도 D-n 을 함께 표시합니다.</dd>
-          <dt>부품비 별도</dt><dd>무상 판정이어도 근거 계약의 부품비가 별도이고 H/W 를 선택했으면 ‘H/W 부품비 별도’와 무상 지원 한도를 함께 표시합니다.</dd>
+          <dt>근거 계약</dt><dd>선택한 장비를 모두 포함하는 계약입니다. 여럿이면 종료일이 늦은 계약입니다. 종료까지 {DEFAULT_EXPIRE_SOON}일(설정값) 이하이면 무상이어도 D-n 을 함께 표시합니다.</dd>
+          <dt>남은 날</dt><dd>H/W · S/W 중 먼저 끝나는 쪽까지 셉니다. 종료일 다음 날까지 시작하는 갱신 계약이 있으면 이어진 계약의 종료일로 셉니다(예: 상반기 · 하반기 계약은 하반기 종료일).</dd>
+          <dt>부품비 별도</dt><dd>판정은 무상이고, ‘H/W 부품비 별도’와 무상 지원 한도를 함께 표시합니다.</dd>
           <dt>판정 변경</dt><dd>처리 담당 · 관리자가 요청 상세에서 사유를 적고 변경합니다. 이력에 ‘판정: 이전 → 변경 (사유)’가 남습니다.</dd>
           <dt>유상 건</dt><dd>처리 칸에 청구여부 · 견적금액 · 견적발송일을 입력할 수 있습니다(선택).</dd>
           <dt>AS대장</dt><dd>판정은 26개 항목에 들어가지 않습니다. 필요하면 설정 &gt; AS대장 계산의 ‘판정 열 포함’을 켜면 맨 오른쪽에 판정 · 계약번호 · 품목코드가 붙습니다.</dd>
