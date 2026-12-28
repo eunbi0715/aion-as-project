@@ -3,7 +3,8 @@ import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 
 const s = JSON.parse(readFileSync('site.json', 'utf8'));
 const guard = readFileSync('scripts/fresh-guard.html', 'utf8');
-const url = s.domain ? `https://${s.domain}` : '.';
+// 공유 미리보기 그림은 전체 주소라야 메신저가 가져온다. 도메인이 없으면 배포 주소(url)를 쓴다(CNAME 은 domain 이 있을 때만).
+const url = s.domain ? `https://${s.domain}` : s.url || '.';
 const name = `${s.title} — ATENSYSTEM`;
 // robots: none = 모두 막음 / search = 일반 검색만 / all = 모두 허용 (검색 로봇 허용 여부)
 const meta = s.robots === 'none' ? 'noindex, nofollow' : 'index, follow';
