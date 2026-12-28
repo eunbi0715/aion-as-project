@@ -4,7 +4,7 @@ import { CircleAlert, SquarePlus, Table } from 'lucide-react';
 import { today } from '../lib/io';
 import { Badge, ChoiceGroup, ConfirmButton, Field, Modal, Notice, PageHead, Segmented, Tabs, Toggle } from '../shell/ui';
 import { type Data, type Item, type VersionLog } from '../domain/as';
-import { addItem, itemLabel, itemPrefix, itemStats, nextCode, removeItem, resolveReview, sameItem, updateItem, withMasterDefaults } from '../domain/items';
+import { addItem, dupWhy, itemInchLabel, itemLabel, itemPrefix, itemStats, nextCode, removeItem, resolveReview, sameItem, updateItem, withMasterDefaults } from '../domain/items';
 import { INCH_WHY, famLabel, inchIn, inchNum, inchesOfItem, itemByCustomer, itemStock, qtyText, sortItems, stockSheet, stockTable } from '../domain/stock';
 import { matchText } from '../domain/search';
 import { XLSX_TYPE, makeXlsx } from '../domain/xlsxWrite';
@@ -62,11 +62,11 @@ export function Equipment() {
                   return (
                     <tr key={r.equip}>
                       <td className="l"><span className="eq__name">{e.name}</span><span className="eq__sub">{e.customer}</span></td>
-                      <td className="l">{r.item} {cur ? itemLabel(cur) : ''}</td>
+                      <td className="l">{r.item} {cur ? itemInchLabel(cur) : ''}</td>
                       <td className="l hint">{r.why}</td>
                       <td className="l">
                         <select className="input input--auto input--sm" value={to} aria-label={`${e.name} 연결할 품목`} disabled={!admin} onChange={(ev) => setPick({ ...pick, [r.equip]: ev.target.value })}>
-                          {r.options.map((c) => { const it = m.items.find((x) => x.code === c); return <option key={c} value={c}>{c} {it ? itemLabel(it) : ''}(으)로 합치기</option>; })}
+                          {r.options.map((c) => { const it = m.items.find((x) => x.code === c); return <option key={c} value={c}>{c} {it ? itemInchLabel(it) : ''}(으)로 합치기</option>; })}
                           <option value={r.item}>따로 둡니다({r.item})</option>
                         </select>
                       </td>
@@ -166,7 +166,7 @@ function QtyModal({ data, code, onClose }: { data: Data; code: string; onClose: 
   const total = rows.reduce((a, r) => ({ n: a.n + r.n, unknown: a.unknown + r.unknown }), { n: 0, unknown: 0 });
   const idOf = (name: string) => data.master.customers.find((c) => c.name === name)?.id;
   return (
-    <Modal open onClose={onClose} title="고객사별 설치 수량" lead={`${code} ${it ? itemLabel(it) : ''} · 합계 ${qtyText(total)}`} footer={<><span /><button type="button" className="btn" onClick={onClose}>닫기</button></>}>
+    <Modal open onClose={onClose} title="고객사별 설치 수량" lead={`${code} ${it ? itemInchLabel(it) : ''} · 합계 ${qtyText(total)}`} footer={<><span /><button type="button" className="btn" onClick={onClose}>닫기</button></>}>
       <div className="tablewrap tablewrap--tall">
         <table className="tbl" data-qty-table>
           <thead><tr><th className="l">고객사</th><th>인치</th><th className="l">용도</th><th>수량</th></tr></thead>
@@ -234,8 +234,9 @@ function ItemModal({ data, code, readOnly, onClose, apply, stats }: { data: Data
   const [ver, setVer] = useState<VersionLog>({ version: '', date: today(), note: '' });
   const [err, setErr] = useState('');
   const dirty = JSON.stringify(f) !== JSON.stringify(init);
-  const dup = f.name.trim() ? sameItem(m.items, f, cur?.code) : null;
   const inch = f.kind === 'hw' ? inchIn(f.inch ?? '') : '';   // null = 읽을 수 없는 글
+  const key = { ...f, inch: inch || undefined };
+  const dup = f.name.trim() && inch != null ? sameItem(m.items, key, cur?.code) : null;
   const preview = cur ? cur.code : nextCode(m.seq, itemPrefix(f.kind, f.family), 3, m.items.map((x) => x.code)).code;
   const set = (p: Partial<typeof f>) => { setF({ ...f, ...p }); setErr(''); };
   const addVer = () => {
@@ -274,7 +275,7 @@ function ItemModal({ data, code, readOnly, onClose, apply, stats }: { data: Data
           </Field>
           <Field label="품명 *"><input className="input" value={f.name} aria-label="품명" aria-invalid={!!dup} onChange={(e) => set({ name: e.target.value })} /></Field>
           <Field label="모델명"><input className="input" value={f.model} aria-label="모델명" onChange={(e) => set({ model: e.target.value })} /></Field>
-          {f.kind === 'hw' && <Field label="인치" hint={inch == null ? INCH_WHY : '선택 입력 · 화면 크기. 예: 4.2, 43, 7.5+2.9. 설치마다 다르면 비워 둡니다'}><input className={'input' + (inch == null ? ' is-bad' : '')} value={f.inch ?? ''} aria-label="인치" aria-invalid={inch == null} onChange={(e) => set({ inch: e.target.value })} /></Field>}
+          {f.kind === 'hw' && <Field label="인치" hint={inch == null ? INCH_WHY : '선택 입력 · 화면 크기. 예: 4.2, 43, 7.5+2.9. 품명이 같아도 인치가 다르면 따로 등록됩니다. 설치마다 다르면 비워 둡니다'}><input className={'input' + (inch == null ? ' is-bad' : '')} value={f.inch ?? ''} aria-label="인치" aria-invalid={inch == null} onChange={(e) => set({ inch: e.target.value })} /></Field>}
           <Field label="제조사"><input className="input" value={f.maker} aria-label="제조사" onChange={(e) => set({ maker: e.target.value })} /></Field>
           <Field label="솔루션구분"><Sel label="솔루션구분" value={f.solution} options={m.kinds} onChange={(v) => set({ solution: v })} /></Field>
           <Field label="무상보증(개월)"><input className="input" type="number" min={0} value={f.warranty} aria-label="무상보증 개월" onChange={(e) => set({ warranty: Math.max(0, Math.floor(Number(e.target.value) || 0)) })} /></Field>
@@ -298,7 +299,7 @@ function ItemModal({ data, code, readOnly, onClose, apply, stats }: { data: Data
         )}
         {cur && cur.aliases.length > 0 && <p className="hint">연결된 장비 이름 · 다른 이름: {cur.aliases.join(', ')}</p>}
       </fieldset>
-      {(dup || err) && <p className="vcheck is-bad" role="status"><CircleAlert size={16} strokeWidth={1.7} aria-hidden="true" />{err || `같은 품목이 이미 있습니다(${dup!.code} ${itemLabel(dup!)}).`}</p>}
+      {(dup || err) && <p className="vcheck is-bad" role="status"><CircleAlert size={16} strokeWidth={1.7} aria-hidden="true" />{err || dupWhy(dup!, key)}</p>}
       {!cur && !dup && !err && f.name.trim() && <Notice tone="info">품목코드 {preview} — 등록한 뒤에는 바꿀 수 없습니다.</Notice>}
     </Modal>
   );

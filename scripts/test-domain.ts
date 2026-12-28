@@ -19,11 +19,11 @@ import { colName, isPlainNumber, makeXlsx, makeXlsxBook, sheetName, xmlText, ymd
 import { readZip } from '../src/domain/zip';
 import { autoFill, equipsIn, firstDomain } from '../src/domain/autofill';
 import { defaultSettings, emptyData, sampleData, shiftDays } from '../src/data/sample';
-import { DEFAULT_FAMILIES, addItem, assignCodes, changeVersion, guessFamily, itemStats, mergeCustomers, mergeImpact, nextCode, normCustomer, parseFamilies, removeItem, resolveReview, similarCustomers, splitName, updateItem, withCodes } from '../src/domain/items';
+import { DEFAULT_FAMILIES, addItem, assignCodes, changeVersion, equipNameOf, itemInchLabel, sameItem, guessFamily, itemStats, mergeCustomers, mergeImpact, nextCode, normCustomer, parseFamilies, removeItem, resolveReview, similarCustomers, splitName, updateItem, withCodes } from '../src/domain/items';
 import { snap, SNAP_ON } from './snap/snap';
 import { atSite, cardOf, judgedBy, recentTickets, removeContract, renewalDraft, sortCustomers, splitContracts, contractDetails, linkedFrom, prevChoices, AUTO_NO, CONTRACT_EXTRA, draftOf, addContract, addMonths, autoWarranties, blankContract, contractsOf, coverOf, custState, daysBetween, historyOf, overlapping, setSites, updateContract } from '../src/domain/contract';
 import { chosung, matchText } from '../src/domain/search';
-import { custStock, custSummary, equipQty, familyTotals, fixedInch, hwStock, inchIn, inchNum, itemByCustomer, itemInchLabel, itemStock, logQty, placesOf, qtyText, samePlace, savePlaces, sortItems, stockSheet, stockTable } from '../src/domain/stock';
+import { custStock, custSummary, equipQty, familyTotals, fixedInch, hwStock, inchIn, inchNum, itemByCustomer, itemStock, logQty, placesOf, qtyText, samePlace, savePlaces, sortItems, stockSheet, stockTable } from '../src/domain/stock';
 import { BULK_HEADS, BULK_LABEL, BULK_ORDER4, apply4, applyAll, dropHint, kindOfSheet, plan4, planAll, templateRows, type BulkKind, type BulkSheet } from '../src/domain/bulk4';
 import { JUDGE_COLS, byVerdict, contractWatch, expiringCustomers, expiryMessage, ledgerHeadJ, ledgerRowsJ, paidThisYear, weeklyJudgeText } from '../src/domain/notify';
 import { changeVerdict, equipsOfTicket, fillJudges, judge, judgeTicket, snapshotOf } from '../src/domain/judge';
@@ -2898,6 +2898,54 @@ ok('장비 편집 저장 — places 가 사라지지 않고, 한 줄짜리는 �
   const two = savePlaces(b, [...placesOf(b), { site: 's2a', usage: '', location: '로비', detail: '', qty: 1 }]);
   assert.deepEqual([two.places!.map((p) => p.qty), 'qty' in two], [[2, 1], false]);
   assert.deepEqual([samePlace(e.places!), samePlace([e.places![0], { ...e.places![0], qty: 9 }])], [false, true]);
+});
+
+ok('인치만 다른 품목 — 같은 품명으로 등록, 한쪽 인치가 비면 막음, S/W 는 인치를 보지 않음', () => {
+  const draft = (inch?: string, kind: 'hw' | 'sw' = 'hw') => ({ kind, family: kind === 'hw' ? 'ESL' : 'WEB', solution: '', name: '가상 태그', model: '', maker: '', versions: [], warranty: 0, active: true, ...(inch ? { inch } : {}) });
+  let d = sampleData(BASE);
+  const add = (x: ReturnType<typeof draft>) => { const r = addItem(d, x); if (r.ok) d = r.data; return r; };
+  const a = add(draft('2.9')), b = add(draft('4.2'));
+  assert.ok(a.ok && b.ok && a.code !== b.code);
+  const again = add(draft('4.2')), blank = add(draft());
+  assert.ok(!again.ok && !again.why.includes('두 품목 모두'));
+  assert.ok(!blank.ok && /두 품목 모두 인치를 입력/.test(blank.why));
+  // 고칠 때도 같은 규칙 — 다른 품목과 같은 인치로 바꾸거나 비울 수 없다
+  assert.deepEqual([updateItem(d, a.code, { inch: '4.2' }).ok, updateItem(d, a.code, { inch: undefined }).ok, updateItem(d, a.code, { inch: '5.8' }).ok], [false, false, true]);
+  assert.ok(sameItem([{ ...d.master.items[0], ...draft('1', 'sw') }], draft('2', 'sw')));
+  // 장비 이름 — 이름이 겹치는 품목에만 인치를 붙인다
+  const it = (c: string) => d.master.items.find((x) => x.code === c)!;
+  assert.deepEqual([equipNameOf(d.master.items, it(a.code)), equipNameOf([it(a.code)], it(a.code))], ['가상 태그 2.9인치', '가상 태그']);
+
+  // 이름으로 자동 연결: 인치까지 적힌 이름은 그 품목, 이름만 있으면 임의로 고르지 않고 매핑 확인 필요
+  const eq = (id: string, name: string) => ({ id, customer: '대성로지스', kind: 'hw' as const, name, location: '', detail: '', aliases: [], item: '' });
+  const r = assignCodes({ ...d, master: { ...d.master, equips: [...d.master.equips, eq('t1', '가상 태그 4.2인치'), eq('t2', '가상 태그')] } });
+  const made = r.data.master.equips.find((x) => x.id === 't2')!.item;
+  assert.equal(r.data.master.equips.find((x) => x.id === 't1')!.item, b.code);
+  assert.ok(![a.code, b.code].includes(made));
+  assert.deepEqual(r.review.map((x) => [x.equip, x.options]), [['t2', [a.code, b.code]]]);
+  assert.equal(r.data.master.items.find((x) => x.code === made)!.family, 'ESL');
+});
+
+ok('인치만 다른 품목 — 일괄 등록: 품목 줄, 이름 + 인치로 찾기, 장비 이름과 수량', () => {
+  const base = sampleData(BASE);
+  const T = { 구분: 'H/W', 제품군코드: 'ESL', 품명: '가상 태그' };
+  const items = plan4('item', bulkSheet('item', [{ ...T, 인치: '2.9' }, { ...T, 인치: '4.2인치' }, { ...T, 인치: '4.2' }, T]).rows, base);
+  assert.deepEqual(items.rows.map((x) => x.state), ['ok', 'ok', 'skip', 'skip']);
+  const d = apply4(base, items, uid).data;
+  assert.deepEqual(d.master.items.filter((x) => x.name === '가상 태그').map((x) => x.inch), ['2.9', '4.2']);
+  // 이미 등록된 뒤 다른 인치는 ‘중복 의심’이 아니라 등록
+  assert.deepEqual(plan4('item', bulkSheet('item', [{ ...T, 인치: '5.8' }, { ...T, 인치: '2.9' }, T]).rows, d).rows.map((x) => x.state), ['ok', 'skip', 'skip']);
+  const C = { 고객사코드: '대성로지스' };
+  const p = plan4('install', bulkSheet('install', [{ ...C, 품목코드: '가상 태그', 인치: '4.2', 수량: '120', 위치: '3층' }, { ...C, 품목코드: '가상 태그 2.9인치', 수량: '60' }, { ...C, 품목코드: '가상 태그', 인치: '4.2', 수량: '80', 위치: '4층' }, { ...C, 품목코드: '가상 태그' }, { ...C, 품목코드: '가상 태그', 인치: '11.6' }]).rows, d);
+  assert.deepEqual(p.rows.map((x) => x.state), ['ok', 'ok', 'ok', 'error', 'error']);
+  assert.match(p.rows[3].msg, /2\.9인치.*4\.2인치.*인치를 맞게 적거나/);
+  const r = apply4(d, p, uid);
+  const own = r.data.master.equips.filter((e) => e.name.startsWith('가상 태그'));
+  assert.deepEqual(own.map((e) => [e.name, equipQty(e).n, (e.places ?? []).some((x) => x.inch)]), [['가상 태그 4.2인치', 200, false], ['가상 태그 2.9인치', 60, false]]);
+  assert.deepEqual(hwStock(r.data, '대성로지스').filter((x) => x.item.name === '가상 태그').map((x) => [x.inch, x.n]), [['2.9', 60], ['4.2', 200]]);
+  // 등록된 인치가 하나뿐일 때 다른 인치를 적으면 그 품목에 넣지 않는다
+  const one = apply4(base, plan4('item', bulkSheet('item', [{ ...T, 인치: '2.9' }]).rows, base), uid).data;
+  assert.match(plan4('install', bulkSheet('install', [{ ...C, 품목코드: '가상 태그', 인치: '4.2' }]).rows, one).rows[0].msg, /2\.9인치입니다/);
 });
 
 console.log(`시험 ${n}개 통과`);

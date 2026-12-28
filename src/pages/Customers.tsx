@@ -8,7 +8,7 @@ import { Badge, ConfirmButton, Field, Modal, Notice, PageHead, Tabs, Toggle } fr
 import { CYCLES, DEALS, PARTS, blankTicket, splitEquip, type Contract, type Customer, type Data, type Equip, type Site, type Ticket } from '../domain/as';
 import { resolve } from '../domain/ledger';
 import { rename } from '../domain/master';
-import { changeVersion, itemLabel, mergeCustomers, mergeImpact, similarCustomers, withCodes } from '../domain/items';
+import { changeVersion, itemInchLabel, mergeCustomers, mergeImpact, similarCustomers, withCodes } from '../domain/items';
 import { toDomains, withDomains } from '../domain/autofill';
 import { AUTO_NO, CSTATUS_LABEL, CSTATUS_TONE, CUST_CARDS, SCOPE_LABEL, addContract, blankContract, cardOf, contractDetails, contractsOf, coverOf, custState, customerUse, ddayText, draftOf, historyOf, inPeriod, linkedFrom, overlapping, prevChoices, recentTickets, removeContract, removeProblem, renewalDraft, setSites, siteName, sortCustomers, splitContracts, updateContract, withContractDefaults, type ContractDraft, type CustCard, type CustSort, type CustState } from '../domain/contract';
 import { matchText } from '../domain/search';
@@ -390,7 +390,7 @@ function CustomerDetail({ data, setData, asOf, c }: { data: Data; setData: (d: D
                     <Fragment key={e.id}>
                     <tr data-equip={e.name}>
                       <td className="l"><span className="kindtag">{KIND_TXT[e.kind]}</span></td>
-                      <td className="l"><span className="eq__name">{e.name}{e.active === false && <> <Badge>사용 안 함</Badge></>}</span><span className="eq__sub">{[it ? `${it.code} ${itemLabel(it)}` : '품목 미연결', e.kind === 'sw' && e.version ? `설치 버전 ${e.version}` : '', eqQtyText(e), e.installed ? `설치 ${e.installed}` : ''].filter(Boolean).join(' · ')}</span></td>
+                      <td className="l"><span className="eq__name">{e.name}{e.active === false && <> <Badge>사용 안 함</Badge></>}</span><span className="eq__sub">{[it ? `${it.code} ${itemInchLabel(it)}` : '품목 미연결', e.kind === 'sw' && e.version ? `설치 버전 ${e.version}` : '', eqQtyText(e), e.installed ? `설치 ${e.installed}` : ''].filter(Boolean).join(' · ')}</span></td>
                       <td className="l">{(e.places?.length ?? 0) > 1 ? `설치 위치 ${e.places!.length}곳` : placesOf(e).map((p) => [siteName(c, p.site), p.usage, p.location, p.detail].filter(Boolean).join(' · '))[0] || '—'}
                         {more && <button type="button" className="linkbtn eqtoggle" aria-expanded={on} aria-label={`${e.name} 설치 위치별 수량 ${on ? '접기' : '펼치기'}`} onClick={() => setOpen(on ? open.filter((x) => x !== e.id) : [...open, e.id])}>{on ? '접기' : '위치별 수량'}</button>}</td>
                       <td className="l">{cov ? <><Badge tone="ok">계약 포함</Badge><span className="eq__sub">{cov.no}</span></> : s.active.length ? <Badge tone="warn">범위 외</Badge> : <Badge>계약 없음</Badge>}</td>

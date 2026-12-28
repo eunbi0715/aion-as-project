@@ -67,8 +67,22 @@ export function withMasterDefaults(m: Master): Master {
   };
 }
 
-/** 그 품목을 찾는 열쇠들 — 품명 · 품명+모델 · 연결된 장비 이름 · 다른 이름 */
-const keysOf = (it: Item) => new Set([it.name, itemLabel(it), ...it.aliases].map(normKey).filter(Boolean));
+/** 품목 이름에 이미 적힌 인치를 뺀다 — ‘ESL 4.2인치’ → ‘ESL’. 다른 숫자의 일부(14.2)는 건드리지 않는다 */
+export const dropInch = (name: string, ...inches: (string | undefined)[]) => inches.filter(Boolean).reduce<string>((s, x) => s.replace(new RegExp(`(^|[^\\d.])${x!.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\d.])\\s*(인치|형|")?`, 'g'), '$1'), name).replace(/\(\s*\)/g, '');
+/** 품목 고르는 목록의 글 — 이름에 인치가 없을 때만 (4.2인치)를 붙인다 */
+export const itemInchLabel = (it: Item) => { const l = itemLabel(it); return it.inch && dropInch(l, it.inch) === l ? `${l} (${it.inch}인치)` : l; };
+/** 품명+모델에 인치를 붙인 글 — ‘ESL 4.2인치’ */
+const withInch = (it: Item) => (it.inch ? `${itemLabel(it)} ${it.inch}인치` : itemLabel(it));
+/** 품목을 골랐을 때 채우는 장비 이름 — 품명+모델이 같고 인치만 다른 품목이 또 있으면 인치를 붙인다(한 고객사에서 장비 이름이 겹치지 않게) */
+export const equipNameOf = (items: Item[], it: Item) => (items.some((x) => x.code !== it.code && x.kind === it.kind && normKey(itemLabel(x)) === normKey(itemLabel(it))) ? withInch(it) : itemLabel(it));
+/** 품목 이름 → 품목들. 품명+모델이 같은 것이 먼저이고, 없으면 인치까지 적은 이름(‘ESL 4.2인치’ · ‘ESL 4.2’)을 본다 */
+export function itemsNamed(items: Item[], v: string): Item[] {
+  const k = normKey(v);
+  const same = items.filter((it) => normKey(itemLabel(it)) === k);
+  return same.length ? same : items.filter((it) => it.inch && [withInch(it), `${itemLabel(it)} ${it.inch}`].some((x) => normKey(x) === k));
+}
+/** 그 품목을 찾는 열쇠들 — 품명 · 품명+모델(+인치) · 연결된 장비 이름 · 다른 이름 */
+const keysOf = (it: Item) => new Set([it.name, itemLabel(it), withInch(it), ...it.aliases].map(normKey).filter(Boolean));
 const equipKeys = (e: Equip) => {
   const sp = splitName(e.kind, e.name);
   return [e.name, itemLabel(sp), sp.name + (sp.model ? ' ' + sp.model : ''), ...e.aliases].map(normKey).filter(Boolean);
@@ -120,15 +134,20 @@ export function assignCodes(data: Data): Assigned {
     if (e.item) return e;
     linked++;
     const keys = equipKeys(e);
-    const same = items.find((it) => it.kind === e.kind && keys.some((k) => keysOf(it).has(k)));
+    const hits = items.filter((it) => it.kind === e.kind && keys.some((k) => keysOf(it).has(k)));
+    const exact = hits.filter((it) => keysOf(it).has(normKey(e.name)));
+    // 품명+모델이 같고 인치만 다른 품목이 여럿 걸리면 이름만으로는 정할 수 없다 — 아래에서 ‘매핑 확인 필요’에 올린다
+    const twins = (l: Item[]) => l.filter((it) => normKey(itemLabel(it)) === normKey(itemLabel(l[0])));
+    const unsure = exact.length !== 1 && hits.length > 1 && twins(hits).length > 1 ? twins(hits) : [];
+    const same = unsure.length ? undefined : hits.length > 1 && exact.length === 1 && twins(hits).length > 1 ? exact[0] : hits[0];
     const sp = splitName(e.kind, e.name);
     if (same) {
       const al = [...new Set([...same.aliases, e.name, ...e.aliases])];
       items[items.indexOf(same)] = { ...same, aliases: al, versions: sp.version && !same.versions.some((v) => v.version === sp.version) ? [...same.versions, { version: sp.version, date: '', note: '기존 장비 이름에서 읽음' }] : same.versions };
       return { ...e, item: same.code, version: e.version ?? sp.version, qty: e.qty ?? 1, active: e.active ?? true };
     }
-    const near = items.filter((it) => it.kind === e.kind).map((it) => ({ it, why: maybeSame(e, it) })).filter((x) => x.why);
-    const family = guessFamily(e.kind, e.name, m.families);
+    const near = unsure.length ? unsure.map((it) => ({ it, why: `이름이 같고 인치가 다른 품목이 ${unsure.length}개입니다` })) : items.filter((it) => it.kind === e.kind).map((it) => ({ it, why: maybeSame(e, it) })).filter((x) => x.why);
+    const family = unsure[0]?.family ?? guessFamily(e.kind, e.name, m.families);
     const r = nextCode(seq, itemPrefix(e.kind, family), 3, items.map((x) => x.code));
     seq = r.seq; made++;
     const it: Item = {
@@ -182,20 +201,25 @@ export function itemStats(data: Data): Map<string, ItemStat> {
 }
 
 export type ItemDraft = Omit<Item, 'code' | 'aliases'> & { aliases?: string[] };
-/** 품목 추가 — 코드를 붙여 돌려준다. 같은 구분에 품명+모델이 같은 품목이 있으면 막는다 */
+/** 품목 추가 — 코드를 붙여 돌려준다. 같은 품목(sameItem)이 있으면 막는다 */
 export function addItem(data: Data, d: ItemDraft): { ok: true; data: Data; code: string } | { ok: false; why: string } {
   const m = withMasterDefaults(data.master);
   if (!d.name.trim()) return { ok: false, why: '품명을 입력해 주세요.' };
   if (!m.families.some((f) => f.code === d.family)) return { ok: false, why: '제품군을 선택해 주세요.' };
   const dup = sameItem(m.items, d);
-  if (dup) return { ok: false, why: `같은 품목이 이미 있습니다(${dup.code} ${itemLabel(dup)}).` };
+  if (dup) return { ok: false, why: dupWhy(dup, d) };
   const r = nextCode(m.seq, itemPrefix(d.kind, d.family), 3, m.items.map((x) => x.code));
   const it: Item = { ...d, name: d.name.trim(), model: d.model.trim(), maker: d.maker.trim(), code: r.code, aliases: d.aliases ?? [] };
   return { ok: true, code: r.code, data: { ...data, master: { ...m, items: [...m.items, it], seq: r.seq } } };
 }
-/** 같은 구분 · 같은 품명+모델(빈칸 · 대소문자 무시)인 다른 품목 */
-export const sameItem = (items: Item[], d: Pick<Item, 'kind' | 'name' | 'model'>, except = '') =>
-  items.find((it) => it.code !== except && it.kind === d.kind && normKey(itemLabel(it)) === normKey(itemLabel(d))) ?? null;
+type SameKey = Pick<Item, 'kind' | 'name' | 'model' | 'inch'>;
+/** 인치로 갈리는 품목인가 — H/W 이고 둘 다 인치가 있으며 서로 다를 때만. 한쪽이 비어 있으면 구분할 수 없다 */
+export const otherInch = (a: Pick<Item, 'kind' | 'inch'>, b: Pick<Item, 'kind' | 'inch'>) => a.kind === 'hw' && b.kind === 'hw' && !!a.inch && !!b.inch && a.inch !== b.inch;
+/** 같은 구분 · 같은 품명+모델(빈칸 · 대소문자 무시)인 다른 품목. 인치만 다르면 다른 품목이다 */
+export const sameItem = (items: Item[], d: SameKey, except = '') =>
+  items.find((it) => it.code !== except && it.kind === d.kind && normKey(itemLabel(it)) === normKey(itemLabel(d)) && !otherInch(it, d)) ?? null;
+export const dupWhy = (dup: Item, d: Pick<Item, 'kind' | 'inch'>) =>
+  `같은 품목이 이미 있습니다(${dup.code} ${itemInchLabel(dup)}).${d.kind === 'hw' && !!dup.inch !== !!d.inch ? ' 인치가 다른 품목이면 두 품목 모두 인치를 입력합니다.' : ''}`;
 
 /** 품목 고치기 — 코드 · 구분 · 제품군은 바꾸지 않는다(코드에 들어 있으므로) */
 export function updateItem(data: Data, code: string, p: Partial<Omit<Item, 'code' | 'kind' | 'family'>>): { ok: true; data: Data } | { ok: false; why: string } {
@@ -205,7 +229,7 @@ export function updateItem(data: Data, code: string, p: Partial<Omit<Item, 'code
   const next = { ...cur, ...p, code: cur.code, kind: cur.kind, family: cur.family };   // 화면이 보내도 코드 · 구분 · 제품군은 그대로
   if (!next.name.trim()) return { ok: false, why: '품명을 입력해 주세요.' };
   const dup = sameItem(m.items, next, code);
-  if (dup) return { ok: false, why: `같은 품목이 이미 있습니다(${dup.code} ${itemLabel(dup)}).` };
+  if (dup) return { ok: false, why: dupWhy(dup, next) };
   return { ok: true, data: { ...data, master: { ...m, items: m.items.map((x) => (x.code === code ? next : x)) } } };
 }
 /** 품목 지우기 — 설치장비가 하나라도 연결되어 있으면 지우지 않는다(사용 안 함으로 숨긴다) */

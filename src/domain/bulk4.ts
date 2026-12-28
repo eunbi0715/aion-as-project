@@ -2,10 +2,10 @@
 // 원칙: 있던 것은 바꾸지 않고 더하기만 한다. 넣는 순간에도 겹치는지 다시 본다. 3차의 bulk.ts(planBulk · applyBulk)는 그대로 둔다.
 import { CYCLES, DEALS, HW_NONE, PARTS, USAGES, isYmd, type Contract, type Customer, type Data, type Equip, type Item, type Place } from './as';
 import { dateIn, normName, resolve } from './ledger';
-import { addItem, itemLabel, normKey, sameItem, similarCustomers, withCodes, withMasterDefaults } from './items';
+import { addItem, equipNameOf, itemInchLabel, itemLabel, itemsNamed, normKey, otherInch, sameItem, similarCustomers, withCodes, withMasterDefaults } from './items';
 import { addContract, overlapping, withContractDefaults, type ContractDraft } from './contract';
 import { hasComma } from './master';
-import { INCH_WHY, inchIn, placesOf, withPlaces } from './stock';
+import { INCH_WHY, fixedInch, inchIn, placesOf, withPlaces } from './stock';
 
 export type BulkKind = 'customer' | 'contract' | 'item' | 'install';
 /** 등록 순서 — 뒤 양식이 앞에서 등록한 것을 이름으로 쓴다(설치장비 → 품목, 계약 → 사업장 · 설치장비) */
@@ -23,8 +23,8 @@ export const BULK_HEADS: Record<BulkKind, string[]> = {
 export const BULK_HINT: Record<BulkKind, string> = {
   customer: '사업장은 쉼표로 여러 개(이름만). 다른 이름 · 메일 도메인도 쉼표로 구분합니다. 창구는 부서 · 직함만 적고 이름 · 연락처는 적지 않습니다.',
   contract: `고객사코드는 C-0001 형식 또는 고객사 이름. 범위는 H/W · S/W(쉼표로 둘 다), 소모품 포함 · 자동갱신은 Y 또는 N. 날짜는 2026-01-31 형식. 대상 설치장비는 장비 이름을 쉼표로 여러 개(비우면 범위 안 장비 전체). 계약구분은 ${DEALS.join(' · ')}, 점검 주기는 ${CYCLES.join(' · ')}, 부품비는 ${PARTS.join(' · ')}.`,
-  item: '구분은 H/W 또는 S/W, 제품군코드는 설정 > 선택 항목의 영문 코드. 품목코드는 등록할 때 붙습니다. 인치는 화면 크기(예: 4.2, 43, 7.5+2.9)입니다.',
-  install: `고객사코드 칸에는 고객사 이름, 품목코드 칸에는 품목 이름(품명 + 모델명)을 적어도 됩니다. 장비 이름을 비우면 품목 이름(품명 + 모델명)으로 넣습니다. 사업장은 고객사에 등록된 이름이어야 합니다. 같은 장비가 여러 곳에 있으면 같은 장비 이름으로 위치마다 한 줄씩 적습니다(장비 하나에 설치 위치로 저장). 수량을 비우면 수량 미확인입니다. 인치는 품목과 다르거나 품목의 인치가 범위일 때 적고, 용도는 ${USAGES.join(' · ')} 가운데 하나입니다.`,
+  item: '구분은 H/W 또는 S/W, 제품군코드는 설정 > 선택 항목의 영문 코드. 품목코드는 등록할 때 붙습니다. 인치는 화면 크기(예: 4.2, 43, 7.5+2.9)이고, 품명 · 모델명이 같아도 인치가 다르면 다른 품목으로 등록합니다.',
+  install: `고객사코드 칸에는 고객사 이름, 품목코드 칸에는 품목 이름(품명 + 모델명)을 적어도 됩니다. 이름이 같고 인치만 다른 품목은 인치 칸도 적습니다. 장비 이름을 비우면 품목 이름(품명 + 모델명)으로 넣습니다. 사업장은 고객사에 등록된 이름이어야 합니다. 같은 장비가 여러 곳에 있으면 같은 장비 이름으로 위치마다 한 줄씩 적습니다(장비 하나에 설치 위치로 저장). 수량을 비우면 수량 미확인입니다. 인치는 품목과 다르거나 품목의 인치가 범위일 때 적고, 용도는 ${USAGES.join(' · ')} 가운데 하나입니다.`,
 };
 
 export type RowState = 'ok' | 'dup' | 'skip' | 'error';
@@ -42,15 +42,23 @@ const REQUIRED = Object.fromEntries(Object.entries(BULK_HEADS).map(([k, v]) => [
 /** 그 양식의 제목 행인가 — * 필수 열이 모두 있는 행. 선택 열이 적은 예전 양식도 읽힌다 */
 const isHead = (kind: BulkKind, r: string[]) => { const have = new Set(r.map((c) => key(String(c ?? '')))); return REQUIRED[kind].every((h) => have.has(h)); };
 const headRow = (kind: BulkKind, table: string[][]) => table.slice(0, 10).findIndex((r) => isHead(kind, r));
-/** 품목코드 칸 — 코드, 또는 품목 이름(품명 + 모델명)이 같은 품목이 하나일 때 그 품목 */
-function itemBy(items: Item[], v: string): { item?: Item; why: string } {
+/** 품목코드 칸 — 코드, 또는 품목 이름(품명 + 모델명)이 같은 품목. 인치만 다른 품목이 여럿이면 그 줄의 인치로 고른다 */
+function itemBy(items: Item[], v: string, inch = ''): { item?: Item; why: string } {
   if (!v) return { why: '품목코드가 비어 있습니다.' };
   const byCode = items.find((x) => x.code === v.toUpperCase());
   if (byCode) return { item: byCode, why: '' };
-  const same = items.filter((x) => normName(itemLabel(x)) === normName(v));
-  if (same.length > 1) return { why: `이름이 같은 품목이 ${same.length}개입니다(${same.map((x) => x.code).join(', ')}). 품목코드로 적어 주세요.` };
+  const same = itemsNamed(items, v);
+  if (same.length > 1) {
+    const hit = inch ? same.filter((x) => x.inch === inch) : [];
+    if (hit.length === 1) return { item: hit[0], why: '' };
+    return { why: `이름이 같은 품목이 ${same.length}개입니다(${same.map((x) => x.code + (x.inch ? ` ${x.inch}인치` : '')).join(', ')}). ${same.every((x) => x.inch) ? '인치를 맞게 적거나 ' : ''}품목코드로 적어 주세요.` };
+  }
+  // 이름만으로 찾은 품목과 줄의 인치가 다르면 다른 품목일 수 있다 — 엉뚱한 품목에 수량을 넣지 않는다
+  if (same.length && inch && fixedInch(same[0]) && same[0].inch !== inch) return { why: `${v} 품목은 ${same[0].inch}인치입니다(적힌 인치 ${inch}). ${inch}인치 품목을 먼저 등록하거나 품목코드로 적어 주세요.` };
   return same.length ? { item: same[0], why: '' } : { why: `없는 품목입니다: ${v}. 품목코드 또는 품명 + 모델명을 적습니다.` };
 }
+/** 설치 위치에 적을 인치 — 품목의 인치와 같으면 비운다(품목에서 읽는다) */
+const placeInch = (c: Record<string, string>, it: Item) => { const x = inchIn(c['인치']) ?? ''; return x === (it.inch ?? '') ? '' : x; };
 /** 대상 설치장비 칸의 이름 → 그 고객사의 범위 안 장비 id. 찾지 못한 이름은 miss */
 function equipsBy(d: Data, cu: Customer, scope: ('hw' | 'sw')[], v: string): { ids: string[]; miss: string[] } {
   const own = d.master.equips.filter((e) => e.customer === cu.name && scope.includes(e.kind));
@@ -152,19 +160,20 @@ function check(kind: BulkKind, c: Record<string, string>, d: Data, ctx: Ctx, lin
     if (c['솔루션구분'] && !m.kinds.includes(c['솔루션구분'])) return row('error', title, `솔루션구분은 기준 정보의 구분 값이어야 합니다: ${c['솔루션구분']}`);
     if (c['무상보증개월'] && !/^\d+$/.test(c['무상보증개월'])) return row('error', title, '무상보증개월은 0 이상의 정수입니다.');
     if (inchIn(c['인치']) == null) return row('error', title, `${INCH_WHY}: ${c['인치']}`);
-    const k = [kd, normKey(title)].join('|');   // 등록할 때 막는 기준(sameItem)과 같은 열쇠
-    if (seen.has(k)) return row('skip', title, '파일 안에서 겹칩니다.');
-    seen.add(k);
-    const same = sameItem(m.items, { kind: kd, name, model: c['모델명'] });
+    const inch = kd === 'hw' ? inchIn(c['인치'])! : '';
+    const k = [kd, normKey(title)].join('|');   // 등록할 때 막는 기준(sameItem)과 같다 — 둘 다 인치가 있고 서로 다를 때만 다른 품목
+    if (seen.has(`${k}|${inch}`) || seen.has(`${k}|`) || (!inch && seen.has(k))) return row('skip', title, '파일 안에서 겹칩니다.');
+    seen.add(k); seen.add(`${k}|${inch}`);
+    const same = sameItem(m.items, { kind: kd, name, model: c['모델명'], inch });
     if (same) return row('skip', title, `같은 품목이 이미 있습니다(${same.code}).`);
-    const near = m.items.find((it) => it.kind === kd && (normName(itemLabel(it)).includes(normName(title)) || normName(title).includes(normName(itemLabel(it)))));
-    if (near) return row('dup', title, `비슷한 품목이 있습니다: ${near.code} ${itemLabel(near)}`);
+    const near = m.items.find((it) => it.kind === kd && !otherInch(it, { kind: kd, inch }) && (normName(itemLabel(it)).includes(normName(title)) || normName(title).includes(normName(itemLabel(it)))));
+    if (near) return row('dup', title, `비슷한 품목이 있습니다: ${near.code} ${itemInchLabel(near)}`);
     return row('ok', title, '');
   }
   // install
   const cu = custBy(d, c['고객사코드']);
-  const { item: it, why: noItem } = itemBy(m.items, c['품목코드']);
-  const name = c['장비 이름'] || (it ? itemLabel(it) : '');
+  const { item: it, why: noItem } = itemBy(m.items, c['품목코드'], inchIn(c['인치']) ?? '');
+  const name = c['장비 이름'] || (it ? equipNameOf(m.items, it) : '');
   const title = cu ? `${cu.name} · ${name}` : name;
   if (!cu) return row('error', title, c['고객사코드'] ? `없는 고객사코드입니다: ${c['고객사코드']}` : '고객사코드가 비어 있습니다.');
   if (!it) return row('error', title || c['품목코드'], noItem);
@@ -172,8 +181,8 @@ function check(kind: BulkKind, c: Record<string, string>, d: Data, ctx: Ctx, lin
   if (c['사업장'] && !(cu.sites ?? []).some((s) => s.name === c['사업장'])) return row('error', title, `${cu.name}에 없는 사업장입니다: ${c['사업장']}`);
   if (c['수량'] && !/^[1-9]\d*$/.test(c['수량'])) return row('error', title, '수량은 1 이상의 정수입니다.');
   if (c['설치일'] && !isYmd(day(c['설치일'], d1904))) return row('error', title, '설치일을 읽을 수 없습니다(2026-01-31 형식).');
-  const inch = inchIn(c['인치']);
-  if (inch == null) return row('error', title, `${INCH_WHY}: ${c['인치']}`);
+  if (inchIn(c['인치']) == null) return row('error', title, `${INCH_WHY}: ${c['인치']}`);
+  const inch = placeInch(c, it);
   if (c['용도'] && !USAGES.includes(c['용도'])) return row('error', title, `용도는 ${USAGES.join(' · ')} 가운데 하나입니다: ${c['용도']}`);
   const have = m.equips.filter((e) => e.customer === cu.name && e.kind === it.kind && !ctx.mine.has(e.id));
   if (resolve(name, have)) return row('skip', title, '그 고객사에 같은 이름의 장비가 이미 있습니다.');
@@ -236,9 +245,9 @@ export function apply4(data: Data, plan: Plan4, uid: () => string, withDup = fal
       d = res.data;
     } else {
       const cu = custBy(d, c['고객사코드'])!;
-      const it = itemBy(m.items, c['품목코드']).item!;
-      const name = c['장비 이름'] || itemLabel(it), k = equipKey(cu, it, name);
-      const site = c['사업장'] ? cu.sites!.find((s) => s.name === c['사업장'])!.id : '', inch = inchIn(c['인치']) ?? '';
+      const it = itemBy(m.items, c['품목코드'], inchIn(c['인치']) ?? '').item!;
+      const name = c['장비 이름'] || equipNameOf(m.items, it), k = equipKey(cu, it, name);
+      const site = c['사업장'] ? cu.sites!.find((s) => s.name === c['사업장'])!.id : '', inch = placeInch(c, it);
       const place: Place = { site, usage: c['용도'], location: c['위치'], detail: c['상세위치'], qty: c['수량'] ? Number(c['수량']) : null, ...(inch ? { inch } : {}) };
       const own = { ...(c['시리얼'] ? { serial: c['시리얼'] } : {}), ...(c['설치일'] ? { installed: day(c['설치일'], date1904) } : {}), ...(c['설치 버전'] ? { version: c['설치 버전'] } : {}) };
       const cur = m.equips.find((e) => e.id === made.get(k));

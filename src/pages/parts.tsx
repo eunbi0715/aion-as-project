@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import { save } from '../lib/store';
 import { guessKind } from '../domain/master';
-import { itemLabel } from '../domain/items';
+import { itemInchLabel } from '../domain/items';
 import { atSite, contractsOf, covers, inPeriod, isPerCall } from '../domain/contract';
 import { VERDICT_LABEL, VERDICT_TONE, type JudgeOut, type Verdict } from '../domain/judge';
 import { CustomerPick } from './CustomerPick';
@@ -231,7 +231,7 @@ export function EquipChips({ t, set, data }: { t: Ticket; set: (p: Partial<Ticke
             return (
               <button key={e.id} type="button" className={'eqchip' + (on ? ' is-on' : '')} aria-pressed={on} title={e.name} data-equip-chip={e.name} disabled={kind === 'hw' && none} onClick={() => toggle(e, !on)}>
                 <span className="eqchip__code">{e.item || '품목 미연결'}</span>
-                <span>{it ? itemLabel(it) : e.name}{[e.location, e.detail].filter(Boolean).length ? ` · ${[e.location, e.detail].filter(Boolean).join(' ')}` : ''}</span>
+                <span>{it ? itemInchLabel(it) : e.name}{[e.location, e.detail].filter(Boolean).length ? ` · ${[e.location, e.detail].filter(Boolean).join(' ')}` : ''}</span>
                 {out && <Badge tone="warn">범위 외</Badge>}
               </button>
             );

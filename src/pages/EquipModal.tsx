@@ -4,8 +4,8 @@ import { CircleAlert, CircleCheck } from 'lucide-react';
 import { uid } from '../lib/store';
 import { Sel } from './parts';
 import { ChoiceGroup, ConfirmButton, Field, Modal, Notice, Toggle } from '../shell/ui';
-import { itemLabel } from '../domain/items';
-import { INCH_WHY, equipQty, fixedInch, inchIn, itemInchLabel, logQty, placesOf, qtyChanged, qtyText, samePlace, savePlaces, sortItems } from '../domain/stock';
+import { equipNameOf, itemInchLabel } from '../domain/items';
+import { INCH_WHY, equipQty, fixedInch, inchIn, logQty, placesOf, qtyChanged, qtyText, samePlace, savePlaces, sortItems } from '../domain/stock';
 import { today } from '../lib/io';
 import { QTY_REASONS, USAGES, type Data, type Equip, type Place } from '../domain/as';
 import { resolve } from '../domain/ledger';
@@ -66,8 +66,8 @@ export function EquipModal({ data, edit, defCustomer, onClose, apply }: { data: 
   const pickItem = (code: string) => {
     const prev = (m.items ?? []).find((it) => it.code === f.item);
     const next = (m.items ?? []).find((it) => it.code === code);
-    const auto = !f.name.trim() || (prev && f.name.trim() === itemLabel(prev));
-    setF({ ...f, item: code, fam: next?.family ?? f.fam, rows: fixedInch(next) ? f.rows.map((r) => ({ ...r, inch: '' })) : f.rows, name: auto && next ? itemLabel(next) : f.name, version: f.version || (next?.versions.at(-1)?.version ?? '') });
+    const auto = !f.name.trim() || (prev && f.name.trim() === equipNameOf(m.items, prev));
+    setF({ ...f, item: code, fam: next?.family ?? f.fam, rows: fixedInch(next) ? f.rows.map((r) => ({ ...r, inch: '' })) : f.rows, name: auto && next ? equipNameOf(m.items, next) : f.name, version: f.version || (next?.versions.at(-1)?.version ?? '') });
   };
   const save = () => {
     if (!ok) return;

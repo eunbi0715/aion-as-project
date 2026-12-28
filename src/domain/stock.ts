@@ -1,6 +1,6 @@
 // 설치 수량 집계 — 고객사별 · 품목별로 몇 인치가 몇 대인지 센다. 수량을 모르는 줄은 0이나 1로 세지 않고 따로 알린다.
 import type { Data, Equip, Family, Item, Place } from './as';
-import { itemLabel, normKey } from './items';
+import { dropInch, itemLabel, normKey } from './items';
 
 export type Qty = { n: number; unknown: number };          // n = 확인된 수량, unknown = 수량을 모르는 줄 수
 /** 장비 한 건의 수량. 설치 위치(places)가 있으면 위치별 수량을 더한다 */
@@ -100,10 +100,6 @@ export function custStock(data: Data, customer: string): { text: string; unknown
   const parts = all.slice(0, 2).map((t) => `${famLabel(data.master.families, t.family)} ${t.n ? num(t.n) : '미확인'}`);
   return { text: (parts.join(' · ') || '—') + (all.length > 2 ? ` 외 ${all.length - 2}종` : ''), unknown: all.reduce((n, t) => n + t.unknown, 0) };
 }
-/** 품목 이름에 이미 적힌 인치를 뺀다 — ‘ESL 4.2인치’ → ‘ESL’. 다른 숫자의 일부(14.2)는 건드리지 않는다 */
-const dropInch = (name: string, ...inches: (string | undefined)[]) => inches.filter(Boolean).reduce<string>((s, x) => s.replace(new RegExp(`(^|[^\\d.])${x!.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\d.])\\s*(인치|형|")?`, 'g'), '$1'), name).replace(/\(\s*\)/g, '');
-/** 품목 고르는 목록의 글 — 이름에 인치가 없을 때만 (4.2인치)를 붙인다 */
-export const itemInchLabel = (it: Item) => { const l = itemLabel(it); return it.inch && dropInch(l, it.inch) === l ? `${l} (${it.inch}인치)` : l; };
 /** 고객사 상세의 요약 — ‘ESL 200대 (4.2인치 200)’, ‘키오스크 2대 (스탠드형 43인치 2)’, ‘월패드 수량 미확인’ */
 export function custSummary(data: Data, customer: string): string[] {
   const rows = hwStock(data, customer);
