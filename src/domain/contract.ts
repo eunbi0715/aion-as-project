@@ -129,6 +129,23 @@ export function draftOf(c: Contract): ContractDraft {
   const { id: _id, no: _no, auto: _auto, ...d } = c;
   return d;
 }
+/** 이 계약을 ‘이전 계약’으로 연결한 계약들 — 있으면 지우지 않는다(연결이 끊긴다) */
+export const linkedFrom = (m: Master, id: string): Contract[] => withContractDefaults(m).contracts.filter((c) => c.prev === id);
+/** ‘이전 계약’으로 고를 수 있는 계약 — 같은 고객사에서 이 계약보다 먼저 시작한 것, 늦게 끝난 것부터 */
+export const prevChoices = (m: Master, d: Pick<Contract, 'customer' | 'start'>, exceptId = ''): Contract[] =>
+  withContractDefaults(m).contracts.filter((c) => c.customer === d.customer && c.id !== exceptId && c.start < d.start).sort((a, b) => b.end.localeCompare(a.end));
+/** 선택 항목 가운데 적힌 것만 [이름, 값] 으로 — 이름은 일괄 등록 양식의 열 이름과 같다 */
+export function contractDetails(m: Master, x: Contract): [string, string][] {
+  const p = x.prev ? withContractDefaults(m).contracts.find((c) => c.id === x.prev) : undefined;
+  const check = (a?: string, b?: string) => [a, b].filter(Boolean).join(' · ');
+  const rows: [string, string | undefined][] = [
+    ['계약구분', x.deal], ['이전 계약', p ? [p.no, p.title].filter(Boolean).join(' · ') : x.prev && '(없는 계약)'], ['계약 상대', x.party],
+    ['사업장', x.site && (siteName(m.customers.find((c) => c.id === x.customer), x.site) || '(없는 사업장)')],
+    ['S/W 점검', check(x.swCycle, x.swWay)], ['H/W 점검', check(x.hwCycle, x.hwWay)], ['부품비', x.parts], ['무상 지원 한도', x.freeLimit], ['장애 대응', x.response],
+    ['청구 방식', x.billing], ['과업 범위', x.tasks], ['별도 청구 항목', x.paidItems], ['비고', x.note],
+  ];
+  return rows.filter((r): r is [string, string] => !!r[1]);
+}
 /** 계약을 읽을 수 있는가 — 빈 글이면 괜찮다 */
 export function contractProblem(d: ContractDraft): string {
   if (!d.type.trim()) return '계약 유형을 선택해 주세요.';
@@ -165,7 +182,7 @@ export function customerUse(data: Data, c: Customer): { tickets: number; equips:
 }
 /** 사업장 이름(없으면 빈 글) */
 export const siteName = (c: Customer | undefined, id = '') => (id && c?.sites?.find((s) => s.id === id)?.name) || '';
-/** 사업장 고치기 — 쓰는 장비가 있는 사업장은 지우지 않는다 */
+/** 사업장 고치기 — 쓰는 장비나 계약이 있는 사업장은 지우지 않는다 */
 export function setSites(data: Data, customerId: string, sites: Site[]): { ok: true; data: Data } | { ok: false; why: string } {
   const m = data.master;
   const c = m.customers.find((x) => x.id === customerId);
@@ -176,6 +193,8 @@ export function setSites(data: Data, customerId: string, sites: Site[]): { ok: t
   const gone = (c.sites ?? []).filter((s) => !sites.some((x) => x.id === s.id));
   const used = gone.filter((s) => m.equips.some((e) => e.customer === c.name && e.site === s.id));
   if (used.length) return { ok: false, why: `설치장비가 있는 사업장은 뺄 수 없습니다: ${used.map((s) => s.name).join(', ')}` };
+  const inContract = gone.filter((s) => withContractDefaults(m).contracts.some((x) => x.customer === customerId && x.site === s.id));
+  if (inContract.length) return { ok: false, why: `계약에 지정된 사업장은 뺄 수 없습니다: ${inContract.map((s) => s.name).join(', ')}` };
   return { ok: true, data: { ...data, master: { ...m, customers: m.customers.map((x) => (x.id === customerId ? { ...x, sites: sites.map((s) => ({ ...s, name: s.name.trim(), address: s.address.trim() })) } : x)) } } };
 }
 

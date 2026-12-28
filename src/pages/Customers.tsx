@@ -1,16 +1,16 @@
 // 고객사 관리(6판) — 목록(#/customers) · 상세(#/customers/고객사id). 계약 상태는 기준일로 계산한다.
 // 등록 · 수정은 관리자만. 접수 담당 · 처리 담당은 보기만 한다(단추를 숨긴다).
-import { useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, CircleAlert, SquarePlus, Table } from 'lucide-react';
 import { today } from '../lib/io';
 import { load, save, uid } from '../lib/store';
 import { Badge, ConfirmButton, Field, Modal, Notice, PageHead, Tabs, Toggle } from '../shell/ui';
-import { blankTicket, splitEquip, type Contract, type Customer, type Data, type Site, type Ticket } from '../domain/as';
+import { CYCLES, DEALS, PARTS, blankTicket, splitEquip, type Contract, type Customer, type Data, type Site, type Ticket } from '../domain/as';
 import { resolve } from '../domain/ledger';
 import { rename } from '../domain/master';
 import { changeVersion, itemLabel, mergeCustomers, mergeImpact, similarCustomers, withCodes } from '../domain/items';
 import { toDomains, withDomains } from '../domain/autofill';
-import { AUTO_NO, CSTATUS_LABEL, CSTATUS_TONE, SCOPE_LABEL, addContract, blankContract, contractsOf, coverOf, custState, customerUse, ddayText, draftOf, historyOf, inPeriod, overlapping, setSites, siteName, updateContract, withContractDefaults, type CStatus, type ContractDraft } from '../domain/contract';
+import { AUTO_NO, CSTATUS_LABEL, CSTATUS_TONE, SCOPE_LABEL, addContract, blankContract, contractDetails, contractsOf, coverOf, custState, customerUse, ddayText, draftOf, historyOf, inPeriod, linkedFrom, overlapping, prevChoices, setSites, siteName, updateContract, withContractDefaults, type CStatus, type ContractDraft } from '../domain/contract';
 import { matchText } from '../domain/search';
 import { useData } from '../useData';
 import { useMe } from '../me';
@@ -222,10 +222,11 @@ function CustomerDetail({ data, setData, asOf, c }: { data: Data; setData: (d: D
               <dt>사업자번호</dt><dd>{c.bizNo || '—'}</dd>
               <dt>영업담당</dt><dd>{c.sales || '—'}</dd>
               <dt>고객 창구</dt><dd>{[c.contactDept, c.contactTitle].filter(Boolean).join(' · ') || '—'}</dd>
+              <dt>계약 창구</dt><dd>{[c.dealDept, c.dealTitle].filter(Boolean).join(' · ') || '—'}</dd>
               <dt>메모</dt><dd>{c.memo || '—'}</dd>
               <dt>사용여부</dt><dd>{c.active === false ? '사용 안 함' : '사용'}</dd>
             </dl>
-            <p className="hint">고객 창구는 부서 · 직함만 적습니다. 연락처는 저장하지 않습니다.</p>
+            <p className="hint">창구는 부서 · 직함만 적습니다. 이름 · 연락처는 저장하지 않습니다.</p>
           </section>
           <section className="card" data-card="cust-sites">
             <div className="card__head"><h3>사업장 <span className="count">{c.sites?.length ?? 0}</span></h3>{admin && <button type="button" className="btn btn--sm" onClick={() => setSitesOpen(true)}>사업장 편집</button>}</div>
@@ -244,9 +245,10 @@ function CustomerDetail({ data, setData, asOf, c }: { data: Data; setData: (d: D
             <table className="tbl">
               <thead><tr><th className="l">계약번호</th><th className="l">유형</th><th className="l">기간</th><th className="l">범위 · 대상</th><th className="l">지원방식</th><th className="l">상태</th><th /></tr></thead>
               <tbody>
-                {list.map((x) => (
-                  <tr key={x.id} className={isCur(x) ? 'is-current' : ''} data-contract={x.no}>
-                    <td className="l"><strong>{x.no}</strong>{isCur(x) && <span className="eq__sub">현재 유효 계약</span>}</td>
+                {list.map((x) => { const more = contractDetails(m, x); return (
+                  <Fragment key={x.id}>
+                  <tr className={isCur(x) ? 'is-current' : ''} data-contract={x.no}>
+                    <td className="l"><strong>{x.no}</strong>{x.title && <span className="eq__sub">{x.title}</span>}{isCur(x) && <span className="eq__sub">현재 유효 계약</span>}</td>
                     <td className="l">{x.type}</td>
                     <td className="l">{x.start} ~ {x.end}</td>
                     <td className="l"><span className="row">{x.scope.map((k) => <Badge key={k} tone="blue">{SCOPE_LABEL[k]}</Badge>)}</span><span className="eq__sub">{x.equips.length ? x.equips.map((id) => m.equips.find((e) => e.id === id)?.name ?? '(없는 장비)').join(', ') : '범위 안 장비 전체'}</span></td>
@@ -254,7 +256,9 @@ function CustomerDetail({ data, setData, asOf, c }: { data: Data; setData: (d: D
                     <td className="l">{cStatus(x)}</td>
                     <td>{admin && !x.auto && <button type="button" className="btn btn--ghost btn--sm" aria-label={`${x.no} 편집`} onClick={() => setCt({ id: x.id })}>편집</button>}</td>
                   </tr>
-                ))}
+                  {more.length > 0 && <tr data-contract-more={x.no}><td colSpan={7} className="l wrapcell"><details><summary>계약 내용 {more.length}항목</summary><dl className="kv">{more.map(([k, v]) => <Fragment key={k}><dt>{k}</dt><dd>{v}</dd></Fragment>)}</dl></details></td></tr>}
+                  </Fragment>
+                ); })}
                 {list.length === 0 && <tr><td colSpan={7} className="l hint">등록된 계약이 없습니다.</td></tr>}
               </tbody>
             </table>
@@ -322,7 +326,7 @@ function CustomerDetail({ data, setData, asOf, c }: { data: Data; setData: (d: D
 /** 고객사 추가 · 편집 — 이름을 바꾸면 요청 기록도 함께 바뀐다(rename 그대로). 같은 이름은 막고, 비슷한 이름은 알린다 */
 function CustomerModal({ data, cur, initName, onClose, apply }: { data: Data; cur?: Customer; initName?: string; onClose: () => void; apply: (d: Data, newId?: string) => void }) {
   const m = withContractDefaults(data.master);
-  const init = { name: cur?.name ?? initName ?? '', aliases: cur?.aliases.join(', ') ?? '', domains: cur?.domains?.join(', ') ?? '', bizNo: cur?.bizNo ?? '', sales: cur?.sales ?? '', contactDept: cur?.contactDept ?? '', contactTitle: cur?.contactTitle ?? '', memo: cur?.memo ?? '', active: cur?.active !== false };
+  const init = { name: cur?.name ?? initName ?? '', aliases: cur?.aliases.join(', ') ?? '', domains: cur?.domains?.join(', ') ?? '', bizNo: cur?.bizNo ?? '', sales: cur?.sales ?? '', contactDept: cur?.contactDept ?? '', contactTitle: cur?.contactTitle ?? '', dealDept: cur?.dealDept ?? '', dealTitle: cur?.dealTitle ?? '', memo: cur?.memo ?? '', active: cur?.active !== false };
   const [f, setF] = useState(init);
   const [err, setErr] = useState('');
   const name = f.name.trim();
@@ -333,7 +337,7 @@ function CustomerModal({ data, cur, initName, onClose, apply }: { data: Data; cu
   const inUse = !!use && (use.tickets + use.equips + use.contracts > 0);
   const extra = (x: Customer): Customer => {
     const o: Customer = { ...withDomains({ ...x, aliases: toList(f.aliases) }, toDomains(f.domains)), active: f.active };
-    for (const k of ['bizNo', 'sales', 'contactDept', 'contactTitle', 'memo'] as const) { const v = f[k].trim(); if (v) o[k] = v; else delete o[k]; }
+    for (const k of ['bizNo', 'sales', 'contactDept', 'contactTitle', 'dealDept', 'dealTitle', 'memo'] as const) { const v = f[k].trim(); if (v) o[k] = v; else delete o[k]; }
     return o;
   };
   const save = () => {
@@ -360,11 +364,13 @@ function CustomerModal({ data, cur, initName, onClose, apply }: { data: Data; cu
         <Field label="영업담당"><Sel label="영업담당" value={f.sales} options={m.people.filter((p) => p.active !== false).map((p) => p.name)} onChange={(v) => setF({ ...f, sales: v })} /></Field>
         <Field label="고객 창구 부서"><input className="input" value={f.contactDept} aria-label="고객 창구 부서" onChange={set('contactDept')} /></Field>
         <Field label="고객 창구 직함"><input className="input" value={f.contactTitle} aria-label="고객 창구 직함" onChange={set('contactTitle')} /></Field>
+        <Field label="계약 창구 부서" hint="계약 · 청구를 맡는 부서입니다"><input className="input" value={f.dealDept} aria-label="계약 창구 부서" onChange={set('dealDept')} /></Field>
+        <Field label="계약 창구 직함"><input className="input" value={f.dealTitle} aria-label="계약 창구 직함" onChange={set('dealTitle')} /></Field>
         <Field label="메일 도메인" hint="쉼표로 구분합니다. 자동 입력에서 고객사를 찾는 데 씁니다"><input className="input" value={f.domains} aria-label="메일 도메인" onChange={set('domains')} /></Field>
         {cur && <div className="field"><span className="field__label">사용여부</span><Toggle checked={f.active} label={f.active ? '사용' : '사용 안 함 — 접수 목록에서 숨깁니다'} onChange={(v) => setF({ ...f, active: v })} /></div>}
       </div>
       <Field label="메모"><input className="input" value={f.memo} aria-label="메모" onChange={set('memo')} /></Field>
-      <p className="hint">고객 창구는 부서 · 직함만 적습니다. 전화번호 · 메일 주소는 저장하지 않습니다.</p>
+      <p className="hint">창구는 부서 · 직함만 적습니다. 이름 · 전화번호 · 메일 주소는 저장하지 않습니다.</p>
       {similar.length > 0 && <Notice tone="warn">이미 등록된 고객사일 수 있습니다: {similar.map((x) => `${x.name}${x.code ? ` (${x.code})` : ''}`).join(', ')}. 같은 곳이면 새로 만들지 말고 그 고객사의 다른 이름으로 추가합니다.</Notice>}
       {(dup || err) && <p className="vcheck is-bad" role="status"><CircleAlert size={16} strokeWidth={1.7} aria-hidden="true" />{err || `‘${dup}’은(는) 이미 있는 고객사(또는 그 다른 이름)입니다.`}</p>}
     </Modal>
@@ -405,6 +411,17 @@ function ContractModal({ data, c, id, asOf, onClose, apply }: { data: Data; c: C
   const [err, setErr] = useState('');
   const eqs = m.equips.filter((e) => e.customer === c.name && f.scope.includes(e.kind));
   const over = f.start && f.end ? overlapping(m, f, cur?.id) : [];
+  const next = cur ? linkedFrom(m, cur.id) : [];
+  const prevs = prevChoices(m, f, cur?.id);
+  const gone = f.prev && !prevs.some((x) => x.id === f.prev) ? m.contracts.find((x) => x.id === f.prev) : undefined;   // 고를 수 없게 된 연결도 잃지 않고 보여 준다
+  const sites = c.sites ?? [];
+  const prevText = (x: Contract) => [x.no, x.title, `${x.start} ~ ${x.end}`].filter(Boolean).join(' · ');
+  const text = (k: 'title' | 'party' | 'freeLimit' | 'response' | 'billing', label: string, placeholder = '') => (
+    <Field label={label}><input className="input" value={f[k] ?? ''} aria-label={label} placeholder={placeholder} onChange={(e) => set({ [k]: e.target.value })} /></Field>
+  );
+  const long = (k: 'tasks' | 'paidItems' | 'note', label: string, placeholder = '') => (
+    <Field label={label}><textarea className="input area" rows={2} value={f[k] ?? ''} aria-label={label} placeholder={placeholder} onChange={(e) => set({ [k]: e.target.value })} /></Field>
+  );
   const set = (p: Partial<ContractDraft>) => { setF({ ...f, ...p }); setErr(''); };
   const tog = <T extends string>(list: T[], v: T, on: boolean) => (on ? [...list, v] : list.filter((x) => x !== v));
   const save = () => {
@@ -416,13 +433,33 @@ function ContractModal({ data, c, id, asOf, onClose, apply }: { data: Data; c: C
   return (
     <Modal open wide onClose={onClose} dirty={JSON.stringify(f) !== JSON.stringify(init)} title={cur ? `계약 편집 · ${cur.no}` : '계약 추가'} lead={cur ? `${c.name} · 계약번호는 바꿀 수 없습니다.` : `${c.name} · 계약번호(MA-시작 연도-순번)는 저장할 때 붙습니다.`}
       footer={<>
-        {cur ? <ConfirmButton className="btn btn--ghost btn--del" label="삭제" confirm="다시 누르면 삭제" onConfirm={() => { apply({ ...data, master: { ...m, contracts: m.contracts.filter((x) => x.id !== cur.id) } }); onClose(); }} /> : <span />}
+        {cur && next.length > 0 ? <span className="hint">{next.map((x) => x.no).join(', ')}의 이전 계약이라 삭제할 수 없습니다. 그 계약에서 연결을 먼저 해제합니다</span>
+          : cur ? <ConfirmButton className="btn btn--ghost btn--del" label="삭제" confirm="다시 누르면 삭제" onConfirm={() => { apply({ ...data, master: { ...m, contracts: m.contracts.filter((x) => x.id !== cur.id) } }); onClose(); }} /> : <span />}
         <span className="row"><button type="button" className="btn" onClick={onClose}>취소</button><button type="button" className="btn btn--pri" onClick={save}>{cur ? '저장' : '추가'}</button></span>
       </>}>
+      <div className="form form--2">
+        {text('title', '계약명', '예: 2026년 유지보수')}
+        {text('party', '계약 상대', '고객사와 계약 당사자가 다를 때 회사명')}
+      </div>
       <div className="form form--3">
         <Field label="유형 *"><Sel label="계약 유형" value={f.type} options={m.contractTypes} onChange={(v) => set({ type: v })} /></Field>
         <Field label="시작일 *"><input className="input" type="date" value={f.start} aria-label="시작일" onChange={(e) => set({ start: e.target.value })} /></Field>
         <Field label="종료일 *" hint="종료일 당일까지 포함합니다"><input className="input" type="date" value={f.end} aria-label="종료일" onChange={(e) => set({ end: e.target.value })} /></Field>
+        <Field label="계약구분"><Sel label="계약구분" value={f.deal ?? ''} options={[...DEALS]} empty="선택 안 함" onChange={(v) => set({ deal: v as ContractDraft['deal'] })} /></Field>
+        <Field label="이전 계약" hint={prevs.length ? '갱신 계약이면 앞 계약을 선택합니다' : '시작일보다 먼저 시작한 계약이 없습니다'}>
+          <select className="input" value={f.prev ?? ''} aria-label="이전 계약" onChange={(e) => set({ prev: e.target.value })}>
+            <option value="">선택 안 함</option>
+            {f.prev && !prevs.some((x) => x.id === f.prev) && <option value={f.prev}>{gone ? prevText(gone) : '(없는 계약)'}</option>}
+            {prevs.map((x) => <option key={x.id} value={x.id}>{prevText(x)}</option>)}
+          </select>
+        </Field>
+        <Field label="사업장" hint={sites.length ? undefined : '기본 정보에서 사업장을 먼저 등록합니다'}>
+          <select className="input" value={f.site ?? ''} aria-label="사업장" onChange={(e) => set({ site: e.target.value })}>
+            <option value="">전체</option>
+            {f.site && !sites.some((x) => x.id === f.site) && <option value={f.site}>(없는 사업장)</option>}
+            {sites.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+          </select>
+        </Field>
       </div>
       <div className="form form--2">
         <div className="field"><span className="field__label">범위 *</span><span className="row">{(['hw', 'sw'] as const).map((k) => <label key={k} className="checkline"><input type="checkbox" checked={f.scope.includes(k)} onChange={(e) => set({ scope: tog(f.scope, k, e.target.checked) })} />{SCOPE_LABEL[k]}</label>)}</span></div>
@@ -434,6 +471,22 @@ function ContractModal({ data, c, id, asOf, onClose, apply }: { data: Data; c: C
         {f.equips.length > 0 && <span className="row">{eqs.map((e) => <label key={e.id} className="checkline"><input type="checkbox" checked={f.equips.includes(e.id)} onChange={(ev) => set({ equips: tog(f.equips, e.id, ev.target.checked) })} />{e.name}</label>)}</span>}
         {!eqs.length && <span className="hint">범위에 맞는 설치장비가 없습니다.</span>}
       </div>
+      <div className="form form--2" data-contract-checks>
+        {([['sw', 'swCycle', 'swWay'], ['hw', 'hwCycle', 'hwWay']] as const).filter(([k, a, b]) => f.scope.includes(k) || f[a] || f[b]).map(([k, a, b]) => (
+          <Fragment key={k}>
+            <Field label={`${SCOPE_LABEL[k]} 점검 주기`}><Sel label={`${SCOPE_LABEL[k]} 점검 주기`} value={f[a] ?? ''} options={[...CYCLES]} empty="선택 안 함" onChange={(v) => set({ [a]: v })} /></Field>
+            <Field label={`${SCOPE_LABEL[k]} 점검 방식`}><Sel label={`${SCOPE_LABEL[k]} 점검 방식`} value={f[b] ?? ''} options={m.methods} empty="선택 안 함" onChange={(v) => set({ [b]: v })} /></Field>
+          </Fragment>
+        ))}
+        <Field label="부품비" hint="‘별도’면 H/W 요청을 접수할 때 안내합니다"><Sel label="부품비" value={f.parts ?? ''} options={[...PARTS]} empty="선택 안 함" onChange={(v) => set({ parts: v as ContractDraft['parts'] })} /></Field>
+        {text('freeLimit', '무상 지원 한도', '예: 배터리 연 20개')}
+        {text('response', '장애 대응', '예: 접수 후 4시간 이내')}
+        {text('billing', '청구 방식', '예: 분기 후불')}
+      </div>
+      <div className="form form--2">
+        {long('tasks', '과업 범위', '예: 정기 점검, 장애 처리')}
+        {long('paidItems', '별도 청구 항목', '예: 이전 설치, 추가 구매')}
+      </div>
       <div className="form form--2">
         <Field label="포함 횟수 메모"><input className="input" value={f.visits} aria-label="포함 횟수 메모" placeholder="예: 분기 1회 정기 점검" onChange={(e) => set({ visits: e.target.value })} /></Field>
         <Field label="첨부 파일명" hint="파일은 올리지 않고 이름만 적어 둡니다"><input className="input" value={f.file} aria-label="첨부 파일명" onChange={(e) => set({ file: e.target.value })} /></Field>
@@ -442,6 +495,8 @@ function ContractModal({ data, c, id, asOf, onClose, apply }: { data: Data; c: C
         <label className="checkline"><input type="checkbox" checked={f.consumables} onChange={(e) => set({ consumables: e.target.checked })} />소모품 포함</label>
         <label className="checkline"><input type="checkbox" checked={f.autoRenew} onChange={(e) => set({ autoRenew: e.target.checked })} />자동갱신</label>
       </span>
+      {long('note', '비고')}
+      <p className="hint">담당자 이름 · 전화번호 · 메일 주소는 적지 않습니다.</p>
       {over.length > 0 && <Notice tone="warn">같은 고객사의 다른 계약과 기간이 겹칩니다: {over.map((x) => `${x.no} (${x.start} ~ ${x.end})`).join(', ')}. 맞다면 그대로 저장합니다.</Notice>}
       {err && <p className="vcheck is-bad" role="status"><CircleAlert size={16} strokeWidth={1.7} aria-hidden="true" />{err}</p>}
     </Modal>
