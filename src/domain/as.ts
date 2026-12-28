@@ -4,7 +4,7 @@ import type { Judgement } from './judge';
 import { addDays, parseYmd } from '../lib/io';
 
 /** 저장 데이터의 판 번호. 모양이 바뀌면 올리고 `migrate.ts` 에 옮기는 규칙을 더한다. */
-export const DATA_V = 8;
+export const DATA_V = 9;
 
 export type Status = 'received' | 'assigned' | 'working' | 'waiting' | 'held' | 'done';
 export type Stage = 'received' | 'assigned' | 'working' | 'done';
@@ -141,7 +141,8 @@ export const DEFAULT_CONTRACT_TYPES = ['무상 하자보수', '유상 유지보�
 export type Equip = {
   id: string; customer: string; kind: 'hw' | 'sw'; name: string; location: string; detail: string; aliases: string[];
   item: string;            // 품목코드 — 빈 글이면 아직 품목에 연결되지 않은 장비(assignCodes 가 채운다)
-  qty?: number;            // 수량(없으면 1)
+  qty?: number | null;     // 수량 — 없거나 null 이면 수량 미확인(9판). places 가 있으면 쓰지 않는다
+  places?: Place[];        // 설치 위치별 수량(9판, 선택). 있으면 qty 대신 이것을 더한다
   serial?: string;         // 시리얼
   installed?: string;      // 설치일
   version?: string;        // 설치 버전(S/W)
@@ -149,6 +150,10 @@ export type Equip = {
   active?: boolean;        // false = 사용 안 함(접수 목록에서 숨긴다)
   site?: string;           // 사업장 id(6판, 선택)
 };
+/** 설치 위치 한 곳(9판) — site 는 사업장 id(없으면 빈 글), qty 가 null 이면 수량 미확인 */
+export type Place = { site: string; usage: string; location: string; detail: string; qty: number | null; inch?: string };
+/** 설치 위치의 용도 */
+export const USAGES = ['좌석', '회의실', '사물함', '공용 안내', '빌딩 안내', '엘리베이터', '가격 표시', '작업 지시', '기타'];
 export type VerChange = { at: string; from: string; to: string; note: string };
 /** 품목의 버전 이력(S/W) */
 export type VersionLog = { version: string; date: string; note: string };
@@ -165,6 +170,7 @@ export type Item = {
   warranty: number;        // 무상보증 개월
   active: boolean;         // 사용여부
   aliases: string[];       // 기존 장비 이름 · 다른 이름(연결할 때 같은 품목을 찾는 데 쓴다)
+  inch?: string;           // 화면 크기(9판, 선택). 예: '4.2', '43', '7.5+2.9'
 };
 /** 제품군 — 이름 + 2~4자 영문 코드(품목코드에 들어간다) */
 export type Family = { code: string; name: string };

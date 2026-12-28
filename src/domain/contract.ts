@@ -231,6 +231,8 @@ export function customerUse(data: Data, c: Customer): { tickets: number; equips:
   return { tickets: data.tickets.filter((t) => t.customer === c.name).length, equips: m.equips.filter((e) => e.customer === c.name).length, contracts: m.contracts.filter((x) => x.customer === c.id).length };
 }
 /** 사업장 이름(없으면 빈 글) */
+/** 그 사업장에 설치된 장비인가 — 설치 위치(places)가 있으면 위치 하나라도 그 사업장이거나 사업장 미지정이면 그렇다 */
+export const atSite = (e: Pick<Equip, 'site' | 'places'>, site: string) => (e.places?.length ? e.places.map((p) => p.site) : [e.site]).some((s) => !s || s === site);
 export const siteName = (c: Customer | undefined, id = '') => (id && c?.sites?.find((s) => s.id === id)?.name) || '';
 /** 사업장 고치기 — 쓰는 장비나 계약이 있는 사업장은 지우지 않는다 */
 export function setSites(data: Data, customerId: string, sites: Site[]): { ok: true; data: Data } | { ok: false; why: string } {
@@ -241,7 +243,7 @@ export function setSites(data: Data, customerId: string, sites: Site[]): { ok: t
   if (names.some((n) => !n)) return { ok: false, why: '사업장 이름을 입력해 주세요.' };
   if (new Set(names).size !== names.length) return { ok: false, why: '사업장 이름이 겹칩니다.' };
   const gone = (c.sites ?? []).filter((s) => !sites.some((x) => x.id === s.id));
-  const used = gone.filter((s) => m.equips.some((e) => e.customer === c.name && e.site === s.id));
+  const used = gone.filter((s) => m.equips.some((e) => e.customer === c.name && (e.site === s.id || e.places?.some((p) => p.site === s.id))));
   if (used.length) return { ok: false, why: `설치장비가 있는 사업장은 뺄 수 없습니다: ${used.map((s) => s.name).join(', ')}` };
   const inContract = gone.filter((s) => withContractDefaults(m).contracts.some((x) => x.customer === customerId && x.site === s.id));
   if (inContract.length) return { ok: false, why: `계약에 지정된 사업장은 뺄 수 없습니다: ${inContract.map((s) => s.name).join(', ')}` };

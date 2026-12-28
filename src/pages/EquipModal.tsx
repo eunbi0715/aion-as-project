@@ -4,6 +4,7 @@ import { CircleAlert, CircleCheck } from 'lucide-react';
 import { uid } from '../lib/store';
 import { ChoiceGroup, ConfirmButton, Field, Modal, Notice, Toggle } from '../shell/ui';
 import { itemLabel } from '../domain/items';
+import { equipQty } from '../domain/stock';
 import { type Data, type Equip } from '../domain/as';
 import { resolve } from '../domain/ledger';
 import { hasComma, rename, usedBy } from '../domain/master';
@@ -19,7 +20,7 @@ export function EquipModal({ data, edit, defCustomer, onClose, apply }: { data: 
   const cur = edit.mode === 'edit' ? m.equips.find((e) => e.id === edit.id) : undefined;
   const init = {
     customer: cur?.customer ?? defCustomer, kind: cur?.kind ?? 'hw' as 'hw' | 'sw', name: cur?.name ?? '', location: cur?.location ?? '', detail: cur?.detail ?? '', aliases: cur?.aliases.join(', ') ?? '',
-    item: cur?.item ?? '', qty: String(cur?.qty ?? 1), serial: cur?.serial ?? '', installed: cur?.installed ?? '', version: cur?.version ?? '', active: cur?.active !== false,
+    item: cur?.item ?? '', qty: cur ? String(cur.qty ?? '') : '1', serial: cur?.serial ?? '', installed: cur?.installed ?? '', version: cur?.version ?? '', active: cur?.active !== false,
   };
   const [f, setF] = useState(init);
   const [more, setMore] = useState(false);
@@ -34,8 +35,10 @@ export function EquipModal({ data, edit, defCustomer, onClose, apply }: { data: 
   const dup = [name, ...aliases].map((x) => (x ? resolve(x, others) : null)).find(Boolean) ?? null;
   const its = (m.items ?? []).filter((it) => it.kind === f.kind && (it.active || it.code === f.item));
   const item = its.find((it) => it.code === f.item);
-  const qty = Math.floor(Number(f.qty));
-  const ok = !!name && !comma && !dup && !!f.customer && !!item && qty >= 1;
+  const places = cur?.places?.length ? cur.places : null;   // 설치 위치별 수량이 있으면 수량 칸을 쓰지 않는다
+  const total = places && equipQty({ places });
+  const qty = f.qty.trim() ? Math.floor(Number(f.qty)) : null;   // 비우면 수량 미확인
+  const ok = !!name && !comma && !dup && !!f.customer && !!item && (qty == null || qty >= 1);
   /** 품목을 고르면 이름이 비어 있거나 앞서 고른 품목 이름 그대로일 때 품목 이름으로 채운다(요청 · 대장에 적히는 이름) */
   const pickItem = (code: string) => {
     const prev = (m.items ?? []).find((it) => it.code === f.item);
@@ -45,7 +48,7 @@ export function EquipModal({ data, edit, defCustomer, onClose, apply }: { data: 
   };
   const save = () => {
     if (!ok) return;
-    const patch: Partial<Equip> = { customer: f.customer, kind: f.kind, location: f.location.trim(), detail: f.detail.trim(), aliases, item: f.item, qty, serial: f.serial.trim(), installed: f.installed, active: f.active, ...(f.kind === 'sw' ? { version: f.version.trim() } : {}) };
+    const patch: Partial<Equip> = { customer: f.customer, kind: f.kind, location: f.location.trim(), detail: f.detail.trim(), aliases, item: f.item, ...(places ? {} : { qty }), serial: f.serial.trim(), installed: f.installed, active: f.active, ...(f.kind === 'sw' ? { version: f.version.trim() } : {}) };
     if (!cur) {
       apply({ ...data, master: { ...m, equips: [...m.equips, { id: uid(), name, ...patch } as Equip] } }, '');
       if (more) { setF({ ...f, name: '', location: '', detail: '', aliases: '', item: '', serial: '', version: '' }); setDone(done + 1); setErr(''); } else onClose();
@@ -92,7 +95,7 @@ export function EquipModal({ data, edit, defCustomer, onClose, apply }: { data: 
         <Field label="상세위치"><input className="input" value={f.detail} aria-label="상세위치" onChange={(e) => setF({ ...f, detail: e.target.value })} /></Field>
       </div>
       <div className="form form--3">
-        <Field label="수량"><input className="input" type="number" min={1} value={f.qty} aria-label="수량" onChange={(e) => setF({ ...f, qty: e.target.value })} /></Field>
+        <Field label="수량" hint={total ? `설치 위치 ${places.length}곳의 합계입니다${total.unknown ? ` · 수량 미확인 ${total.unknown}곳` : ''}` : '비우면 수량 미확인'}><input className="input" type="number" min={1} value={total ? total.n : f.qty} disabled={!!total} aria-label="수량" onChange={(e) => setF({ ...f, qty: e.target.value })} /></Field>
         <Field label="시리얼"><input className="input" value={f.serial} aria-label="시리얼" onChange={(e) => setF({ ...f, serial: e.target.value })} /></Field>
         <Field label="설치일"><input className="input" type="date" value={f.installed} aria-label="설치일" onChange={(e) => setF({ ...f, installed: e.target.value })} /></Field>
       </div>

@@ -42,7 +42,7 @@ export function Guide() {
           <li><span><strong>장비 관리</strong>에서 품목(H/W · S/W)을 등록합니다. 품목코드는 자동으로 붙고 바꿀 수 없습니다. 제품군은 설정 &gt; 선택 항목에서 먼저 만듭니다.</span></li>
           <li><span>고객사 상세 &gt; <strong>설치장비</strong>에 품목을 선택해 장비를 등록합니다(위치 · 사업장 · 설치일). 무상보증 개월이 있는 품목은 설치일로 하자보수(자동)가 계산됩니다.</span></li>
           <li><span>고객사 상세 &gt; <strong>유지보수 계약</strong>에 계약을 등록합니다(기간 · 범위 H/W · S/W · 대상 장비). 대상 장비를 비우면 범위 안 장비 전체입니다. 점검 주기 · 부품비 · 과업 범위도 입력합니다. 갱신할 때는 그 계약의 <strong>갱신 계약 추가</strong>를 누르면 기간과 조건이 채워집니다.</span></li>
-          <li><span>건수가 많으면 각 화면의 <strong>엑셀로 일괄 등록</strong>에서 고객사 → 품목 → 설치장비 → 계약 순서로 올립니다. <strong>통합 등록</strong>을 선택하면 네 시트가 든 파일 하나를 이 순서로 한 번에 등록합니다. 설치장비 · 계약 시트에는 코드 대신 고객사 이름 · 품목 이름을 적어도 됩니다.</span></li>
+          <li><span>건수가 많으면 각 화면의 <strong>엑셀로 일괄 등록</strong>에서 고객사 → 품목 → 설치장비 → 계약 순서로 올립니다. <strong>통합 등록</strong>을 선택하면 네 시트가 든 파일 하나를 이 순서로 한 번에 등록합니다. 설치장비 · 계약 시트에는 코드 대신 고객사 이름 · 품목 이름을 적어도 됩니다. 같은 장비가 여러 층에 있으면 같은 장비 이름으로 위치마다 한 줄씩 적습니다. 수량을 모르면 비워 둡니다(수량 미확인).</span></li>
         </ol>
       </section>
 
@@ -53,13 +53,13 @@ export function Guide() {
           <table className="tbl">
             <thead><tr><th>순서</th><th className="l">조건</th><th className="l">판정</th></tr></thead>
             <tbody>
-              <tr><td>1</td><td className="l">접수일에 유효한 계약이 건별 유상뿐임</td><td className="l">유상(범위 외)</td></tr>
-              <tr><td>2</td><td className="l">유효한 계약이 없고, 자동갱신 계약의 종료일이 지남(갱신 여부를 확인)</td><td className="l">확인 필요</td></tr>
-              <tr><td>3</td><td className="l">접수일에 유효한 계약(하자보수 포함)이 없음 · 시작 예정 계약만 있음</td><td className="l">유상(기간 외)</td></tr>
-              <tr><td>4</td><td className="l">장비를 선택하지 않음 · 목록에 없는 장비(등록 요청) · 요청유형 ‘문의’</td><td className="l">확인 필요</td></tr>
-              <tr><td>5</td><td className="l">선택한 장비 중 하나라도 계약 범위(H/W · S/W)나 대상 장비 밖 (예: S/W 계약인데 H/W 선택)</td><td className="l">유상(범위 외)</td></tr>
-              <tr><td>6</td><td className="l">모두 범위 안이고, 근거 계약의 부품비가 별도이며 H/W 를 선택함</td><td className="l">무상(범위 내) + H/W 부품비 별도</td></tr>
-              <tr><td>7</td><td className="l">그 밖</td><td className="l">무상(범위 내)</td></tr>
+              <tr><td>1</td><td className="l wrapcell">접수일에 유효한 계약이 건별 유상뿐임</td><td className="l">유상(범위 외)</td></tr>
+              <tr><td>2</td><td className="l wrapcell">유효한 계약이 없고, 자동갱신 계약의 종료일이 지남(갱신 여부를 확인)</td><td className="l">확인 필요</td></tr>
+              <tr><td>3</td><td className="l wrapcell">접수일에 유효한 계약(하자보수 포함)이 없음 · 시작 예정 계약만 있음</td><td className="l">유상(기간 외)</td></tr>
+              <tr><td>4</td><td className="l wrapcell">장비를 선택하지 않음 · 목록에 없는 장비(등록 요청) · 요청유형 ‘문의’</td><td className="l">확인 필요</td></tr>
+              <tr><td>5</td><td className="l wrapcell">선택한 장비 중 하나라도 계약 범위(H/W · S/W)나 대상 장비 밖 (예: S/W 계약인데 H/W 선택)</td><td className="l">유상(범위 외)</td></tr>
+              <tr><td>6</td><td className="l wrapcell">모두 범위 안이고, 근거 계약의 부품비가 별도이며 H/W 를 선택함</td><td className="l">무상(범위 내) + H/W 부품비 별도</td></tr>
+              <tr><td>7</td><td className="l wrapcell">그 밖</td><td className="l">무상(범위 내)</td></tr>
             </tbody>
           </table>
         </div>

@@ -18,7 +18,7 @@ const NOTE: Record<BulkKind, string> = {
   customer: '이미 등록된 고객사(이름 · 다른 이름)는 건너뜁니다. 이름이 비슷하면 중복 의심으로 표시합니다.',
   contract: '고객사 · 사업장 · 설치장비는 먼저 등록되어 있어야 합니다. 같은 고객사의 계약과 기간이 겹치면 중복 의심으로 표시합니다.',
   item: '제품군코드가 없으면 오류입니다. 같은 품명 · 모델이 있으면 건너뛰고, 비슷하면 중복 의심으로 표시합니다.',
-  install: '고객사와 품목은 먼저 등록되어 있어야 합니다. 이름이 같은 품목이 둘 이상이면 품목코드로 적습니다.',
+  install: '고객사와 품목은 먼저 등록되어 있어야 합니다. 그 고객사에 이미 있는 장비 이름은 건너뜁니다. 이름이 같은 품목이 둘 이상이면 품목코드로 적습니다.',
 };
 const ORDER_TEXT = BULK_ORDER4.map((k) => BULK_LABEL[k]).join(' → ');
 const ALL = 'all';
@@ -80,7 +80,7 @@ export function BulkUpload({ data, setData, kinds = BULK_ORDER4 }: { data: Data;
     setData(r.data);
     const missed = r.results.flatMap((x) => x.missed.map((l) => ({ ...l, kind: x.kind })));
     const notes = r.results.flatMap((x) => x.notes.map((l) => ({ ...l, kind: x.kind })));
-    setDone({ tone: missed.length ? 'warn' : 'ok', text: `${r.results.map((x) => `${BULK_LABEL[x.kind]} ${x.n}건`).join(' · ')}을 등록했습니다.${missed.length ? ` ${missed.length}줄은 등록하지 못했습니다.` : ''}`, missed, notes });
+    setDone({ tone: missed.length ? 'warn' : 'ok', text: `${r.results.map((x) => `${BULK_LABEL[x.kind]} ${x.n - x.joined}건${x.joined ? `(설치 위치 포함 ${x.n}줄)` : ''}`).join(' · ')}을 등록했습니다.${missed.length ? ` ${missed.length}줄은 등록하지 못했습니다.` : ''}`, missed, notes });
     clear();
   };
   const onDrop = (e: DragEvent) => { e.preventDefault(); setOver(false); const f = e.dataTransfer.files?.[0]; if (f && !busy) void onFile(f); };

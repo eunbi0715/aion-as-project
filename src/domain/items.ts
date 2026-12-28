@@ -2,11 +2,20 @@
 // 원칙: 요청 기록의 장비 이름(hw · sw)과 AS대장에 나가는 값은 바꾸지 않는다. 설치장비가 품목코드를 ‘더’ 갖는 것이다.
 import { splitEquip, type Customer, type Data, type Equip, type Family, type Item, type MapReview, type Master, type Ticket, type VerChange } from './as';
 
+/** 9판에서 더한 제품군 */
+const FAMILIES_9: Family[] = [
+  { code: 'DSP', name: '디스플레이 · 사이니지' }, { code: 'SVR', name: '운영 서버' }, { code: 'SEN', name: '센서' }, { code: 'MTG', name: '회의 장비' }, { code: 'LCK', name: '스마트 락커' }, { code: 'VIS', name: '방문자 장비' },
+];
 /** 처음 제품군 — 설정 > 선택 항목에서 고친다 */
 export const DEFAULT_FAMILIES: Family[] = [
   { code: 'KSK', name: '키오스크' }, { code: 'PNL', name: '예약 패널' }, { code: 'ESL', name: '전자 명패 · ESL' }, { code: 'GW', name: '게이트웨이' },
-  { code: 'WEB', name: '관리자 웹' }, { code: 'APP', name: '앱' }, { code: 'ETC', name: '기타' },
+  { code: 'WEB', name: '관리자 웹' }, { code: 'APP', name: '앱' }, { code: 'ETC', name: '기타' }, ...FAMILIES_9,
 ];
+/** 9판의 새 제품군 가운데 없는 것만 뒤에 더한다 — 코드나 이름이 이미 있으면 그대로 두고, 사람이 지운 예전 제품군은 되살리지 않는다 */
+export function withNewFamilies(list: Family[]): Family[] {
+  const add = FAMILIES_9.filter((f) => !list.some((x) => x.code === f.code || normKey(x.name) === normKey(f.name)));
+  return add.length ? [...list, ...add.map((f) => ({ ...f }))] : list;
+}
 /** 장비 이름으로 제품군을 짐작하는 낱말(변환 · 자동 연결 때만 쓴다) */
 const FAMILY_HINTS: [RegExp, string][] = [[/키오스크/, 'KSK'], [/패널/, 'PNL'], [/게이트웨이/, 'GW'], [/ESL|명패/i, 'ESL'], [/웹|web/i, 'WEB'], [/앱|app/i, 'APP']];
 export const FAMILY_CODE_RE = /^[A-Z]{2,4}$/;

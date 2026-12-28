@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { save } from '../lib/store';
 import { guessKind } from '../domain/master';
 import { itemLabel } from '../domain/items';
-import { contractsOf, covers, inPeriod, isPerCall } from '../domain/contract';
+import { atSite, contractsOf, covers, inPeriod, isPerCall } from '../domain/contract';
 import { VERDICT_LABEL, VERDICT_TONE, type JudgeOut, type Verdict } from '../domain/judge';
 import { CustomerPick } from './CustomerPick';
 import { Badge, ChoiceGroup, Field, Notice } from '../shell/ui';
@@ -190,7 +190,7 @@ export function IntakeFields({ t, set, data, asOf }: { t: Ticket; set: (p: Parti
 
 /** 그 고객사(사업장을 골랐으면 그 사업장 + 사업장 미지정)의 사용 중인 설치장비 */
 export function equipsOfSite(data: Data, customer: string, site = ''): Equip[] {
-  return data.master.equips.filter((e) => e.customer === customer && e.active !== false && (!site || !e.site || e.site === site));
+  return data.master.equips.filter((e) => e.customer === customer && e.active !== false && (!site || atSite(e, site)));
 }
 /** 접수일에 유효한 계약이 있는데 그 장비를 덮는 계약이 없으면 ‘범위 외’ — 판정(judge)처럼 건별 유상은 덮는 계약으로 보지 않는다 */
 function outOfScope(data: Data, customer: string, date: string, e: Equip): boolean {

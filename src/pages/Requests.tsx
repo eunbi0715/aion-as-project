@@ -4,6 +4,7 @@ import { useStore } from '../lib/store';
 import { Badge, ConfirmButton, Field, Notice, PageHead } from '../shell/ui';
 import { CHECK, DELAY_OK_MAX, HW_NONE, PREVENT_TEMPLATES, PREVENT_TYPE, splitEquip, DELAY_PARTIAL_MAX, LEDGER_STATUS, STATUSES, STATUS_LABEL, byUrgency, isYmd, ledgerVals, missing, move, nextOf, slaOf, stageOf, urgency, type Stage, type Status, type Ticket, type Wait } from '../domain/as';
 import { equipsFor } from '../domain/master';
+import { atSite } from '../domain/contract';
 import { VERDICTS, VERDICT_LABEL, changeVerdict, isPaid, type Verdict } from '../domain/judge';
 import { useData } from '../useData';
 import { useMe } from '../me';
@@ -70,7 +71,7 @@ function Detail({ t, back, ctx }: { t: Ticket; back: () => void; ctx: ReturnType
   const openSpan = spans.some((x) => !x.w.to);
   const gateMark = (on: boolean) => (on && !t.ledgerFixed ? ' *' : '');
   const hwList = splitEquip(t.hw);
-  const hwOptions = [...equipsFor(m, t.customer, 'hw').filter((e) => e.active !== false && (!t.site || !e.site || e.site === t.site)).map((e) => e.name), HW_NONE];   // 7판: 접수와 같은 목록에서만
+  const hwOptions = [...equipsFor(m, t.customer, 'hw').filter((e) => e.active !== false && (!t.site || atSite(e, t.site))).map((e) => e.name), HW_NONE];   // 7판: 접수와 같은 목록에서만
 
   return (
     <div className="detail">

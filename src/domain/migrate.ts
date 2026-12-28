@@ -1,6 +1,6 @@
 // 저장된 이전 버전 데이터를 지금 판으로 옮긴다. 원칙: 이미 적혀 있는 값은 지우지 않고, 없는 칸만 채운다.
 // 값의 뜻이 바뀐 것(우선순위 ‘높음’, 옛 지연 값, 기존 대장에서 가져온 건의 ‘SLA(일)’)만 규칙으로 옮기고, 무엇을 옮겼는지 글로 돌려준다.
-import { assignCodes } from './items';
+import { assignCodes, withNewFamilies } from './items';
 import { DEFAULT_EXPIRE_SOON, withContractDefaults } from './contract';
 import { fillJudges } from './judge';
 import { DATA_V, LEDGER_HEADERS, LEDGER_HEADERS_V3, DEFAULT_CHANNELS, DEFAULT_DEPTS, DEFAULT_KINDS, DEFAULT_KPI, DEFAULT_METHODS, LEDGER_DELAY, blankTicket, isYmd, ledgerVals, networkDays, slaFor, type Archive, type Data, type Named, type Pruned, type Settings, type Ticket } from './as';
@@ -49,6 +49,7 @@ export function migrate(raw: unknown, on: string): Migrated {
   if (from < 6) data = toV6(data, notes);
   if (from < 7) data = toV7(data, notes, on);
   if (from < 8) data = toV8(data, notes);
+  if (from < 9) data = toV9(data, notes);
   return { data, notes, changed: true };
 }
 
@@ -205,6 +206,14 @@ function toV7(old: Data, notes: string[], at: string): Data {
 function toV8(old: Data, notes: string[]): Data {
   notes.push('8판으로 바뀌었습니다 — 계약과 고객사에 선택 항목을 더했습니다. 기존 데이터와 요청의 판정은 바뀌지 않습니다.');
   return { ...old, v: 8 };
+}
+
+/** 8판 → 9판: 없는 제품군만 더한다. 기존 제품군 · 품목코드 · 설치장비 수량은 바꾸지 않는다(설치 위치 · 인치는 선택 칸) */
+function toV9(old: Data, notes: string[]): Data {
+  const families = withNewFamilies(old.master.families);
+  const added = families.slice(old.master.families.length).map((f) => f.name);
+  notes.push(`9판으로 바뀌었습니다 — 설치장비에 설치 위치별 수량과 인치를 저장할 수 있습니다.${added.length ? ` 제품군 ${added.length}개를 추가했습니다: ${added.join(', ')}.` : ''} 기존 장비의 수량과 품목코드는 바뀌지 않습니다.`);
+  return { ...old, v: 9, master: { ...old.master, families } };
 }
 
 /** 접수 칸에 적다 만 초안도 지금 모양으로 */

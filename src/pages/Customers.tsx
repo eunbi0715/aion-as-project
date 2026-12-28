@@ -12,6 +12,7 @@ import { changeVersion, itemLabel, mergeCustomers, mergeImpact, similarCustomers
 import { toDomains, withDomains } from '../domain/autofill';
 import { AUTO_NO, CSTATUS_LABEL, CSTATUS_TONE, CUST_CARDS, SCOPE_LABEL, addContract, blankContract, cardOf, contractDetails, contractsOf, coverOf, custState, customerUse, ddayText, draftOf, historyOf, inPeriod, linkedFrom, overlapping, prevChoices, recentTickets, removeContract, removeProblem, renewalDraft, setSites, siteName, sortCustomers, splitContracts, updateContract, withContractDefaults, type ContractDraft, type CustCard, type CustSort, type CustState } from '../domain/contract';
 import { matchText } from '../domain/search';
+import { equipQty } from '../domain/stock';
 import { useData } from '../useData';
 import { useMe } from '../me';
 import { SaveAlert, Sel, StatusBadge, VerdictBadge, openList, openTicket, useNarrow } from './parts';
@@ -53,6 +54,8 @@ export function Customers() {
 }
 
 type Card = '' | CustCard;
+/** 설치장비 줄의 수량 — S/W 는 대수를 세지 않으므로 1보다 클 때만 */
+const qtyText = (e: Parameters<typeof equipQty>[0] & { kind: 'hw' | 'sw' }) => { const q = equipQty(e); return [q.n > 1 ? `${q.n}대` : '', q.unknown && e.kind === 'hw' ? '수량 미확인' + (e.places?.length ? ` ${q.unknown}곳` : '') : ''].filter(Boolean).join(' · '); };
 const PAGE = 20;
 const SORTS: { id: string; label: string }[] = [
   { id: '', label: '만료 임박 먼저' }, { id: 'name', label: '고객사명 가나다순' }, { id: 'end', label: '종료일 빠른 순' }, { id: 'end-', label: '종료일 늦은 순' }, { id: 'open-', label: '진행 중 요청 많은 순' },
@@ -328,7 +331,7 @@ function CustomerDetail({ data, setData, asOf, c }: { data: Data; setData: (d: D
             <div className="card__head"><h3>사업장 <span className="count">{c.sites?.length ?? 0}</span></h3>{admin && <button type="button" className="btn btn--sm" onClick={() => setSitesOpen(true)}>사업장 편집</button>}</div>
             {c.sites?.length ? (
               <table className="tbl"><thead><tr><th className="l">사업장</th><th className="l">주소</th><th>설치장비</th></tr></thead>
-                <tbody>{c.sites.map((x) => <tr key={x.id}><td className="l">{x.name}</td><td className="l">{x.address || '—'}</td><td>{equips.filter((e) => e.site === x.id).length}</td></tr>)}</tbody></table>
+                <tbody>{c.sites.map((x) => <tr key={x.id}><td className="l">{x.name}</td><td className="l">{x.address || '—'}</td><td>{equips.filter((e) => e.site === x.id || e.places?.some((p) => p.site === x.id)).length}</td></tr>)}</tbody></table>
             ) : <p className="hint">등록된 사업장이 없습니다. 사업장이 여러 곳이면 등록해 두고 설치장비에 지정합니다.</p>}
           </section>
         </div>
@@ -364,8 +367,8 @@ function CustomerDetail({ data, setData, asOf, c }: { data: Data; setData: (d: D
                   return (
                     <tr key={e.id} data-equip={e.name}>
                       <td className="l"><span className="kindtag">{KIND_TXT[e.kind]}</span></td>
-                      <td className="l"><span className="eq__name">{e.name}{e.active === false && <> <Badge>사용 안 함</Badge></>}</span><span className="eq__sub">{[it ? `${it.code} ${itemLabel(it)}` : '품목 미연결', e.kind === 'sw' && e.version ? `설치 버전 ${e.version}` : '', (e.qty ?? 1) > 1 ? `${e.qty}대` : '', e.installed ? `설치 ${e.installed}` : ''].filter(Boolean).join(' · ')}</span></td>
-                      <td className="l">{[siteName(c, e.site), e.location, e.detail].filter(Boolean).join(' · ') || '—'}</td>
+                      <td className="l"><span className="eq__name">{e.name}{e.active === false && <> <Badge>사용 안 함</Badge></>}</span><span className="eq__sub">{[it ? `${it.code} ${itemLabel(it)}` : '품목 미연결', e.kind === 'sw' && e.version ? `설치 버전 ${e.version}` : '', qtyText(e), e.installed ? `설치 ${e.installed}` : ''].filter(Boolean).join(' · ')}</span></td>
+                      <td className="l">{e.places?.length ? e.places.map((p, i) => <span key={i} className="eq__sub" data-place>{[siteName(c, p.site), p.usage, p.location, p.detail, p.inch && `${p.inch}인치`, p.qty == null ? '수량 미확인' : `${p.qty}대`].filter(Boolean).join(' · ')}</span>) : [siteName(c, e.site), e.location, e.detail].filter(Boolean).join(' · ') || '—'}</td>
                       <td className="l">{cov ? <><Badge tone="ok">계약 포함</Badge><span className="eq__sub">{cov.no}</span></> : s.active.length ? <Badge tone="warn">범위 외</Badge> : <Badge>계약 없음</Badge>}</td>
                       <td className="eq__used">{n ? `${n}건` : '—'}</td>
                       <td>{admin && <span className="row row--end">
