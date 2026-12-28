@@ -1,11 +1,12 @@
 // 장비 관리(5판) — [품목] 품목 마스터 · 설치 수량, [설치 현황] 고객사 × 제품군별 인치. 고객사별 설치장비는 고객사 상세에서 이 품목을 골라 등록한다.
-import { useMemo, useState } from 'react';
+import { Fragment, useMemo, useState } from 'react';
 import { CircleAlert, SquarePlus, Table } from 'lucide-react';
 import { today } from '../lib/io';
 import { Badge, ChoiceGroup, ConfirmButton, Field, Modal, Notice, PageHead, Segmented, Tabs, Toggle } from '../shell/ui';
 import { type Data, type Item, type VersionLog } from '../domain/as';
-import { addItem, dupWhy, itemInchLabel, itemLabel, itemPrefix, itemStats, nextCode, removeItem, resolveReview, sameItem, updateItem, withMasterDefaults } from '../domain/items';
+import { addItem, dupWhy, hasVer, itemInchLabel, itemLabel, itemPrefix, itemStats, nextCode, removeItem, resolveReview, sameItem, updateItem, withMasterDefaults } from '../domain/items';
 import { INCH_WHY, famLabel, inchIn, inchNum, inchesOfItem, itemByCustomer, itemStock, qtyText, sortItems, stockSheet, stockTable } from '../domain/stock';
+import { swGroups, swUse, type SwGroup } from '../domain/swver';
 import { matchText } from '../domain/search';
 import { XLSX_TYPE, makeXlsx } from '../domain/xlsxWrite';
 import { useData } from '../useData';
@@ -26,6 +27,8 @@ export function Equipment() {
   const [fam, setFam] = useState('');
   const [inch, setInch] = useState('');
   const [tab, setTab] = useState<'items' | 'stock'>('items');
+  const [swOf, setSwOf] = useState('');     // 고객사 수를 누른 S/W 품목
+  const [open, setOpen] = useState<string[]>([]);   // 버전을 펼친 S/W 품명
   const [qtyOf, setQtyOf] = useState('');   // 설치 수량을 누른 품목
   const [use, setUse] = useState<Use>('on');
   const [edit, setEdit] = useState<{ code?: string } | null>(null);
@@ -40,6 +43,49 @@ export function Equipment() {
     && (!word || [it.code, it.name, it.model, it.maker, it.solution, ...it.aliases].join(' ').toLowerCase().includes(word)));
   const eqReqs = data.tickets.filter((t) => t.equipReq?.trim());   // 7판 — 접수에서 남긴 장비 등록 요청
   const byKind = (k: 'hw' | 'sw') => m.items.filter((it) => it.kind === k).length;
+
+  // 버전마다 품목이 따로 있는 S/W 는 품명 한 줄로 묶는다(걸러진 품목만)
+  const groups = new Map(swGroups(data, rows).map((g) => [g.name, g]));
+  const lines: (Item | SwGroup)[] = [];
+  for (const it of rows) {
+    const g = hasVer(it) ? groups.get(it.name) : undefined;
+    if (!g) lines.push(it); else if (!lines.includes(g)) lines.push(g);
+  }
+  const itemRow = (it: Item, sub = false) => {
+    const st = stats.get(it.code) ?? { customers: 0, equips: 0, tickets: 0 };
+    return (
+      <tr key={it.code} data-item={it.code} className={sub ? 'swsub' : undefined}>
+        <td className="l"><strong className="nobr">{it.code}</strong>{!it.active && <> <Badge>사용 안 함</Badge></>}</td>
+        <td className="l"><span className="kindtag">{KIND_TXT[it.kind]}</span></td>
+        <td className="l"><span className="eq__name">{itemLabel(it)}</span><span className="eq__sub">{it.kind === 'sw' && it.versions.length ? `버전 ${it.versions.map((v) => v.version).join(' · ')}` : it.warranty ? `무상보증 ${it.warranty}개월` : ' '}</span></td>
+        <td className="l"><span className="eq__name">{famName(it.family)}</span><span className="eq__sub">{it.solution || '솔루션 미지정'}</span></td>
+        <td className="l nowrap">{it.inch || '—'}</td>
+        <td className="l">{it.maker || '—'}</td>
+        <td className="nowrap">{it.kind === 'hw' && stock.has(it.code) ? <button type="button" className="btn btn--ghost btn--sm" data-item-qty={it.code} aria-label={`${itemLabel(it)} 설치 수량 ${qtyText(stock.get(it.code)!)} 고객사별 보기`} onClick={() => setQtyOf(it.code)}>{qtyText(stock.get(it.code)!)}</button> : '—'}</td>
+        <td className="eq__used">{st.customers ? `${st.customers}곳` : '—'}</td>
+        <td className="eq__used">{st.tickets ? `${st.tickets}건` : '—'}</td>
+        <td><button type="button" className="btn btn--ghost btn--sm" aria-label={`${it.code} ${admin ? '편집' : '보기'}`} onClick={() => setEdit({ code: it.code })}>{admin ? '편집' : '보기'}</button></td>
+      </tr>
+    );
+  };
+  const swRows = (g: SwGroup) => {
+    const on = open.includes(g.name);
+    return (
+      <Fragment key={'sw|' + g.name}>
+        <tr data-sw-group={g.name}>
+          <td className="l"><button type="button" className="linkbtn nobr" aria-expanded={on} aria-label={`${g.name} 버전별 품목 ${on ? '접기' : '펼치기'}`} onClick={() => setOpen(on ? open.filter((x) => x !== g.name) : [...open, g.name])}>{on ? '접기' : `버전 ${g.versions.length}개`}</button></td>
+          <td className="l"><span className="kindtag">S/W</span></td>
+          <td className="l" colSpan={8}>
+            <span className="eq__name">{g.name}</span>
+            <span className="swvers">{g.versions.map((v) => (
+              <span key={v.item.code} className="nobr" data-sw-ver={v.item.model}>{v.item.model} {v.customers.length ? <button type="button" className="linkbtn" aria-label={`${itemLabel(v.item)} 사용 고객사 ${v.customers.length}곳 보기`} onClick={() => setSwOf(v.item.code)}>{v.customers.length}곳</button> : '0곳'}{v.temps.length > 0 && `(임시 ${v.temps.length})`}</span>
+            ))}</span>
+          </td>
+        </tr>
+        {on && g.versions.map((v) => itemRow(v.item, true))}
+      </Fragment>
+    );
+  };
 
   return (
     <>
@@ -125,30 +171,15 @@ export function Equipment() {
           <table className="tbl tbl--equip">
             <thead><tr><th className="l">품목코드</th><th className="l">구분</th><th className="l">품명 · 모델명</th><th className="l">제품군 · 솔루션</th><th className="l">인치</th><th className="l">제조사</th><th>설치 수량</th><th>설치 고객사</th><th>요청</th><th /></tr></thead>
             <tbody>
-              {rows.map((it) => {
-                const st = stats.get(it.code) ?? { customers: 0, equips: 0, tickets: 0 };
-                return (
-                  <tr key={it.code} data-item={it.code}>
-                    <td className="l"><strong>{it.code}</strong>{!it.active && <> <Badge>사용 안 함</Badge></>}</td>
-                    <td className="l"><span className="kindtag">{KIND_TXT[it.kind]}</span></td>
-                    <td className="l"><span className="eq__name">{itemLabel(it)}</span><span className="eq__sub">{it.kind === 'sw' && it.versions.length ? `버전 ${it.versions.map((v) => v.version).join(' · ')}` : it.warranty ? `무상보증 ${it.warranty}개월` : ' '}</span></td>
-                    <td className="l"><span className="eq__name">{famName(it.family)}</span><span className="eq__sub">{it.solution || '솔루션 미지정'}</span></td>
-                    <td className="l nowrap">{it.inch || '—'}</td>
-                    <td className="l">{it.maker || '—'}</td>
-                    <td className="nowrap">{it.kind === 'hw' && stock.has(it.code) ? <button type="button" className="btn btn--ghost btn--sm" data-item-qty={it.code} aria-label={`${itemLabel(it)} 설치 수량 ${qtyText(stock.get(it.code)!)} 고객사별 보기`} onClick={() => setQtyOf(it.code)}>{qtyText(stock.get(it.code)!)}</button> : '—'}</td>
-                    <td className="eq__used">{st.customers ? `${st.customers}곳` : '—'}</td>
-                    <td className="eq__used">{st.tickets ? `${st.tickets}건` : '—'}</td>
-                    <td><button type="button" className="btn btn--ghost btn--sm" aria-label={`${it.code} ${admin ? '편집' : '보기'}`} onClick={() => setEdit({ code: it.code })}>{admin ? '편집' : '보기'}</button></td>
-                  </tr>
-                );
-              })}
+              {lines.map((x) => ('code' in x ? itemRow(x) : swRows(x)))}
               {rows.length === 0 && <tr><td colSpan={10} className="l hint">{m.items.length ? '조건에 맞는 품목이 없습니다.' : '등록된 품목이 없습니다. ‘품목 추가’로 등록합니다.'}</td></tr>}
             </tbody>
           </table>
         </div>
-        <p className="infoline">설치 고객사 수는 이 품목으로 등록된 설치장비(사용 중)의 고객사 수, 요청은 그 장비가 입력된 요청 건수입니다. 설치 수량은 사용 중인 H/W 만 더하고, 수량을 모르는 설치 위치는 ‘미확인’으로 따로 셉니다.</p>
+        <p className="infoline">설치 고객사 수는 이 품목으로 등록된 설치장비(사용 중)의 고객사 수, 요청은 그 장비가 입력된 요청 건수입니다. 설치 수량은 사용 중인 H/W 만 더하고, 수량을 모르는 설치 위치는 ‘미확인’으로 따로 셉니다. 버전마다 품목이 있는 S/W 는 품명으로 묶어 버전별 고객사 수를 보여 줍니다. 임시는 버전을 확인하지 못하고 등록한 고객사입니다.</p>
       </section>
       </>}
+      {swOf && <SwModal data={data} code={swOf} onClose={() => setSwOf('')} />}
       {qtyOf && <QtyModal data={data} code={qtyOf} onClose={() => setQtyOf('')} />}
 
       <Modal open={bulk} wide onClose={() => setBulk(false)} title="품목 엑셀 일괄 등록" lead="품목 양식을 받아 작성한 뒤 올리면, 확인 화면을 거쳐 등록합니다. 품목코드는 자동으로 붙습니다.">
@@ -156,6 +187,25 @@ export function Equipment() {
       </Modal>
       {edit && <ItemModal key={edit.code ?? 'new'} data={data} code={edit.code} readOnly={!admin} onClose={() => setEdit(null)} apply={setData} stats={edit.code ? stats.get(edit.code) : undefined} />}
     </>
+  );
+}
+
+/** 한 S/W 버전을 쓰는 고객사 */
+function SwModal({ data, code, onClose }: { data: Data; code: string; onClose: () => void }) {
+  const it = data.master.items.find((x) => x.code === code);
+  if (!it) return null;
+  const use = swUse(data, it);
+  const eqs = data.master.equips.filter((e) => e.item === code && e.active !== false).sort((a, b) => a.customer.localeCompare(b.customer));
+  const idOf = (name: string) => data.master.customers.find((c) => c.name === name)?.id;
+  return (
+    <Modal open onClose={onClose} title={`${itemLabel(it)} 사용 고객사`} lead={`${code} · ${use.customers.length}곳${use.temps.length ? ` · 버전 미확인(임시) ${use.temps.length}곳` : ''}`} footer={<><span /><button type="button" className="btn" onClick={onClose}>닫기</button></>}>
+      <div className="tablewrap tablewrap--tall">
+        <table className="tbl" data-sw-table>
+          <thead><tr><th className="l">고객사</th><th className="l">장비 이름</th><th className="l">설치일</th><th className="l">확인 상태</th></tr></thead>
+          <tbody>{eqs.map((e) => <tr key={e.id}><td className="l">{idOf(e.customer) ? <a href={`#/customers/${idOf(e.customer)}`}>{e.customer}</a> : e.customer}</td><td className="l">{e.name}</td><td className="l">{e.installed || '—'}</td><td className="l">{e.check === '임시' ? <Badge tone="warn">임시</Badge> : '—'}</td></tr>)}</tbody>
+        </table>
+      </div>
+    </Modal>
   );
 }
 
@@ -274,14 +324,14 @@ function ItemModal({ data, code, readOnly, onClose, apply, stats }: { data: Data
             <select className="input" value={f.family} disabled={!!cur} aria-label="제품군" onChange={(e) => set({ family: e.target.value })}>{m.families.map((x) => <option key={x.code} value={x.code}>{x.name} ({x.code})</option>)}</select>
           </Field>
           <Field label="품명 *"><input className="input" value={f.name} aria-label="품명" aria-invalid={!!dup} onChange={(e) => set({ name: e.target.value })} /></Field>
-          <Field label="모델명"><input className="input" value={f.model} aria-label="모델명" onChange={(e) => set({ model: e.target.value })} /></Field>
+          <Field label={f.kind === 'sw' ? '모델명(버전)' : '모델명'} hint={f.kind === 'sw' ? '버전마다 품목을 따로 등록합니다. 예: 2.2v. 버전이 없으면 비워 둡니다' : undefined}><input className="input" value={f.model} aria-label="모델명" onChange={(e) => set({ model: e.target.value })} /></Field>
           {f.kind === 'hw' && <Field label="인치" hint={inch == null ? INCH_WHY : '선택 입력 · 화면 크기. 예: 4.2, 43, 7.5+2.9. 품명이 같아도 인치가 다르면 따로 등록됩니다. 설치마다 다르면 비워 둡니다'}><input className={'input' + (inch == null ? ' is-bad' : '')} value={f.inch ?? ''} aria-label="인치" aria-invalid={inch == null} onChange={(e) => set({ inch: e.target.value })} /></Field>}
           <Field label="제조사"><input className="input" value={f.maker} aria-label="제조사" onChange={(e) => set({ maker: e.target.value })} /></Field>
           <Field label="솔루션구분"><Sel label="솔루션구분" value={f.solution} options={m.kinds} onChange={(v) => set({ solution: v })} /></Field>
           <Field label="무상보증(개월)"><input className="input" type="number" min={0} value={f.warranty} aria-label="무상보증 개월" onChange={(e) => set({ warranty: Math.max(0, Math.floor(Number(e.target.value) || 0)) })} /></Field>
           <div className="field"><span className="field__label">사용여부</span><Toggle checked={f.active} label={f.active ? '사용' : '사용 안 함'} onChange={(v) => set({ active: v })} /></div>
         </div>
-        {f.kind === 'sw' && (
+        {f.kind === 'sw' && !hasVer(f) && (
           <div className="stack stack--tight" data-versions>
             <span className="field__label">버전 이력</span>
             {f.versions.length ? (

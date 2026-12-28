@@ -8,7 +8,7 @@ import { Badge, ConfirmButton, Field, Modal, Notice, PageHead, Tabs, Toggle } fr
 import { CYCLES, DEALS, PARTS, blankTicket, splitEquip, type Contract, type Customer, type Data, type Equip, type Site, type Ticket } from '../domain/as';
 import { resolve } from '../domain/ledger';
 import { rename } from '../domain/master';
-import { changeVersion, itemInchLabel, mergeCustomers, mergeImpact, similarCustomers, withCodes } from '../domain/items';
+import { changeVersion, hasVer, itemInchLabel, mergeClash, mergeCustomers, mergeImpact, similarCustomers, withCodes } from '../domain/items';
 import { toDomains, withDomains } from '../domain/autofill';
 import { AUTO_NO, CSTATUS_LABEL, CSTATUS_TONE, CUST_CARDS, SCOPE_LABEL, addContract, blankContract, cardOf, contractDetails, contractsOf, coverOf, custState, customerUse, ddayText, draftOf, historyOf, inPeriod, linkedFrom, overlapping, prevChoices, recentTickets, removeContract, removeProblem, renewalDraft, setSites, siteName, sortCustomers, splitContracts, updateContract, withContractDefaults, type ContractDraft, type CustCard, type CustSort, type CustState } from '../domain/contract';
 import { matchText } from '../domain/search';
@@ -18,6 +18,7 @@ import { useMe } from '../me';
 import { SaveAlert, Sel, StatusBadge, VerdictBadge, openList, openTicket, useNarrow } from './parts';
 import { paidThisYear } from '../domain/notify';
 import { EquipModal, KIND_TXT, toList, type EquipEdit } from './EquipModal';
+import { SwVersion } from './SwVersion';
 import { BulkUpload } from './BulkUpload';
 
 const idOfHash = () => decodeURIComponent(location.hash.replace(/^#\/?/, '')).split('/')[1] ?? '';
@@ -390,13 +391,13 @@ function CustomerDetail({ data, setData, asOf, c }: { data: Data; setData: (d: D
                     <Fragment key={e.id}>
                     <tr data-equip={e.name}>
                       <td className="l"><span className="kindtag">{KIND_TXT[e.kind]}</span></td>
-                      <td className="l"><span className="eq__name">{e.name}{e.active === false && <> <Badge>사용 안 함</Badge></>}</span><span className="eq__sub">{[it ? `${it.code} ${itemInchLabel(it)}` : '품목 미연결', e.kind === 'sw' && e.version ? `설치 버전 ${e.version}` : '', eqQtyText(e), e.installed ? `설치 ${e.installed}` : ''].filter(Boolean).join(' · ')}</span></td>
+                      <td className="l"><span className="eq__name">{e.name}{e.active === false && <> <Badge>사용 안 함</Badge></>}{e.check === '임시' && <> <Badge tone="warn">버전 임시</Badge></>}</span><span className="eq__sub">{[it ? `${it.code} ${itemInchLabel(it)}` : '품목 미연결', e.kind === 'sw' && e.version ? `설치 버전 ${e.version}` : '', eqQtyText(e), e.installed ? `설치 ${e.installed}` : ''].filter(Boolean).join(' · ')}</span></td>
                       <td className="l">{(e.places?.length ?? 0) > 1 ? `설치 위치 ${e.places!.length}곳` : placesOf(e).map((p) => [siteName(c, p.site), p.usage, p.location, p.detail].filter(Boolean).join(' · '))[0] || '—'}
                         {more && <button type="button" className="linkbtn eqtoggle" aria-expanded={on} aria-label={`${e.name} 설치 위치별 수량 ${on ? '접기' : '펼치기'}`} onClick={() => setOpen(on ? open.filter((x) => x !== e.id) : [...open, e.id])}>{on ? '접기' : '위치별 수량'}</button>}</td>
                       <td className="l">{cov ? <><Badge tone="ok">계약 포함</Badge><span className="eq__sub">{cov.no}</span></> : s.active.length ? <Badge tone="warn">범위 외</Badge> : <Badge>계약 없음</Badge>}</td>
                       <td className="eq__used">{n ? `${n}건` : '—'}</td>
                       <td>{admin && <span className="row row--end">
-                        {e.kind === 'sw' && <button type="button" className="btn btn--sm" data-change-version={e.name} onClick={() => setVer(e.id)}>설치 버전 변경</button>}
+                        {e.kind === 'sw' && !(hasVer(it) && e.active === false) && <button type="button" className="btn btn--sm" data-change-version={e.name} onClick={() => setVer(e.id)}>{!hasVer(it) ? '설치 버전 변경' : e.check === '임시' ? '버전 확인' : '버전 올리기'}</button>}
                         <button type="button" className="btn btn--ghost btn--sm" aria-label={`${e.name} 편집`} onClick={() => setEq({ mode: 'edit', id: e.id })}>편집</button>
                       </span>}</td>
                     </tr>
@@ -408,7 +409,7 @@ function CustomerDetail({ data, setData, asOf, c }: { data: Data; setData: (d: D
               </tbody>
             </table>
           </div>
-          <p className="infoline">계약 포함은 기준일에 유효한 계약의 범위(H/W · S/W)와 대상 장비로 판단합니다. 장비 이름은 요청과 AS대장의 H/W · S/W 항목에 적히는 이름이라, S/W 버전이 오르면 이름 대신 ‘설치 버전 변경’을 씁니다.</p>
+          <p className="infoline">계약 포함은 기준일에 유효한 계약의 범위(H/W · S/W)와 대상 장비로 판단합니다. 장비 이름은 요청과 AS대장의 H/W · S/W 항목에 적히는 이름이라, S/W 버전이 오르면 이름을 고치지 않고 ‘버전 올리기’(버전마다 품목이 있는 S/W) 또는 ‘설치 버전 변경’을 씁니다.</p>
         </section>
       )}
 
@@ -441,7 +442,9 @@ function CustomerDetail({ data, setData, asOf, c }: { data: Data; setData: (d: D
       {sites && <SiteModal data={data} c={c} onClose={() => setSitesOpen(false)} apply={setData} />}
       {ct && <ContractModal data={data} c={c} id={ct.id} from={ct.from} asOf={asOf} onClose={() => setCt(null)} apply={setData} />}
       {eq && <EquipModal key={eq.mode === 'edit' ? eq.id : 'add'} data={data} edit={eq} defCustomer={c.name} onClose={() => setEq(null)} apply={(d, warn) => { setData(withCodes(d)); setNote(warn); }} />}
-      {ver && <VersionModal data={data} id={ver} onClose={() => setVer(null)} apply={setData} />}
+      {ver && (hasVer(m.items.find((x) => x.code === m.equips.find((e) => e.id === ver)?.item))
+        ? <SwVersion data={data} id={ver} onClose={() => setVer(null)} apply={setData} />
+        : <VersionModal data={data} id={ver} onClose={() => setVer(null)} apply={setData} />)}
     </>
   );
 }
@@ -693,6 +696,7 @@ function MergeModal({ data, onClose, apply }: { data: Data; onClose: () => void;
   const r = m.customers.find((c) => c.id === rep);
   const pick = ids.filter((x) => x !== rep);
   const imp = mergeImpact(data, rep, pick);
+  const clash = mergeClash(data, rep, pick);
   const sims = r ? new Set([r.name, ...r.aliases].flatMap((x) => similarCustomers(x, m.customers, r.id)).map((c) => c.id)) : new Set<string>();
   const go = () => { const d = mergeCustomers(data, rep, pick, today()); if (d) { apply(d); onClose(); } };
   return (
@@ -708,7 +712,7 @@ function MergeModal({ data, onClose, apply }: { data: Data; onClose: () => void;
         </div>
       </div>
       {pick.length > 0 && r && (
-        <Notice tone="warn">요청 {imp.tickets}건 · 설치장비 {imp.equips}개 · 계약 {imp.contracts}건이 ‘{r.name}’(으)로 옮겨집니다. {imp.names.length ? `없어지는 이름 ${imp.names.map((x) => `‘${x}’`).join(', ')}은(는) 대표의 다른 이름으로 남습니다. ` : ''}옮겨진 요청은 AS대장의 고객사 항목도 ‘{r.name}’(으)로 나갑니다. 되돌릴 수 없으니 먼저 백업을 받아 두세요.</Notice>
+        <Notice tone="warn">요청 {imp.tickets}건 · 설치장비 {imp.equips}개 · 계약 {imp.contracts}건이 ‘{r.name}’(으)로 옮겨집니다. {imp.names.length ? `없어지는 이름 ${imp.names.map((x) => `‘${x}’`).join(', ')}은(는) 대표의 다른 이름으로 남습니다. ` : ''}이름과 품목이 같은 장비는 하나로 합치고 설치 위치 · 수량을 이어 붙입니다. {clash.length > 0 && `이름은 같지만 품목 · 사용여부 · 버전이 달라 둘 다 남는 장비가 있습니다(${clash.join(', ')}). 병합 뒤 이름을 구분해 주세요. `}옮겨진 요청은 AS대장의 고객사 항목도 ‘{r.name}’(으)로 나갑니다. 되돌릴 수 없으니 먼저 백업을 받아 두세요.</Notice>
       )}
     </Modal>
   );

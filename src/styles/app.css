@@ -867,3 +867,5 @@ fieldset:disabled .btn, fieldset:disabled .input, fieldset:disabled .toggle, fie
 .eqtoggle { display: block; margin-top: 2px; font-size: 12px; }
 .field__hint.is-bad { color: var(--danger); }
 .eqopen .tbl th { background: transparent; }
+.swvers { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 4px; font-size: 13px; color: var(--sub); }
+.swsub td { background: var(--surface-2); }

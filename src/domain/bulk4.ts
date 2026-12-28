@@ -5,6 +5,7 @@ import { dateIn, normName, resolve } from './ledger';
 import { addItem, equipNameOf, itemInchLabel, itemLabel, itemsNamed, normKey, otherInch, sameItem, similarCustomers, withCodes, withMasterDefaults } from './items';
 import { addContract, overlapping, withContractDefaults, type ContractDraft } from './contract';
 import { hasComma } from './master';
+import { linkOldNames, oldNamesOf, siblings } from './swver';
 import { INCH_WHY, fixedInch, inchIn, placesOf, withPlaces } from './stock';
 
 export type BulkKind = 'customer' | 'contract' | 'item' | 'install';
@@ -208,6 +209,7 @@ export function apply4(data: Data, plan: Plan4, uid: () => string, withDup = fal
   let d: Data = withCodes({ ...data, master: withContractDefaults(withMasterDefaults(data.master)) });
   let n = 0, joined = 0;
   const made = new Map<string, string>();   // 이번에 넣은 설치장비 — 이름 열쇠 → id
+  const lines = new Map<string, number>();  // 그 장비의 줄 번호
   const missed: BulkLine[] = [], notes: BulkLine[] = [];
   for (const r of plan.rows) {
     if (!(r.state === 'ok' || (withDup && r.state === 'dup'))) continue;
@@ -261,10 +263,18 @@ export function apply4(data: Data, plan: Plan4, uid: () => string, withDup = fal
         // 용도 · 인치는 설치 위치에만 있는 칸이라, 적혀 있으면 한 줄이어도 설치 위치로 저장한다
         if (place.usage || inch) { delete e.qty; e.places = [place]; }
         d = { ...d, master: { ...m, equips: [...m.equips, e] } };
-        made.set(k, e.id);
+        made.set(k, e.id); lines.set(e.id, r.line);
       }
     }
     n++;
+  }
+  // S/W: 기존 대장 이름을 다른 이름으로 — 그 고객사에 같은 품명의 버전이 하나일 때만. 둘 이상이면 넣지 않고 알린다
+  for (const id of made.values()) {
+    const e = d.master.equips.find((x) => x.id === id)!;
+    const it = d.master.items.find((x) => x.code === e.item)!;
+    if (!oldNamesOf(it).length) continue;
+    if (!siblings(d, e.customer, it, id).length) d = linkOldNames(d, id);
+    else notes.push({ line: lines.get(id)!, title: `${e.customer} · ${e.name}`, why: '같은 S/W의 버전이 둘 이상입니다. 기존 대장 이름을 어느 버전에 연결할지 장비 편집에서 선택해 주세요.' });
   }
   return { data: d, n, joined, missed, notes };
 }

@@ -1,6 +1,7 @@
 // 품목 마스터 · 품목코드 · 고객사 코드 · 고객사 병합(5판).
 // 원칙: 요청 기록의 장비 이름(hw · sw)과 AS대장에 나가는 값은 바꾸지 않는다. 설치장비가 품목코드를 ‘더’ 갖는 것이다.
 import { splitEquip, type Customer, type Data, type Equip, type Family, type Item, type MapReview, type Master, type Ticket, type VerChange } from './as';
+import { joinSameEquip } from './places';
 
 /** 9판에서 더한 제품군 */
 const FAMILIES_9: Family[] = [
@@ -71,6 +72,15 @@ export function withMasterDefaults(m: Master): Master {
 export const dropInch = (name: string, ...inches: (string | undefined)[]) => inches.filter(Boolean).reduce<string>((s, x) => s.replace(new RegExp(`(^|[^\\d.])${x!.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\d.])\\s*(인치|형|")?`, 'g'), '$1'), name).replace(/\(\s*\)/g, '');
 /** 품목 고르는 목록의 글 — 이름에 인치가 없을 때만 (4.2인치)를 붙인다 */
 export const itemInchLabel = (it: Item) => { const l = itemLabel(it); return it.inch && dropInch(l, it.inch) === l ? `${l} (${it.inch}인치)` : l; };
+/** 모델명에 버전이 적힌 S/W 품목인가 — ‘2.2v’ · ‘v3.0’ · ‘1.6’. 버전마다 품목이 따로 있는 S/W */
+export const hasVer = (it?: Pick<Item, 'kind' | 'model'>) => !!it && it.kind === 'sw' && /^v?\d+(\.\d+)*v?$/i.test(it.model.trim());
+/** 버전 순서 — 1.6v → 2.2v → 3.0v → 10.0v(숫자로 견준다) */
+export function byVer(a: Pick<Item, 'model'>, b: Pick<Item, 'model'>): number {
+  const n = (s: string) => (s.match(/\d+/g) ?? []).map(Number);
+  const x = n(a.model), y = n(b.model);
+  for (let i = 0; i < Math.max(x.length, y.length); i++) if ((x[i] ?? 0) !== (y[i] ?? 0)) return (x[i] ?? 0) - (y[i] ?? 0);
+  return a.model.localeCompare(b.model);
+}
 /** 품명+모델에 인치를 붙인 글 — ‘ESL 4.2인치’ */
 const withInch = (it: Item) => (it.inch ? `${itemLabel(it)} ${it.inch}인치` : itemLabel(it));
 /** 품목을 골랐을 때 채우는 장비 이름 — 품명+모델이 같고 인치만 다른 품목이 또 있으면 인치를 붙인다(한 고객사에서 장비 이름이 겹치지 않게) */
@@ -136,8 +146,9 @@ export function assignCodes(data: Data): Assigned {
     const keys = equipKeys(e);
     const hits = items.filter((it) => it.kind === e.kind && keys.some((k) => keysOf(it).has(k)));
     const exact = hits.filter((it) => keysOf(it).has(normKey(e.name)));
-    // 품명+모델이 같고 인치만 다른 품목이 여럿 걸리면 이름만으로는 정할 수 없다 — 아래에서 ‘매핑 확인 필요’에 올린다
-    const twins = (l: Item[]) => l.filter((it) => normKey(itemLabel(it)) === normKey(itemLabel(l[0])));
+    // 인치만 다른 H/W, 버전만 다른 S/W 품목이 여럿 걸리면 이름만으로는 정할 수 없다 — 아래에서 ‘매핑 확인 필요’에 올린다
+    const same2 = (x: Item, y: Item) => (hasVer(x) && hasVer(y) ? normKey(x.name) === normKey(y.name) : normKey(itemLabel(x)) === normKey(itemLabel(y)));   // S/W 는 버전만 다른 품목도 이름만으로 못 정한다
+    const twins = (l: Item[]) => l.filter((it) => same2(it, l[0]));
     const unsure = exact.length !== 1 && hits.length > 1 && twins(hits).length > 1 ? twins(hits) : [];
     const same = unsure.length ? undefined : hits.length > 1 && exact.length === 1 && twins(hits).length > 1 ? exact[0] : hits[0];
     const sp = splitName(e.kind, e.name);
@@ -146,7 +157,7 @@ export function assignCodes(data: Data): Assigned {
       items[items.indexOf(same)] = { ...same, aliases: al, versions: sp.version && !same.versions.some((v) => v.version === sp.version) ? [...same.versions, { version: sp.version, date: '', note: '기존 장비 이름에서 읽음' }] : same.versions };
       return { ...e, item: same.code, version: e.version ?? sp.version, qty: e.qty ?? 1, active: e.active ?? true };
     }
-    const near = unsure.length ? unsure.map((it) => ({ it, why: `이름이 같고 인치가 다른 품목이 ${unsure.length}개입니다` })) : items.filter((it) => it.kind === e.kind).map((it) => ({ it, why: maybeSame(e, it) })).filter((x) => x.why);
+    const near = unsure.length ? unsure.map((it) => ({ it, why: `이름이 같고 ${e.kind === 'sw' ? '버전이' : '인치가'} 다른 품목이 ${unsure.length}개입니다` })) : items.filter((it) => it.kind === e.kind).map((it) => ({ it, why: maybeSame(e, it) })).filter((x) => x.why);
     const family = unsure[0]?.family ?? guessFamily(e.kind, e.name, m.families);
     const r = nextCode(seq, itemPrefix(e.kind, family), 3, items.map((x) => x.code));
     seq = r.seq; made++;
@@ -260,6 +271,15 @@ export function similarCustomers(name: string, customers: Customer[], exceptId =
   return customers.filter((c) => c.id !== exceptId && [c.name, ...c.aliases].some((x) => { const b = normCustomer(x); return b.length >= 2 && (a === b || a.includes(b) || b.includes(a)); }));
 }
 
+/** 병합할 때 같은 장비로 보는가 — 종류 · 이름 · 품목 · 사용여부가 같고 S/W 버전이 어긋나지 않는다 */
+const sameEquip = (a: Equip, b: Equip) => a.kind === b.kind && normKey(a.name) === normKey(b.name) && (!a.item || !b.item || a.item === b.item) && (a.active !== false) === (b.active !== false) && (!a.version || !b.version || a.version === b.version);
+/** 병합 뒤 이름이 겹친 채 둘 다 남는 장비 이름 — 화면이 미리 알린다 */
+export function mergeClash(data: Data, repId: string, ids: string[]): string[] {
+  const m = data.master;
+  const names = new Set(m.customers.filter((c) => c.id === repId || ids.includes(c.id)).map((c) => c.name));
+  const all = m.equips.filter((e) => names.has(e.customer));
+  return [...new Set(all.filter((a) => all.some((b) => b.customer !== a.customer && b.kind === a.kind && normKey(b.name) === normKey(a.name) && !sameEquip(a, b))).map((e) => e.name))];
+}
 export type MergeImpact = { tickets: number; equips: number; contracts: number; names: string[] };
 /** 병합하면 옮겨지는 요청 · 설치장비 수와, 대표의 다른 이름으로 남을 이름들 */
 export function mergeImpact(data: Data, repId: string, ids: string[]): MergeImpact {
@@ -274,7 +294,7 @@ export function mergeImpact(data: Data, repId: string, ids: string[]): MergeImpa
 /**
  * 고객사 병합(관리자) — 고른 고객사의 요청 · 설치장비를 대표 고객사로 옮기고, 없어지는 이름은 대표의 다른 이름으로 남긴다.
  * 옮겨진 요청의 고객사 값은 대표 이름이 된다(AS대장의 고객사 항목도 그 이름으로 나간다). 이력에 한 줄 남긴다.
- * 대표에 같은 종류 · 같은 이름의 장비가 이미 있으면 옮겨 온 장비는 대표의 것으로 합친다(요청은 이름으로 적혀 있어 그대로 맞는다).
+ * 이름 · 품목이 같은 장비는 하나로 합치고 설치 위치 · 수량을 이어 붙인다(joinSameEquip). 이름만 같고 품목 · 사용여부 · S/W 버전이 다르면 둘 다 남긴다.
  */
 export function mergeCustomers(data: Data, repId: string, ids: string[], on: string): Data | null {
   const m = data.master;
@@ -286,13 +306,17 @@ export function mergeCustomers(data: Data, repId: string, ids: string[], on: str
   const domains = [...new Set([...(rep.domains ?? []), ...gone.flatMap((c) => c.domains ?? [])])];
   const sites = [...(rep.sites ?? []), ...gone.flatMap((c) => c.sites ?? [])];   // 6판: 사업장도 대표로(id 가 그대로라 장비의 사업장이 맞는다)
   const repNew: Customer = { ...rep, aliases, ...(domains.length ? { domains } : {}), ...(sites.length ? { sites } : {}) };
-  const equips: Equip[] = [];
+  // 대표의 장비를 먼저 두고, 옮겨 온 장비를 하나씩 합치거나 더한다(없어지는 고객사끼리 같은 장비도 합쳐진다)
+  let equips: Equip[] = m.equips.filter((e) => !names.has(e.customer));
   const twinOf = new Map<string, string>();
   for (const e of m.equips) {
-    if (!names.has(e.customer)) { equips.push(e); continue; }
-    const twin = m.equips.find((x) => x.customer === rep.name && x.kind === e.kind && x.name === e.name);
-    if (twin) { twinOf.set(e.id, twin.id); continue; }
-    equips.push({ ...e, customer: rep.name });
+    if (!names.has(e.customer)) continue;
+    const own = equips.filter((x) => x.customer === rep.name && x.kind === e.kind);
+    const twin = own.find((x) => sameEquip(x, e));
+    if (twin) { twinOf.set(e.id, twin.id); equips = equips.map((x) => (x === twin ? joinSameEquip(twin, e, on) : x)); continue; }
+    // 다른 이름은 한 고객사에서 한 장비만 갖는다 — 대표의 장비가 이미 쓰는 것은 뺀다
+    const taken = new Set(own.flatMap((x) => [x.name, ...x.aliases]).map(normKey));
+    equips.push({ ...e, customer: rep.name, aliases: e.aliases.filter((a) => !taken.has(normKey(a))) });
   }
   const tickets = data.tickets.map((t) => (names.has(t.customer) ? { ...t, customer: rep.name, logs: [...t.logs, { at: on, text: `고객사 병합: ‘${t.customer}’ → ‘${rep.name}’` }] } : t));
   const customers = m.customers.filter((c) => !gone.includes(c)).map((c) => (c.id === repId ? repNew : c));
@@ -314,4 +338,24 @@ export function parseFamilies(text: string): { list: Family[]; bad: string[] } {
     list.push({ name: m[1].trim(), code });
   }
   return { list, bad };
+}
+
+/** S/W 버전 올리기 — 이전 장비는 사용 안 함으로 남기고 새 버전 품목의 장비를 만든다. 지난 요청의 S/W 이름은 바뀌지 않는다.
+ *  계약의 대상 장비에 이전 장비가 있으면 새 장비도 넣는다. 다른 이름(예: 스마트오피스)은 새 장비로 옮긴다 */
+export function upgradeSw(data: Data, equipId: string, toItem: string, at: string, note: string, newId: string): { ok: true; data: Data } | { ok: false; why: string } {
+  const m = data.master;
+  const e = m.equips.find((x) => x.id === equipId);
+  const from = m.items.find((x) => x.code === e?.item);
+  const to = m.items.find((x) => x.code === toItem);
+  if (!e || !from || !to || e.kind !== 'sw' || to.kind !== 'sw') return { ok: false, why: '바꿀 S/W를 찾을 수 없습니다.' };
+  if (from.code === to.code) return { ok: false, why: '지금과 같은 버전입니다.' };
+  if (from.name !== to.name) return { ok: false, why: '같은 S/W의 다른 버전만 선택할 수 있습니다.' };
+  const name = itemLabel(to);
+  if (m.equips.some((x) => x.customer === e.customer && x.kind === 'sw' && x.active !== false && x.id !== e.id && normKey(x.name) === normKey(name))) return { ok: false, why: `${name}이(가) 이미 등록되어 있습니다.` };
+  const log: VerChange = { at, from: itemLabel(from), to: name, note: note.trim() };
+  const next: Equip = { ...e, id: newId, item: to.code, name, installed: at, active: true, verLogs: [...(e.verLogs ?? []), log] };
+  delete next.version;
+  return { ok: true, data: { ...data, master: { ...m,
+    equips: [...m.equips.map((x) => (x.id === e.id ? { ...x, aliases: [], active: false } : x)), next],
+    contracts: (m.contracts ?? []).map((c) => (c.equips.includes(e.id) ? { ...c, equips: [...c.equips, newId] } : c)) } } };
 }

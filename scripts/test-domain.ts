@@ -19,13 +19,14 @@ import { colName, isPlainNumber, makeXlsx, makeXlsxBook, sheetName, xmlText, ymd
 import { readZip } from '../src/domain/zip';
 import { autoFill, equipsIn, firstDomain } from '../src/domain/autofill';
 import { defaultSettings, emptyData, sampleData, shiftDays } from '../src/data/sample';
-import { DEFAULT_FAMILIES, addItem, assignCodes, changeVersion, equipNameOf, itemInchLabel, sameItem, guessFamily, itemStats, mergeCustomers, mergeImpact, nextCode, normCustomer, parseFamilies, removeItem, resolveReview, similarCustomers, splitName, updateItem, withCodes } from '../src/domain/items';
+import { DEFAULT_FAMILIES, addItem, assignCodes, changeVersion, equipNameOf, itemInchLabel, sameItem, guessFamily, itemStats, mergeClash, mergeCustomers, mergeImpact, nextCode, normCustomer, parseFamilies, removeItem, resolveReview, similarCustomers, splitName, updateItem, upgradeSw, withCodes } from '../src/domain/items';
 import { snap, SNAP_ON } from './snap/snap';
 import { atSite, cardOf, judgedBy, recentTickets, removeContract, renewalDraft, sortCustomers, splitContracts, contractDetails, linkedFrom, prevChoices, AUTO_NO, CONTRACT_EXTRA, draftOf, addContract, addMonths, autoWarranties, blankContract, contractsOf, coverOf, custState, daysBetween, historyOf, overlapping, setSites, updateContract } from '../src/domain/contract';
 import { chosung, matchText } from '../src/domain/search';
 import { custStock, custSummary, equipQty, familyTotals, fixedInch, hwStock, inchIn, inchNum, itemByCustomer, itemStock, logQty, placesOf, qtyText, samePlace, savePlaces, sortItems, stockSheet, stockTable } from '../src/domain/stock';
 import { BULK_HEADS, BULK_LABEL, BULK_ORDER4, apply4, applyAll, dropHint, kindOfSheet, plan4, planAll, templateRows, type BulkKind, type BulkSheet } from '../src/domain/bulk4';
 import { JUDGE_COLS, byVerdict, contractWatch, expiringCustomers, expiryMessage, ledgerHeadJ, ledgerRowsJ, paidThisYear, weeklyJudgeText } from '../src/domain/notify';
+import { autoNames, confirmSw, linkOldNames, swGroups } from '../src/domain/swver';
 import { changeVerdict, equipsOfTicket, fillJudges, judge, judgeTicket, snapshotOf } from '../src/domain/judge';
 
 let n = 0;
@@ -2946,6 +2947,125 @@ ok('인치만 다른 품목 — 일괄 등록: 품목 줄, 이름 + 인치로 �
   // 등록된 인치가 하나뿐일 때 다른 인치를 적으면 그 품목에 넣지 않는다
   const one = apply4(base, plan4('item', bulkSheet('item', [{ ...T, 인치: '2.9' }]).rows, base), uid).data;
   assert.match(plan4('install', bulkSheet('install', [{ ...C, 품목코드: '가상 태그', 인치: '4.2' }]).rows, one).rows[0].msg, /2\.9인치입니다/);
+});
+
+ok('고객사 병합 — 같은 이름 · 같은 품목의 장비는 설치 위치를 이어 붙이고 수량이 줄지 않는다', () => {
+  const d = stockView();
+  const cust = (id: string, name: string) => ({ id, name, aliases: [], code: id });
+  const eq = (id: string, customer: string, item: string, name: string, p: object) => ({ id, customer, kind: 'hw' as const, name, location: '', detail: '', aliases: [], item, ...p });
+  const at = (location: string, qty: number | null, site = '') => ({ site, usage: '좌석', location, detail: '', qty });
+  const x: Data = { ...d, master: { ...d.master, customers: [...d.master.customers, cust('g1', '가상 물산'), cust('g2', '가상 물산(주)'), cust('g3', '가상 물산 본사')], equips: [...d.master.equips,
+    eq('r1', '가상 물산', 'H-ESL-042', 'ESL', { places: [at('3층', 120)], serial: 'A1', qtyLogs: [{ at: '2026-10-01', from: { n: 100, unknown: 0 }, to: { n: 120, unknown: 0 }, reason: '' }] }),
+    eq('m1', '가상 물산(주)', 'H-ESL-042', 'ESL', { places: [at('3층', 5), at('4층', 80, 'sz'), at('5층', null)], serial: 'B2', installed: '2026-01-02', aliases: ['명패'] }),
+    eq('r2', '가상 물산', 'H-KSK-043', '키오스크', { qty: 2, location: '로비' }), eq('m2', '가상 물산(주)', 'H-KSK-043', '키오스크', { qty: 3, location: '후문' }),
+    eq('m3', '가상 물산(주)', 'H-WP-001', '월패드', { qty: null }), eq('n3', '가상 물산 본사', 'H-WP-001', '월패드', { qty: 4 }),
+    eq('r4', '가상 물산', 'H-ESL-029', '명패 단말', { qty: 1 }), eq('m4', '가상 물산(주)', 'H-ESL-116', '명패 단말', { qty: 7 })] } };
+  const sum = (y: Data) => familyTotals(y).map((t) => [t.family, t.n, t.unknown]);
+  const r = mergeCustomers(x, 'g1', ['g2', 'g3'], '2026-12-28')!;
+  assert.deepEqual(sum(r), sum(x));                                          // 전체 수량 · 미확인 수가 병합 전후로 같다
+  const own = r.master.equips.filter((e) => e.customer === '가상 물산');
+  assert.deepEqual(own.map((e) => [e.id, equipQty(e).n, equipQty(e).unknown]), [['r1', 205, 1], ['r2', 5, 0], ['r4', 1, 0], ['m3', 4, 1], ['m4', 7, 0]]);
+  assert.deepEqual(own[0].places!.map((p) => [p.location, p.qty, p.site]), [['3층', 125, ''], ['4층', 80, 'sz'], ['5층', null, '']]);
+  assert.deepEqual([own[0].serial, own[0].installed, own[0].aliases, own[0].qtyLogs!.length, own[0].qtyLogs![1].reason], ['A1, B2', '2026-01-02', ['명패'], 2, '고객사 병합']);
+  assert.deepEqual(own[1].places!.map((p) => p.location), ['로비', '후문']);
+  // 이름은 같아도 품목이 다르면 둘 다 남고, 화면이 미리 알린다
+  assert.deepEqual(mergeClash(x, 'g1', ['g2', 'g3']), ['명패 단말']);
+  // S/W 는 같은 자리면 한 번 설치한 것으로 본다
+  const sw = { ...eq('s1', '가상 물산', 'S-WEB-001', '가상 웹', { qty: 1 }), kind: 'sw' as const };
+  const y = mergeCustomers({ ...x, master: { ...x.master, equips: [sw, { ...sw, id: 's2', customer: '가상 물산(주)' }] } }, 'g1', ['g2'], BASE)!;
+  assert.deepEqual(y.master.equips.map((e) => [e.id, e.qty, e.places]), [['s1', 1, undefined]]);
+});
+
+ok('판정은 설치 수량 · 설치 위치 · 인치와 상관없다', () => {
+  const d = sampleData(BASE);
+  const views = (y: Data) => y.tickets.map((t) => judgeTicket(y, t)).map((r) => [r.verdict, r.contract?.id, r.out.map((e) => e.id), r.why, r.extra]);
+  const base = views(d);
+  for (const p of [{ qty: null }, { qty: 500 }, { qty: undefined, places: [{ site: '', usage: '좌석', location: '3층', detail: '', qty: 120, inch: '4.2' }, { site: '', usage: '', location: '4층', detail: '', qty: null }] }])
+    assert.deepEqual(views({ ...d, master: { ...d.master, equips: d.master.equips.map((e) => ({ ...e, ...p })) } }), base);
+});
+
+/** S/W 버전마다 품목이 따로 있는 가상 데이터 — 대성로지스에 SO 2.2v, 그 장비로 접수한 요청 1건, 대상 장비를 정한 계약 */
+const swBase = (check?: '임시') => {
+  let d = sampleData(BASE);
+  const code: Record<string, string> = {};
+  for (const [name, model] of [['SO', '3.0v'], ['SO', '1.6v'], ['SO', '2.2v'], ['회의실예약시스템', '1.6v'], ['회의실예약시스템', '2.2v'], ['ESL Manager', '']]) {
+    const r = addItem(d, { kind: 'sw', family: 'WEB', solution: '', name, model, maker: '', versions: [], warranty: 0, active: true });
+    assert.ok(r.ok); d = r.data; code[(name + ' ' + model).trim()] = r.code;
+  }
+  const so = { id: 'so', customer: '대성로지스', kind: 'sw' as const, name: 'SO 2.2v', location: '', detail: '', aliases: ['스마트오피스'], item: code['SO 2.2v'], qty: 1, active: true, version: '2.2', ...(check ? { check } : {}) };
+  const t = { ...d.tickets[0], id: 'st', no: 'AS-2612-950', customer: '대성로지스', hw: '', sw: 'SO 2.2v', date: BASE, type: '오류' };
+  const old = { ...t, id: 'st2', no: 'AS-2612-951', sw: '스마트오피스' };
+  const k = { ...d.master.contracts.find((c) => c.customer === 'c2')!, id: 'ksw', no: 'MA-2026-950', scope: ['sw' as const], equips: ['so'], start: '2026-01-01', end: '2027-12-31' };
+  return { code, d: { ...d, tickets: [...d.tickets, t, old], master: { ...d.master, equips: [...d.master.equips, so], contracts: [k] } } as Data };
+};
+
+ok('S/W 버전 올리기 — 이전 장비는 사용 안 함, 새 장비 생성, 지난 요청은 그대로, 계약 대상에 포함되어 무상', () => {
+  const { d, code } = swBase();
+  const r = upgradeSw(d, 'so', code['SO 3.0v'], '2026-12-28', ' 정기 배포 ', 'so3');
+  assert.ok(r.ok);
+  const [a, b] = ['so', 'so3'].map((id) => r.data.master.equips.find((e) => e.id === id)!);
+  assert.deepEqual([a.active, a.name, a.aliases], [false, 'SO 2.2v', []]);
+  assert.deepEqual([b.active, b.name, b.item, b.aliases, b.installed, 'version' in b], [true, 'SO 3.0v', code['SO 3.0v'], ['스마트오피스'], '2026-12-28', false]);
+  assert.deepEqual(b.verLogs, [{ at: '2026-12-28', from: 'SO 2.2v', to: 'SO 3.0v', note: '정기 배포' }]);
+  assert.deepEqual(r.data.tickets, d.tickets);
+  assert.deepEqual(r.data.master.contracts[0].equips, ['so', 'so3']);
+  const v = (x: Data, sw: string) => judgeTicket(x, { customer: '대성로지스', hw: '', sw, type: '오류', date: '2026-12-28' }).verdict;
+  assert.deepEqual([v(r.data, 'SO 3.0v'), v(r.data, 'SO 2.2v')], ['free', 'free']);
+  assert.deepEqual([ledgerRows(r.data, BASE), quartersIn(r.data, BASE).map((q) => kpiOf(r.data, q))], [ledgerRows(d, BASE), quartersIn(d, BASE).map((q) => kpiOf(d, q))]);
+  // 막는 것: 다른 품명 · 같은 버전 · 이미 있는 버전
+  const why = (x: Data, id: string, to: string) => { const y = upgradeSw(x, id, to, BASE, '', 'n'); return y.ok ? '' : y.why; };
+  assert.match(why(d, 'so', code['회의실예약시스템 2.2v']), /다른 버전만/);
+  assert.match(why(d, 'so', code['SO 2.2v']), /같은 버전/);
+  const two = { ...d, master: { ...d.master, equips: [...d.master.equips, { ...b, id: 'x' }] } };
+  assert.match(why(two, 'so', code['SO 3.0v']), /이미 등록/);
+});
+
+ok('S/W 버전 확인 — 임시 장비의 품목 · 이름만 바꾸고 지난 요청의 이름도 바뀐다. 장비 수는 그대로', () => {
+  const { d, code } = swBase('임시');
+  const r = confirmSw(d, 'so', code['SO 3.0v'], '2026-12-28', '');
+  assert.ok(r.ok);
+  const e = r.data.master.equips.find((x) => x.id === 'so')!;
+  assert.equal(r.data.master.equips.length, d.master.equips.length);
+  assert.deepEqual([e.name, e.item, 'check' in e, e.active, e.aliases], ['SO 3.0v', code['SO 3.0v'], false, true, ['스마트오피스']]);
+  assert.deepEqual(['st', 'st2'].map((id) => r.data.tickets.find((t) => t.id === id)!.sw), ['SO 3.0v', '스마트오피스']);
+  assert.deepEqual(r.data.master.contracts, d.master.contracts);
+  // 임시로 적은 버전이 맞으면 표시만 뗀다
+  const same = confirmSw(d, 'so', code['SO 2.2v'], BASE, '');
+  assert.ok(same.ok && same.data.master.equips.find((x) => x.id === 'so')!.check === undefined);
+  assert.deepEqual([same.data.tickets, same.data.master.equips.find((x) => x.id === 'so')!.verLogs], [d.tickets, undefined]);
+  assert.ok(!confirmSw(r.data, 'so', code['SO 2.2v'], BASE, '').ok);
+  assert.ok(!confirmSw(d, 'so', code['회의실예약시스템 2.2v'], BASE, '').ok);
+});
+
+ok('S/W 묶음 — 버전 순서와 고객사 수(임시), 이름만 적힌 장비는 버전을 임의로 고르지 않는다', () => {
+  const { d, code } = swBase('임시');
+  const y: Data = { ...d, master: { ...d.master, equips: [...d.master.equips, { ...d.master.equips.at(-1)!, id: 'h', customer: '한빛정밀', check: undefined }, { ...d.master.equips.at(-1)!, id: 'off', customer: '청담에듀학원', active: false }] } };
+  const g = swGroups(y, y.master.items);
+  assert.deepEqual(g.map((x) => x.name), ['SO', '회의실예약시스템']);
+  assert.deepEqual(g[0].versions.map((v) => [v.item.model, v.customers.length, v.temps.length]), [['1.6v', 0, 0], ['2.2v', 2, 1], ['3.0v', 0, 0]]);
+  const bare = { id: 'b', customer: '한빛정밀', kind: 'sw' as const, name: '회의실예약시스템', location: '', detail: '', aliases: [], item: '' };
+  const r = assignCodes({ ...d, master: { ...d.master, equips: [...d.master.equips, bare, { ...bare, id: 'b2', name: '회의실예약시스템 2.2v' }] } });
+  assert.deepEqual(r.review.map((x) => [x.equip, x.options]), [['b', [code['회의실예약시스템 1.6v'], code['회의실예약시스템 2.2v']]]]);
+  assert.equal(r.data.master.equips.find((e) => e.id === 'b2')!.item, code['회의실예약시스템 2.2v']);
+});
+
+ok('S/W 다른 이름 — 버전이 하나면 자동으로, 둘 이상이면 고른 버전에만. 요청의 글자는 그대로', () => {
+  const { d, code } = swBase();
+  const it = (k: string) => d.master.items.find((x) => x.code === code[k])!;
+  assert.deepEqual(autoNames(d, '한빛정밀', it('SO 2.2v')), ['스마트오피스']);
+  assert.deepEqual(autoNames(d, '한빛정밀', it('회의실예약시스템 2.2v')), ['회의실예약시스템', '회의실 예약시스템']);
+  assert.deepEqual([autoNames(d, '대성로지스', it('SO 3.0v')), autoNames(d, '한빛정밀', it('ESL Manager'))], [[], []]);
+  const two = { ...d, master: { ...d.master, equips: [...d.master.equips, { ...d.master.equips.at(-1)!, id: 'so3', name: 'SO 3.0v', item: code['SO 3.0v'], aliases: ['새 화면'] }] } };
+  const r = linkOldNames(two, 'so3');
+  assert.deepEqual(['so', 'so3'].map((id) => r.master.equips.find((e) => e.id === id)!.aliases), [[], ['새 화면', '스마트오피스']]);
+  assert.deepEqual(r.tickets, two.tickets);
+  // 일괄 등록도 같은 규칙
+  const C = { 고객사코드: '한빛정밀' };
+  const imp = (rows: Record<string, string>[]) => apply4(d, plan4('install', bulkSheet('install', rows).rows, d), uid);
+  const one = imp([{ ...C, 품목코드: 'SO 2.2v' }]);
+  assert.deepEqual([one.data.master.equips.at(-1)!.name, one.data.master.equips.at(-1)!.aliases, one.notes.length], ['SO 2.2v', ['스마트오피스'], 0]);
+  const both = imp([{ ...C, 품목코드: 'SO 2.2v' }, { ...C, 품목코드: 'SO 3.0v' }]);
+  assert.deepEqual([both.data.master.equips.slice(-2).map((e) => e.aliases), both.notes.length], [[[], []], 2]);
 });
 
 console.log(`시험 ${n}개 통과`);

@@ -148,6 +148,7 @@ export type Equip = {
   installed?: string;      // 설치일
   version?: string;        // 설치 버전(S/W)
   verLogs?: VerChange[];   // 설치 버전 변경 이력
+  check?: '임시';          // 확인 상태(선택) — ‘임시’ = S/W 버전을 확인하지 못하고 등록했다. 확인하면 뗀다
   active?: boolean;        // false = 사용 안 함(접수 목록에서 숨긴다)
   site?: string;           // 사업장 id(6판, 선택)
 };

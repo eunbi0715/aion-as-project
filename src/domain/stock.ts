@@ -1,13 +1,10 @@
 // 설치 수량 집계 — 고객사별 · 품목별로 몇 인치가 몇 대인지 센다. 수량을 모르는 줄은 0이나 1로 세지 않고 따로 알린다.
 import type { Data, Equip, Family, Item, Place } from './as';
 import { dropInch, itemLabel, normKey } from './items';
+import { placesOf, withPlaces, type Qty } from './places';
 
-export type Qty = { n: number; unknown: number };          // n = 확인된 수량, unknown = 수량을 모르는 줄 수
-/** 장비 한 건의 수량. 설치 위치(places)가 있으면 위치별 수량을 더한다 */
-export function equipQty(e: Pick<Equip, 'qty' | 'places'>): Qty {
-  const list = e.places?.length ? e.places.map((p) => p.qty) : [e.qty];
-  return { n: list.reduce<number>((a, q) => a + (q ?? 0), 0), unknown: list.filter((q) => q == null).length };
-}
+export { equipQty, logQty, placesOf, qtyChanged, withPlaces, type Qty } from './places';
+
 /** 인치순 정렬용 숫자(‘7.5+2.9’ → 7.5, 없으면 맨 뒤) */
 export const inchNum = (s = '') => { const n = parseFloat(s); return Number.isNaN(n) ? Infinity : n; };
 
@@ -156,15 +153,6 @@ export const stockSheet = (t: StockTable): string[][] => [
 
 // ── 설치 위치 · 수량 변경 ─────────────────────────────────────────
 
-/** 장비의 설치 위치 — places 가 없으면 장비에 적힌 사업장 · 위치 · 수량을 한 줄로 */
-export const placesOf = (e: Pick<Equip, 'places' | 'site' | 'location' | 'detail' | 'qty'>): Place[] =>
-  (e.places?.length ? e.places : [{ site: e.site ?? '', usage: '', location: e.location, detail: e.detail, qty: e.qty ?? null }]);
-/** 설치 위치를 넣은 장비 — qty 는 쓰지 않으므로 뺀다. 장비의 사업장 · 위치 · 상세위치는 모든 위치가 같을 때만 남긴다 */
-export function withPlaces(e: Equip, places: Place[]): Equip {
-  const same = (k: 'site' | 'location' | 'detail') => (places.every((x) => x[k] === places[0][k]) ? places[0][k] : '');
-  const { qty: _q, site: _s, ...rest } = e;
-  return { ...rest, location: same('location'), detail: same('detail'), ...(same('site') ? { site: same('site') } : {}), places };
-}
 /** 팝업에서 고친 설치 위치를 저장 — 처음부터 places 가 없던 장비는 한 줄이고 용도 · 인치가 없으면 전처럼 qty 한 칸으로 둔다 */
 export function savePlaces(e: Equip, places: Place[]): Equip {
   const [p] = places;
@@ -176,9 +164,4 @@ export function savePlaces(e: Equip, places: Place[]): Equip {
 export function samePlace(places: Place[]): boolean {
   const keys = places.map((p) => JSON.stringify([p.site, p.usage, normKey(p.location), normKey(p.detail), p.inch ?? '']));
   return new Set(keys).size < keys.length;
-}
-/** 합계나 미확인 수가 바뀌었으면 이력 한 줄을 남긴다. 위치끼리 옮겨 합계가 같으면 남기지 않는다 */
-export const qtyChanged = (a: Pick<Equip, 'qty' | 'places'>, b: Pick<Equip, 'qty' | 'places'>) => { const x = equipQty(a), y = equipQty(b); return x.n !== y.n || x.unknown !== y.unknown; };
-export function logQty(before: Equip, after: Equip, at: string, reason = ''): Equip {
-  return qtyChanged(before, after) ? { ...after, qtyLogs: [...(before.qtyLogs ?? []), { at, from: equipQty(before), to: equipQty(after), reason }] } : after;
 }
