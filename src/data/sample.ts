@@ -29,7 +29,7 @@ export const defaultDepts = (): Named[] => DEFAULT_DEPTS.map((name, i) => ({ id:
 
 export const sampleMaster = (): Master => ({
   customers: [
-    { id: 'c1', name: C[0], aliases: ['한빛', '한빛정밀(주)'], bizNo: '000-00-00001', sales: '한예린', contactDept: '총무팀', contactTitle: '과장', sites: [{ id: 's1a', name: '본관', address: '가상시 1로 1' }] },
+    { id: 'c1', name: C[0], aliases: ['한빛', '한빛정밀(주)'], bizNo: '000-00-00001', sales: '한예린', contactDept: '총무팀', contactTitle: '과장', dealName: '김담당', dealDept: '구매팀', dealTitle: '차장', dealPhone: '010-0000-0000', dealEmail: 'contact@example.com', sites: [{ id: 's1a', name: '본관', address: '가상시 1로 1' }] },
     { id: 'c2', name: C[1], aliases: ['대성로지스 물류센터'], sales: '한예린', contactDept: '운영지원팀', contactTitle: '대리', sites: [{ id: 's2a', name: '1센터', address: '가상시 물류로 10' }, { id: 's2b', name: '2센터', address: '가상시 물류로 20' }] },
     { id: 'c3', name: C[2], aliases: [] },
     { id: 'c4', name: C[3], aliases: ['청담에듀'] },

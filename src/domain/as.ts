@@ -4,7 +4,7 @@ import type { Judgement } from './judge';
 import { addDays, parseYmd } from '../lib/io';
 
 /** 저장 데이터의 판 번호. 모양이 바뀌면 올리고 `migrate.ts` 에 옮기는 규칙을 더한다. */
-export const DATA_V = 9;
+export const DATA_V = 10;
 
 export type Status = 'received' | 'assigned' | 'working' | 'waiting' | 'held' | 'done';
 export type Stage = 'received' | 'assigned' | 'working' | 'done';
@@ -95,13 +95,12 @@ export type Bill = { charge: boolean; amount: string; sent: string };
 export type CustReq = { id: string; name: string; memo: string; at: string; by: string; done?: string };
 
 export type Named = { id: string; name: string; aliases: string[]; active?: boolean };
-/** 고객사만 선택 항목 domains(메일 주소 도메인, 자동 입력에서 고객사를 찾는 데 쓴다)를 가진다 — 없어도 된다 */
 export type Customer = Named & {
-  domains?: string[]; code?: string; active?: boolean;
-  // 6판(고객사 관리) — 모두 선택 칸. 고객 창구는 부서 · 직함만 둔다(연락처는 저장하지 않는다)
+  code?: string; active?: boolean;
+  // 6판(고객사 관리) — 모두 선택 칸. 고객 창구(실무 창구)는 부서 · 직함만 둔다(이름 · 연락처는 저장하지 않는다)
   sites?: Site[]; bizNo?: string; sales?: string; contactDept?: string; contactTitle?: string; memo?: string;
-  // 8판 — 계약 창구(contactDept · contactTitle 은 실무 창구). 여기도 부서 · 직함만 둔다
-  dealDept?: string; dealTitle?: string;
+  // 8판 · 10판 — 유지보수 계약 담당자. 이름 · 전화 · 이메일을 저장하는 것은 이 한 사람뿐이다(contact.ts)
+  dealDept?: string; dealTitle?: string; dealName?: string; dealPhone?: string; dealEmail?: string;
 };
 /** 사업장 — 고객사 1:N. 설치장비는 사업장을 선택적으로 가진다(Equip.site = 사업장 id) */
 export type Site = { id: string; name: string; address: string };

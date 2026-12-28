@@ -14,10 +14,10 @@ import { downloadBytes } from './parts';
 const MAX_FILE = 30 * 1024 * 1024;
 const MAX_SHEETS = 12;
 const LIST = 60;
-const TONE: Record<RowState, 'ok' | 'warn' | 'mute' | 'bad'> = { ok: 'ok', swap: 'warn', pick: 'bad', dup: 'warn', skip: 'mute', error: 'bad' };
-const STATES: RowState[] = ['ok', 'swap', 'pick', 'dup', 'skip', 'error'];
+const TONE: Record<RowState, 'ok' | 'warn' | 'mute' | 'bad' | 'blue'> = { ok: 'ok', fill: 'blue', person: 'warn', swap: 'warn', pick: 'bad', dup: 'warn', skip: 'mute', error: 'bad' };
+const STATES: RowState[] = ['ok', 'fill', 'person', 'swap', 'pick', 'dup', 'skip', 'error'];
 const NOTE: Record<BulkKind, string> = {
-  customer: '이미 등록된 고객사(이름 · 다른 이름)는 건너뜁니다. 이름이 비슷하면 중복 의심으로 표시합니다.',
+  customer: '이미 등록된 고객사(이름 · 다른 이름)는 빈 항목만 채웁니다(보완). 계약 담당자가 등록된 정보와 다르면 체크한 줄만 바꿉니다. 이름이 비슷하면 중복 의심으로 표시합니다.',
   contract: '고객사 · 사업장 · 설치장비는 먼저 등록되어 있어야 합니다. 같은 고객사의 계약과 기간이 겹치면 중복 의심으로 표시합니다. 확정 줄은 기간이 같은 임시 계약을 교체하고, 기간이 바뀌었으면 어느 계약인지 선택합니다.',
   item: '제품군코드가 없으면 오류입니다. 같은 품명 · 모델이 있으면 건너뛰고, 비슷하면 중복 의심으로 표시합니다.',
   install: '고객사와 품목은 먼저 등록되어 있어야 합니다. 그 고객사에 이미 있는 확정 장비는 건너뛰고, 임시 장비는 확정 줄이 교체합니다. 이름이 같은 품목이 둘 이상이면 인치를 함께 적거나 품목코드로 적습니다.',
@@ -33,6 +33,7 @@ export function BulkUpload({ data, setData, kinds = BULK_ORDER4 }: { data: Data;
   const [book, setBook] = useState<Book | null>(null);
   const [dup, setDup] = useState<DupPick>({});
   const [picks, setPicks] = useState<Picks>({});
+  const [people, setPeople] = useState<number[]>([]);   // 담당자를 바꾸기로 체크한 고객사 줄
   const [busy, setBusy] = useState(false);
   const [got, setGot] = useState(false);
   const [over, setOver] = useState(false);
@@ -40,7 +41,7 @@ export function BulkUpload({ data, setData, kinds = BULK_ORDER4 }: { data: Data;
   const file = useRef<HTMLInputElement>(null);
   const all = mode === ALL;
   const label = all ? '통합' : BULK_LABEL[mode];
-  const clear = () => { setBook(null); setDup({}); setPicks({}); };
+  const clear = () => { setBook(null); setDup({}); setPicks({}); setPeople([]); };
   const pick = (k: Mode) => { setMode(k); clear(); setDone(null); setGot(false); };
   const fail = (text: string) => setDone({ tone: 'bad', text, missed: [], notes: [] });
 
@@ -75,7 +76,8 @@ export function BulkUpload({ data, setData, kinds = BULK_ORDER4 }: { data: Data;
     }
   };
   /** 앞 시트가 등록된 상태를 가정한 검사 — 중복 의심을 함께 넣기로 바꾸면 뒤 시트도 다시 본다 */
-  const plans = useMemo(() => (book ? planAll(book.sheets, data, dup, book.d1904, picks) : []), [book, data, dup, picks]);
+  const plans = useMemo(() => (book ? planAll(book.sheets, data, dup, book.d1904, picks, people) : []), [book, data, dup, picks, people]);
+  const persons = plans.reduce((n, p) => n + p.rows.filter((r) => r.on).length, 0);
   const swaps = plans.reduce((n, p) => n + p.rows.filter((r) => r.state === 'swap').length, 0);
   const waits = plans.reduce((n, p) => n + p.rows.filter((r) => r.state === 'pick').length, 0);
   const left = plans.flatMap((p) => p.left ?? []);
@@ -86,7 +88,7 @@ export function BulkUpload({ data, setData, kinds = BULK_ORDER4 }: { data: Data;
     setData(r.data);
     const missed = r.results.flatMap((x) => x.missed.map((l) => ({ ...l, kind: x.kind })));
     const notes = r.results.flatMap((x) => x.notes.map((l) => ({ ...l, kind: x.kind })));
-    setDone({ tone: missed.length ? 'warn' : 'ok', text: `${r.results.map((x) => `${BULK_LABEL[x.kind]} ${x.n - x.joined}건${x.joined ? `(설치 위치 포함 ${x.n}줄)` : ''}${x.swapped ? `(임시값 교체 ${x.swapped}줄)` : ''}`).join(' · ')}을 등록했습니다.${missed.length ? ` ${missed.length}줄은 등록하지 못했습니다.` : ''}`, missed, notes, left,
+    setDone({ tone: missed.length ? 'warn' : 'ok', text: `${r.results.map((x) => `${BULK_LABEL[x.kind]} ${x.n - x.joined}건${x.joined ? `(설치 위치 포함 ${x.n}줄)` : ''}${x.filled ? `(기존 고객사 보완 ${x.filled}줄)` : ''}${x.swapped ? `(임시값 교체 ${x.swapped}줄)` : ''}`).join(' · ')}을 등록했습니다.${missed.length ? ` ${missed.length}줄은 등록하지 못했습니다.` : ''}`, missed, notes, left,
       touched: [...new Set([...r.results.flatMap((x) => x.touched), ...r.data.master.customers.filter((c) => r.data.master.equips.some((e) => left.includes(e.id) && e.customer === c.name)).map((c) => c.id)])] });
     clear();
   };
@@ -116,12 +118,12 @@ export function BulkUpload({ data, setData, kinds = BULK_ORDER4 }: { data: Data;
         {all ? (
           <>
             <li>한 파일의 시트를 {ORDER_TEXT} 순서로 등록합니다. 일부 시트만 있어도 됩니다.</li>
-            <li>같은 파일에서 새로 등록하는 고객사 · 품목 · 설치장비는 코드 대신 이름으로 적습니다. 확정된 정보는 바뀌지 않고, 확인 상태가 임시인 설치장비 · 계약만 확정 줄이 교체합니다.</li>
+            <li>같은 파일에서 새로 등록하는 고객사 · 품목 · 설치장비는 코드 대신 이름으로 적습니다. 확정된 정보는 바뀌지 않고, 확인 상태가 임시인 설치장비 · 계약만 확정 줄이 교체합니다. 이미 등록된 고객사는 빈 항목만 채웁니다.</li>
           </>
         ) : (
           <>
             <li>{BULK_HINT[mode]}</li>
-            <li>{NOTE[mode]} 확정된 정보는 바뀌지 않습니다.</li>
+            <li>{NOTE[mode]}{mode !== 'customer' && ' 확정된 정보는 바뀌지 않습니다.'}</li>
             {kinds.length > 1 && <li>순서: {ORDER_TEXT}. 앞에서 등록한 정보를 뒤 양식이 씁니다.</li>}
           </>
         )}
@@ -140,11 +142,11 @@ export function BulkUpload({ data, setData, kinds = BULK_ORDER4 }: { data: Data;
         <div className="stack" data-bulk-preview>
           {book.more && <Notice>이 파일에는 다른 양식의 시트도 있습니다. ‘통합 등록’을 선택하면 한 번에 등록합니다.</Notice>}
           {book.unused.length > 0 && <Notice tone="warn">읽지 않은 시트: {book.unused.join(', ')}. 필수 열이 모두 있는 시트만, 종류마다 하나씩 읽습니다.</Notice>}
-          {plans.map((p) => <Preview key={p.kind} plan={p} sheet={all ? book.sheets.find((s) => s.kind === p.kind)!.name : ''} data={data} onPick={(line, v) => setPicks({ ...picks, [line]: v })} dup={!!dup[p.kind]} onDup={(v) => setDup({ ...dup, [p.kind]: v })} />)}
+          {plans.map((p) => <Preview key={p.kind} plan={p} sheet={all ? book.sheets.find((s) => s.kind === p.kind)!.name : ''} data={data} onPick={(line, v) => setPicks({ ...picks, [line]: v })} onPerson={(line, v) => setPeople(v ? [...people, line] : people.filter((x) => x !== line))} dup={!!dup[p.kind]} onDup={(v) => setDup({ ...dup, [p.kind]: v })} />)}
           {adds > 0 && left.length > 0 && <Notice tone="warn">확정본에 없는 임시 장비가 {left.length}개 있습니다. 등록한 뒤 하나씩 삭제하거나 그대로 둘 수 있습니다.</Notice>}
           {!adds && left.length > 0 && <AfterSwap data={data} setData={setData} customers={[]} left={left} />}
           {waits > 0 && <Notice tone="warn">선택 필요 {waits}줄은 교체할 임시 계약을 선택해야 등록됩니다.</Notice>}
-          {swaps > 0 && <div data-backup-guide><Notice tone="warn"><strong>임시값 {swaps}줄이 교체됩니다.</strong> 되돌릴 수 없으니 등록하기 전에 백업 파일을 받아 두세요. <button type="button" className="btn btn--sm" onClick={() => download(`AS관리_데이터_확정본교체전_${today()}.json`, JSON.stringify(data, null, 2), 'application/json')}>백업 파일 받기</button></Notice></div>}
+          {swaps + persons > 0 && <div data-backup-guide><Notice tone="warn"><strong>{[swaps ? `임시값 ${swaps}줄이 교체됩니다.` : '', persons ? `계약 담당자 ${persons}곳이 바뀝니다.` : ''].filter(Boolean).join(' ')}</strong> 되돌릴 수 없으니 등록하기 전에 백업 파일을 받아 두세요. <button type="button" className="btn btn--sm" onClick={() => download(`AS관리_데이터_${swaps ? '확정본교체전' : '담당자변경전'}_${today()}.json`, JSON.stringify(data, null, 2), 'application/json')}>백업 파일 받기</button></Notice></div>}
           <div className="row">
             <button type="button" className="btn btn--pri" disabled={!adds} onClick={apply}>등록 ({adds}건{swaps ? ` · 교체 ${swaps}` : ''})</button>
             <button type="button" className="btn" onClick={clear}>그만두기</button>
@@ -156,16 +158,16 @@ export function BulkUpload({ data, setData, kinds = BULK_ORDER4 }: { data: Data;
 }
 
 /** 시트 하나의 미리보기 — 결과별 건수, 줄마다 사유, 중복 의심도 넣기 */
-function Preview({ plan, data, onPick, sheet, dup, onDup }: { plan: Plan4; data: Data; onPick: (line: number, v: string) => void; sheet: string; dup: boolean; onDup: (v: boolean) => void }) {
+function Preview({ plan, data, onPick, onPerson, sheet, dup, onDup }: { plan: Plan4; data: Data; onPick: (line: number, v: string) => void; onPerson: (line: number, v: boolean) => void; sheet: string; dup: boolean; onDup: (v: boolean) => void }) {
   const cnt = (s: RowState) => plan.rows.filter((r) => r.state === s).length;
   const label = BULK_LABEL[plan.kind];
-  const shown = plan.rows.filter((r, i) => i < LIST || r.options || r.state === 'swap');   // 교체 · 선택할 줄은 뒤에 있어도 보인다
+  const shown = plan.rows.filter((r, i) => i < LIST || r.options || r.state === 'swap' || r.state === 'fill' || r.state === 'person');   // 보완 · 교체 · 선택할 줄은 뒤에 있어도 보인다
   const ctText = (id: string) => { const x = data.master.contracts.find((c) => c.id === id); return x ? [x.no, x.title || x.type, `${x.start} ~ ${x.end}`].join(' · ') : id; };
   return (
     <div className="stack stack--tight" data-bulk-sheet={plan.kind}>
       {plan.rows.length === 0 ? <Notice tone="warn">{sheet && <strong>{label} — </strong>}입력된 줄이 없습니다. 3행부터 입력했는지 확인해 주세요.</Notice> : (
         <Notice tone={cnt('error') ? 'warn' : 'info'}>
-          <strong>{sheet ? `${label}${sheet.trim() === label ? '' : ` (시트 ‘${sheet}’)`}` : '미리보기'}</strong> — {plan.rows.length}줄 · {STATES.map((s) => `${STATE_LABEL[s]} ${cnt(s)}`).join(' · ')}.{cnt('error') > 0 && ' 오류 줄은 등록하지 않습니다. 양식을 고쳐 다시 올려 주세요.'}
+          <strong>{sheet ? `${label}${sheet.trim() === label ? '' : ` (시트 ‘${sheet}’)`}` : '미리보기'}</strong> — {plan.rows.length}줄 · {STATES.filter((s) => cnt(s) || s === 'ok' || s === 'skip' || s === 'error').map((s) => `${STATE_LABEL[s]} ${cnt(s)}`).join(' · ')}.{cnt('error') > 0 && ' 오류 줄은 등록하지 않습니다. 양식을 고쳐 다시 올려 주세요.'}
         </Notice>
       )}
       {plan.rows.length > 0 && (
@@ -176,6 +178,7 @@ function Preview({ plan, data, onPick, sheet, dup, onDup }: { plan: Plan4; data:
               {shown.map((r) => (
                 <tr key={r.line} data-state={r.state}><td>{r.line}</td><td className="l"><Badge tone={TONE[r.state]}>{STATE_LABEL[r.state]}</Badge></td><td className="l">{r.title || '-'}</td><td className="l wrapcell">{r.msg || (r.diff ? '' : '-')}
                   {!!r.diff && <ul className="notes" data-diff>{r.diff.length ? r.diff.map((x) => <li key={x}>{x}</li>) : <li>바뀌는 값 없이 확정합니다</li>}</ul>}
+                  {r.state === 'person' && <label className="checkline"><input type="checkbox" data-person={r.line} checked={!!r.on} onChange={(e) => onPerson(r.line, e.target.checked)} />담당자를 바꿉니다</label>}
                   {r.options && <select className="input" value={r.pick ?? ''} aria-label={`${r.line}줄 교체할 임시 계약`} onChange={(e) => onPick(r.line, e.target.value)}><option value="">교체할 임시 계약 선택</option>{r.options.map((id) => <option key={id} value={id}>{ctText(id)}</option>)}<option value={NEW_PICK}>새 계약으로 등록</option></select>}</td></tr>
               ))}
               {plan.rows.length > shown.length && <tr><td className="l" colSpan={4}>{plan.rows.length}줄 가운데 {shown.length}줄만 보입니다. 건수는 위에 모두 나와 있습니다.</td></tr>}

@@ -2,6 +2,7 @@
 // 원칙: 요청 기록의 장비 이름(hw · sw)과 AS대장에 나가는 값은 바꾸지 않는다. 설치장비가 품목코드를 ‘더’ 갖는 것이다.
 import { isTemp, splitEquip, type Customer, type Data, type Equip, type Family, type Item, type MapReview, type Master, type Ticket, type VerChange } from './as';
 import { joinSameEquip } from './places';
+import { mergeDeal } from './contact';
 
 /** 9판에서 더한 제품군 */
 const FAMILIES_9: Family[] = [
@@ -9,7 +10,7 @@ const FAMILIES_9: Family[] = [
 ];
 /** 처음 제품군 — 설정 > 선택 항목에서 고친다 */
 export const DEFAULT_FAMILIES: Family[] = [
-  { code: 'KSK', name: '키오스크' }, { code: 'PNL', name: '예약 패널' }, { code: 'ESL', name: '전자 명패 · ESL' }, { code: 'GW', name: '게이트웨이' },
+  { code: 'KSK', name: '키오스크' }, { code: 'PNL', name: '월패드' }, { code: 'ESL', name: '전자 명패 · ESL' }, { code: 'GW', name: '게이트웨이' },
   { code: 'WEB', name: '관리자 웹' }, { code: 'APP', name: '앱' }, { code: 'ETC', name: '기타' }, ...FAMILIES_9,
 ];
 /** 9판의 새 제품군 가운데 없는 것만 뒤에 더한다 — 코드나 이름이 이미 있으면 그대로 두고, 사람이 지운 예전 제품군은 되살리지 않는다 */
@@ -17,8 +18,11 @@ export function withNewFamilies(list: Family[]): Family[] {
   const add = FAMILIES_9.filter((f) => !list.some((x) => x.code === f.code || normKey(x.name) === normKey(f.name)));
   return add.length ? [...list, ...add.map((f) => ({ ...f }))] : list;
 }
+/** 10판 — 처음 이름 그대로인 PNL ‘예약 패널’만 ‘월패드’로. 사람이 바꾼 이름은 두고, 이미 ‘월패드’가 있으면 겹치지 않게 그대로 둔다 */
+export const renamePanel = (list: Family[]): Family[] =>
+  list.some((f) => normKey(f.name) === '월패드') ? list : list.map((f) => (f.code === 'PNL' && f.name === '예약 패널' ? { ...f, name: '월패드' } : f));
 /** 장비 이름으로 제품군을 짐작하는 낱말(변환 · 자동 연결 때만 쓴다) */
-const FAMILY_HINTS: [RegExp, string][] = [[/키오스크/, 'KSK'], [/패널/, 'PNL'], [/게이트웨이/, 'GW'], [/ESL|명패/i, 'ESL'], [/웹|web/i, 'WEB'], [/앱|app/i, 'APP']];
+const FAMILY_HINTS: [RegExp, string][] = [[/키오스크/, 'KSK'], [/패널|월패드/, 'PNL'], [/게이트웨이/, 'GW'], [/ESL|명패/i, 'ESL'], [/웹|web/i, 'WEB'], [/앱|app/i, 'APP']];
 export const FAMILY_CODE_RE = /^[A-Z]{2,4}$/;
 export const KIND_CODE = { hw: 'H', sw: 'S' } as const;
 
@@ -303,9 +307,8 @@ export function mergeCustomers(data: Data, repId: string, ids: string[], on: str
   if (!rep || !gone.length) return null;
   const names = new Set(gone.map((c) => c.name));
   const aliases = [...new Set([...rep.aliases, ...mergeImpact(data, repId, ids).names])];
-  const domains = [...new Set([...(rep.domains ?? []), ...gone.flatMap((c) => c.domains ?? [])])];
   const sites = [...(rep.sites ?? []), ...gone.flatMap((c) => c.sites ?? [])];   // 6판: 사업장도 대표로(id 가 그대로라 장비의 사업장이 맞는다)
-  const repNew: Customer = { ...rep, aliases, ...(domains.length ? { domains } : {}), ...(sites.length ? { sites } : {}) };
+  const repNew: Customer = { ...mergeDeal(rep, gone), aliases, ...(sites.length ? { sites } : {}) };
   // 대표의 장비를 먼저 두고, 옮겨 온 장비를 하나씩 합치거나 더한다(없어지는 고객사끼리 같은 장비도 합쳐진다)
   let equips: Equip[] = m.equips.filter((e) => !names.has(e.customer));
   const twinOf = new Map<string, string>();
@@ -327,7 +330,7 @@ export function mergeCustomers(data: Data, repId: string, ids: string[], on: str
 
 /** 그 고객사가 쓰는 요청 수(병합 · 숨기기 화면에서) */
 export const ticketsOf = (data: Data, name: string) => data.tickets.filter((t) => t.customer === name).length;
-/** 제품군 글 읽기 — ‘키오스크(KSK), 예약 패널(PNL)’. 코드는 영문 2~4자(대문자로), 겹친 코드 · 형식이 틀린 조각은 bad */
+/** 제품군 글 읽기 — ‘키오스크(KSK), 월패드(PNL)’. 코드는 영문 2~4자(대문자로), 겹친 코드 · 형식이 틀린 조각은 bad */
 export function parseFamilies(text: string): { list: Family[]; bad: string[] } {
   const list: Family[] = []; const bad: string[] = [];
   for (const part of text.split(/[,，]/).map((x) => x.trim()).filter(Boolean)) {

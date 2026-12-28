@@ -9,7 +9,6 @@ import { CYCLES, DEALS, PARTS, blankTicket, isTemp, splitEquip, type Contract, t
 import { resolve } from '../domain/ledger';
 import { rename } from '../domain/master';
 import { changeVersion, hasVer, itemInchLabel, mergeClash, mergeCustomers, mergeImpact, similarCustomers, withCodes } from '../domain/items';
-import { toDomains, withDomains } from '../domain/autofill';
 import { AUTO_NO, CSTATUS_LABEL, CSTATUS_TONE, CUST_CARDS, SCOPE_LABEL, addContract, blankContract, cardOf, contractDetails, contractsOf, coverOf, custState, customerUse, ddayText, draftOf, historyOf, inPeriod, linkedFrom, overlapping, prevChoices, recentTickets, removeContract, removeProblem, renewalDraft, setSites, siteName, sortCustomers, splitContracts, updateContract, withContractDefaults, type ContractDraft, type CustCard, type CustSort, type CustState } from '../domain/contract';
 import { matchText } from '../domain/search';
 import { custStock, custSummary, equipQty, placesOf, qtyText } from '../domain/stock';
@@ -344,7 +343,6 @@ function CustomerDetail({ data, setData, asOf, c }: { data: Data; setData: (d: D
             <dl className="kv">
               <dt>고객사 코드</dt><dd>{c.code}</dd>
               <dt>다른 이름</dt><dd>{c.aliases.join(', ') || '—'}</dd>
-              <dt>메일 도메인</dt><dd>{c.domains?.join(', ') || '—'}</dd>
               <dt>사업자번호</dt><dd>{c.bizNo || '—'}</dd>
               <dt>영업담당</dt><dd>{c.sales || '—'}</dd>
               <dt>계약 창구</dt><dd>{[c.dealDept, c.dealTitle].filter(Boolean).join(' · ') || '—'}</dd>
@@ -503,7 +501,7 @@ function ContractCard({ m, x, asOf, current, admin, onEdit, onRenew }: { m: Retu
 /** 고객사 추가 · 편집 — 이름을 바꾸면 요청 기록도 함께 바뀐다(rename 그대로). 같은 이름은 막고, 비슷한 이름은 알린다 */
 function CustomerModal({ data, cur, initName, onClose, apply }: { data: Data; cur?: Customer; initName?: string; onClose: () => void; apply: (d: Data, newId?: string) => void }) {
   const m = withContractDefaults(data.master);
-  const init = { name: cur?.name ?? initName ?? '', aliases: cur?.aliases.join(', ') ?? '', domains: cur?.domains?.join(', ') ?? '', bizNo: cur?.bizNo ?? '', sales: cur?.sales ?? '', contactDept: cur?.contactDept ?? '', contactTitle: cur?.contactTitle ?? '', dealDept: cur?.dealDept ?? '', dealTitle: cur?.dealTitle ?? '', memo: cur?.memo ?? '', active: cur?.active !== false };
+  const init = { name: cur?.name ?? initName ?? '', aliases: cur?.aliases.join(', ') ?? '', bizNo: cur?.bizNo ?? '', sales: cur?.sales ?? '', contactDept: cur?.contactDept ?? '', contactTitle: cur?.contactTitle ?? '', dealDept: cur?.dealDept ?? '', dealTitle: cur?.dealTitle ?? '', memo: cur?.memo ?? '', active: cur?.active !== false };
   const [f, setF] = useState(init);
   const [err, setErr] = useState('');
   const name = f.name.trim();
@@ -513,7 +511,7 @@ function CustomerModal({ data, cur, initName, onClose, apply }: { data: Data; cu
   const use = cur ? customerUse(data, cur) : null;
   const inUse = !!use && (use.tickets + use.equips + use.contracts > 0);
   const extra = (x: Customer): Customer => {
-    const o: Customer = { ...withDomains({ ...x, aliases: toList(f.aliases) }, toDomains(f.domains)), active: f.active };
+    const o: Customer = { ...x, aliases: toList(f.aliases), active: f.active };
     for (const k of ['bizNo', 'sales', 'contactDept', 'contactTitle', 'dealDept', 'dealTitle', 'memo'] as const) { const v = f[k].trim(); if (v) o[k] = v; else delete o[k]; }
     return o;
   };
@@ -543,7 +541,6 @@ function CustomerModal({ data, cur, initName, onClose, apply }: { data: Data; cu
         <Field label="계약 창구 직함"><input className="input" value={f.dealTitle} aria-label="계약 창구 직함" onChange={set('dealTitle')} /></Field>
         <Field label="실무 창구 부서" hint="일괄 등록 양식의 ‘고객 창구’입니다"><input className="input" value={f.contactDept} aria-label="실무 창구 부서" onChange={set('contactDept')} /></Field>
         <Field label="실무 창구 직함"><input className="input" value={f.contactTitle} aria-label="실무 창구 직함" onChange={set('contactTitle')} /></Field>
-        <Field label="메일 도메인" hint="쉼표로 구분합니다. 자동 입력에서 고객사를 찾는 데 씁니다"><input className="input" value={f.domains} aria-label="메일 도메인" onChange={set('domains')} /></Field>
         {cur && <div className="field"><span className="field__label">사용여부</span><Toggle checked={f.active} label={f.active ? '사용' : '사용 안 함 — 접수 목록에서 숨깁니다'} onChange={(v) => setF({ ...f, active: v })} /></div>}
       </div>
       <Field label="메모"><input className="input" value={f.memo} aria-label="메모" onChange={set('memo')} /></Field>

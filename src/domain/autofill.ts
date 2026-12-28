@@ -1,10 +1,10 @@
 // 붙여 넣은 메일 · 문자에서 접수 항목을 AI 없이 규칙으로 채운다(신규 접수 > 자동 입력).
 // 원칙: 확실한 것만 채우고, 모르면 비워 둔다. 요청유형 · 위치 · 상세위치는 채우지 않는다.
-import { isYmd, joinEquip, slaFor, type Customer, type Data, type Ticket } from './as';
+import { isYmd, joinEquip, slaFor, type Data, type Ticket } from './as';
 import { normName } from './ledger';
 import { guessKind } from './master';
 
-export type Source = 'today' | 'mailDate' | 'mail' | 'masterName' | 'domain' | 'signature' | 'default' | 'urgentWord' | 'equipName' | 'body';
+export type Source = 'today' | 'mailDate' | 'mail' | 'masterName' | 'signature' | 'default' | 'urgentWord' | 'equipName' | 'body';
 export type AutoResult = {
   fill: Partial<Ticket>;                         // 채운 값(customer, requester, content, channel, priority, hw, sw, kind, date, sla)
   source: Partial<Record<keyof Ticket, Source>>; // 각 값의 근거
@@ -77,18 +77,6 @@ export function equipsIn(raw: string, data: Data, customer: string): { hw: strin
   return { hw: joinEquip(found.hw), sw: joinEquip(found.sw), kind: guessKind(data, [...found.hw, ...found.sw]) };
 }
 
-/** 입력한 ‘메일 도메인’(쉼표 구분)을 저장할 값으로 — 소문자, 앞의 @ · 메일 주소의 앞부분은 뗀다 */
-export const toDomains = (s: string): string[] => [...new Set(s.split(/[,，\s]+/).map((x) => x.trim().toLowerCase().replace(/^.*@/, '').replace(/\.+$/, '')).filter(Boolean))];
-
-/** 고객사에 domains 를 붙이거나(비면) 뗀다 — 없는 칸은 만들지 않는다 */
-export function withDomains<T extends Customer>(c: T, domains: string[]): T {
-  const { domains: _old, ...rest } = c;
-  return (domains.length ? { ...rest, domains } : rest) as T;
-}
-
-/** 본문의 첫 메일 주소 도메인 — 고객사 바로 등록에서 ‘메일 도메인’을 미리 채운다 */
-export const firstDomain = (raw: string): string => (raw.match(EMAIL_RE)?.[0].split('@')[1] ?? '').toLowerCase().replace(/\.+$/, '');
-
 export function autoFill(raw: string, data: Data, today: string): AutoResult {
   const m = data.master;
   const lines = raw.replace(/\r\n?/g, '\n').split('\n');
@@ -107,15 +95,10 @@ export function autoFill(raw: string, data: Data, today: string): AutoResult {
   // 요청 경로
   if (MAIL_RE.test(raw) && m.channels.includes('메일')) { fill.channel = '메일'; source.channel = 'mail'; }
 
-  // 고객사 — ① 기준 정보의 이름 · 다른 이름(가장 긴 것) ② 메일 주소 도메인 ③ 자기소개 줄의 첫 낱말(원문 표기로만)
+  // 고객사 — ① 기준 정보의 이름 · 다른 이름(가장 긴 것) ② 자기소개 줄의 첫 낱말(원문 표기로만)
   let best = { name: '', len: 0 };
   for (const c of m.customers) for (const n of namesOf(c)) if (body.includes(n) && n.length > best.len) best = { name: c.name, len: n.length };
   if (best.name) { fill.customer = best.name; source.customer = 'masterName'; }
-  else {
-    const domains = (raw.match(EMAIL_RE) ?? []).map((e) => e.split('@')[1].toLowerCase().replace(/\.+$/, ''));
-    const hit = m.customers.find((c) => (c.domains ?? []).some((x) => domains.includes(x.trim().toLowerCase())));
-    if (hit) { fill.customer = hit.name; source.customer = 'domain'; }
-  }
   const intro = introOf(lines);
   const cust = m.customers.find((c) => c.name === fill.customer);
   const isCustWord = (w: string) => !!cust && namesOf(cust).some((n) => normName(w) === n || (normName(w).length >= 2 && n.includes(normName(w))));

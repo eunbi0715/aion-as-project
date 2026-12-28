@@ -7,7 +7,6 @@ import { similarCustomers, withCodes } from '../domain/items';
 import { type Customer, type Data } from '../domain/as';
 import { KIND_LABEL, NEW, resolve } from '../domain/ledger';
 import { fixStray, rename, strays, usedBy } from '../domain/master';
-import { toDomains, withDomains } from '../domain/autofill';
 import { useData } from '../useData';
 import { SaveAlert } from './parts';
 import { toList } from './EquipModal';
@@ -101,9 +100,8 @@ function NameModal({ data, edit, onClose, apply }: { data: Data; edit: NameEdit;
   const list = edit.kind === 'customer' ? m.customers : edit.kind === 'dept' ? m.depts : m.people;
   const cur = edit.id ? list.find((x) => x.id === edit.id) : undefined;
   const curAliases = cur && 'aliases' in cur ? cur.aliases : [];
-  const curDomains = edit.kind === 'customer' ? (cur as Customer | undefined)?.domains ?? [] : [];
   const curCust = edit.kind === 'customer' ? (cur as Customer | undefined) : undefined;
-  const init = { name: cur?.name ?? '', aliases: curAliases.join(', '), domains: curDomains.join(', '), dept: cur && 'dept' in cur ? cur.dept : m.depts[0]?.name ?? '', active: (cur as { active?: boolean } | undefined)?.active !== false };
+  const init = { name: cur?.name ?? '', aliases: curAliases.join(', '), dept: cur && 'dept' in cur ? cur.dept : m.depts[0]?.name ?? '', active: (cur as { active?: boolean } | undefined)?.active !== false };
   const [f, setF] = useState(init);
   const [err, setErr] = useState('');
   useEffect(() => setErr(''), [f.name]);
@@ -122,7 +120,7 @@ function NameModal({ data, edit, onClose, apply }: { data: Data; edit: NameEdit;
     const aliases = toList(f.aliases);
     if (!cur) {
       const id = uid();
-      const add = edit.kind === 'customer' ? { customers: [...m.customers, { ...withDomains({ id, name, aliases }, toDomains(f.domains)), active: true }] } : edit.kind === 'dept' ? { depts: [...m.depts, { id, name, aliases }] } : { people: [...m.people, { id, name, dept: f.dept }] };
+      const add = edit.kind === 'customer' ? { customers: [...m.customers, { id, name, aliases, active: true }] } : edit.kind === 'dept' ? { depts: [...m.depts, { id, name, aliases }] } : { people: [...m.people, { id, name, dept: f.dept }] };
       apply(withCodes({ ...data, master: { ...m, ...add } }), id);
       onClose();
       return;
@@ -130,7 +128,7 @@ function NameModal({ data, edit, onClose, apply }: { data: Data; edit: NameEdit;
     const r = rename(data, edit.kind, cur.id, name);
     if (!r.ok) { setErr(r.why); return; }
     const mm = r.data.master;
-    const next = edit.kind === 'customer' ? { customers: mm.customers.map((x) => (x.id === cur.id ? { ...withDomains({ ...x, aliases }, toDomains(f.domains)), active: f.active } : x)) } : edit.kind === 'dept' ? { depts: mm.depts.map((x) => (x.id === cur.id ? { ...x, aliases, active: f.active } : x)) } : { people: mm.people.map((x) => (x.id === cur.id ? { ...x, dept: f.dept, active: f.active } : x)) };
+    const next = edit.kind === 'customer' ? { customers: mm.customers.map((x) => (x.id === cur.id ? { ...x, aliases, active: f.active } : x)) } : edit.kind === 'dept' ? { depts: mm.depts.map((x) => (x.id === cur.id ? { ...x, aliases, active: f.active } : x)) } : { people: mm.people.map((x) => (x.id === cur.id ? { ...x, dept: f.dept, active: f.active } : x)) };
     apply({ ...r.data, master: { ...mm, ...next } });
     onClose();
   };
@@ -157,7 +155,6 @@ function NameModal({ data, edit, onClose, apply }: { data: Data; edit: NameEdit;
       )}>
       <Field label={`${T} 이름 *`}><input className="input" value={f.name} aria-label={`${T} 이름`} aria-invalid={!!dup} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
       {edit.kind !== 'person' && <Field label="다른 이름" hint={edit.kind === 'customer' ? '기존 대장에 다르게 입력된 이름을 쉼표로 구분해 입력하면, 가져올 때 같은 고객사로 읽습니다.' : '쉼표로 구분해 입력합니다.'}><input className="input" value={f.aliases} aria-label="다른 이름" onChange={(e) => setF({ ...f, aliases: e.target.value })} /></Field>}
-      {edit.kind === 'customer' && <Field label="메일 도메인" hint="이 도메인에서 온 메일은 신규 접수의 자동 입력에서 이 고객사로 채웁니다. 여러 개면 쉼표로 구분합니다."><input className="input" value={f.domains} aria-label="메일 도메인" placeholder="예: company.co.kr" onChange={(e) => setF({ ...f, domains: e.target.value })} /></Field>}
       {cur && <div className="field"><span className="field__label">사용여부</span><Toggle checked={f.active} label={f.active ? '사용' : '사용 안 함 — 접수 목록에서 숨깁니다(지난 요청의 기록은 그대로)'} onChange={(v) => setF({ ...f, active: v })} /></div>}
       {similar.length > 0 && <Notice tone="warn">이미 등록된 고객사일 수 있습니다: {similar.map((c) => `${c.name}${c.code ? ` (${c.code})` : ''}`).join(', ')}. 같은 곳이면 새로 만들지 말고 그 고객사의 다른 이름으로 추가합니다.</Notice>}
       {edit.kind === 'person' && <Field label="부서"><select className="input" value={f.dept} aria-label="부서" onChange={(e) => setF({ ...f, dept: e.target.value })}><option value="">-</option>{m.depts.map((d) => <option key={d.id} value={d.name}>{d.name}</option>)}</select></Field>}

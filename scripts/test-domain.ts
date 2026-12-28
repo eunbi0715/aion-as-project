@@ -17,8 +17,9 @@ import { BULK_ORDER, applyBulk, normHead, planBulk } from '../src/domain/bulk';
 import { KEEP_YEARS, archiveHead, archiveName, archiveRows, archiveXlsx, closedOf, lastOldYear, markArchived, oldYears, prune } from '../src/domain/archive';
 import { colName, isPlainNumber, makeXlsx, makeXlsxBook, sheetName, xmlText, ymdToSerial } from '../src/domain/xlsxWrite';
 import { readZip } from '../src/domain/zip';
-import { autoFill, equipsIn, firstDomain } from '../src/domain/autofill';
+import { autoFill, equipsIn } from '../src/domain/autofill';
 import { defaultSettings, emptyData, sampleData, shiftDays } from '../src/data/sample';
+import { DEAL_KEYS, dealOf, emailOf, phoneOf, withDeal } from '../src/domain/contact';
 import { DEFAULT_FAMILIES, addItem, assignCodes, changeVersion, equipNameOf, itemInchLabel, sameItem, guessFamily, itemStats, mergeClash, mergeCustomers, mergeImpact, nextCode, normCustomer, parseFamilies, removeItem, resolveReview, similarCustomers, splitName, updateItem, upgradeSw, withCodes } from '../src/domain/items';
 import { snap, SNAP_ON } from './snap/snap';
 import { atSite, cardOf, judgedBy, recentTickets, removeContract, renewalDraft, sortCustomers, splitContracts, contractDetails, linkedFrom, prevChoices, AUTO_NO, CONTRACT_EXTRA, draftOf, addContract, addMonths, autoWarranties, blankContract, contractsOf, coverOf, custState, daysBetween, historyOf, overlapping, setSites, updateContract } from '../src/domain/contract';
@@ -917,7 +918,7 @@ ok('3차 · 4차 — 날을 수로 바꿔 세어도 목표 기한 계산은 하�
 // ── 3차: 2차 데이터 옮기기 ─────────────────────────────────────────
 
 ok('2차 데이터 옮기기 — 요청 · 설정은 한 칸도 바뀌지 않고, 처리방법에 없는 값만 더한다(5판까지 한 번에 온다)', () => {
-  assert.equal(DATA_V, 9);
+  assert.equal(DATA_V, 10);
   // scripts/fixtures/v2-sample.json = 2차 커밋(8936d0d)의 sampleData('2026-12-09') 를 그대로 떠 둔 것
   const raw = JSON.parse(readFileSync(new URL('./fixtures/v2-sample.json', import.meta.url), 'utf-8'));
   const before = JSON.parse(JSON.stringify(raw));
@@ -1656,7 +1657,7 @@ ok('5차 — 4차 판의 데이터(보관 기록 포함)는 요청 · 설정이 
   // scripts/fixtures/v4-sample.json = 4차 커밋(04b151a)의 sampleData('2026-12-09') + 4차 모양의 보관 · 덜어 낸 기록(형식 칸 없음)
   const raw = JSON.parse(readFileSync(new URL('./fixtures/v4-sample.json', import.meta.url), 'utf-8'));
   const before = JSON.parse(JSON.stringify(raw));
-  assert.deepEqual([DATA_V, raw.v, raw.tickets.length, 'fmt' in raw.settings.archives[0]], [9, 4, 23, false]);
+  assert.deepEqual([DATA_V, raw.v, raw.tickets.length, 'fmt' in raw.settings.archives[0]], [10, 4, 23, false]);
   const m = migrate(raw, BASE);
   assert.deepEqual([m.changed, m.data.v], [true, DATA_V]);
   assert.deepEqual([strip7(m.data.tickets), strip6(m.data.settings), strip5(m.data.master)], [before.tickets, before.settings, before.master]);
@@ -1777,32 +1778,31 @@ ok('자동 입력 — 기준 정보에 없는 고객사는 비우고 원문 표�
   assert.equal(r.fill.content, '출입 게이트가 열리지 않아 확인 요청드립니다.');
 });
 
-ok('자동 입력 — 메일 주소 도메인으로 고객사 · 연락처 지움 · 메일 날짜', () => {
+ok('자동 입력 — 고객사는 이름 · 다른 이름으로만 찾는다(메일 주소로 찾지 않음) · 연락처 지움 · 메일 날짜', () => {
   const d = sampleData(BASE);
-  d.master.customers = d.master.customers.map((c) => (c.name === '대성로지스' ? { ...c, domains: ['example.co.kr'] } : c));
-  const mail = '보낸 날짜: 2026. 3. 5. 오전 9:10\n\n물류동 방문자 키오스크 접수 화면이 멈춥니다.\n회신은 a@example.co.kr 로 부탁드립니다.\n\n박○○ 드림';
+  const text = '보낸 날짜: 2026. 3. 5. 오전 9:10\n\n물류동 방문자 키오스크 접수 화면이 멈춥니다.\n회신은 a@example.co.kr 로 부탁드립니다.\n\n박○○ 드림';
+  const none = autoFill(text, { ...d, master: { ...d.master, customers: d.master.customers.map((c) => (c.name === '대성로지스' ? { ...c, domains: ['example.co.kr'], dealEmail: 'a@example.co.kr' } : c)) } }, BASE);
+  assert.deepEqual([none.fill.customer, none.source.customer, none.fill.hw], [undefined, undefined, undefined]);   // 못 찾으면 비워 둔다(화면은 ‘확인 필요’)
+  const mail = text.replace('물류동', '대성로지스 물류센터 물류동');
   const r = autoFill(mail, d, BASE);
   assert.equal(r.fill.customer, '대성로지스');
-  assert.equal(r.source.customer, 'domain');
+  assert.equal(r.source.customer, 'masterName');
   assert.equal(r.fill.date, '2026-03-05');
   assert.equal(r.source.date, 'mailDate');
   assert.ok(!r.fill.content!.includes('@'));
   assert.equal(r.removedContacts, 1);
   assert.equal(r.fill.hw, '방문자 등록 키오스크 V-7');   // 다른 이름 ‘방문자키오스크’
-  assert.equal(autoFill(mail, sampleData(BASE), BASE).fill.customer, undefined);   // domains 가 없는 기존 데이터도 그대로 동작
   assert.equal(r.fill.requester, '박○○');   // ‘박○○ 드림’ — 가린 이름도 서명으로 읽는다
   assert.equal(r.source.requester, 'signature');
 });
 
-ok('자동 입력 — 고객사를 정한 뒤 장비만 다시 찾기 · 첫 메일 도메인', () => {
+ok('자동 입력 — 고객사를 정한 뒤 장비만 다시 찾기', () => {
   const d = sampleData(BASE);
   const mail = '청담 지점 2관 201호 앞 회의실 예약 패널 R-8 화면이 꺼졌습니다.\n회신: Test.User@Sample-Edu.co.kr\n\n-----Original Message-----\n팀즈 포탈 앱 문의';
   const e = equipsIn(mail, d, '청담에듀학원');
   assert.equal(e.hw, '회의실 예약 패널 R-8');
   assert.equal(e.sw, '');   // 인용 안의 S/W 는 잡지 않는다
   assert.deepEqual(equipsIn(mail, d, ''), { hw: '', sw: '', kind: '' });
-  assert.equal(firstDomain(mail), 'sample-edu.co.kr');
-  assert.equal(firstDomain('메일 주소 없음'), '');
 });
 
 ok('AI 답변 — ‘확인 필요(원문: 표기)’는 값 확인 필요 + 원문 표기', () => {
@@ -1959,7 +1959,7 @@ ok('5판 — 고객사 중복 의심: (주) · 주식회사 · 빈칸 · 대소�
 
 ok('5판 — 고객사 병합: 요청 · 설치장비가 대표로 옮겨지고, 없어지는 이름은 다른 이름으로 남는다', () => {
   const d = sampleData(BASE);
-  const dup = { id: 'dup', name: '(주)한빛정밀', aliases: ['한빛 본사'], code: 'C-0099', domains: ['hanbit-test.example'] };
+  const dup = { id: 'dup', name: '(주)한빛정밀', aliases: ['한빛 본사'], code: 'C-0099' };
   const t0 = d.tickets.find((t) => t.customer === '한빛정밀')!;
   const moved = { ...t0, id: 'mv', no: 'AS-2612-099', customer: dup.name, hw: '임시 장비' };
   const data: Data = { ...d, tickets: [...d.tickets, moved], master: { ...d.master, customers: [...d.master.customers, dup], equips: [...d.master.equips, { id: 'de', customer: dup.name, kind: 'hw', name: '임시 장비', location: '', detail: '', aliases: [], item: 'H-ETC-001' }, { id: 'tw', customer: dup.name, kind: 'hw', name: '좌석 예약 키오스크 K-200', location: '', detail: '', aliases: [], item: 'H-KSK-001' }] } };
@@ -1967,7 +1967,7 @@ ok('5판 — 고객사 병합: 요청 · 설치장비가 대표로 옮겨지고,
   const out = mergeCustomers(data, 'c1', ['dup'], BASE)!;
   const rep = out.master.customers.find((c) => c.id === 'c1')!;
   assert.ok(!out.master.customers.some((c) => c.id === 'dup'));
-  assert.deepEqual([rep.code, rep.aliases, rep.domains], ['C-0001', ['한빛', '한빛정밀(주)', '(주)한빛정밀', '한빛 본사'], ['hanbit-test.example']]);
+  assert.deepEqual([rep.code, rep.aliases], ['C-0001', ['한빛', '한빛정밀(주)', '(주)한빛정밀', '한빛 본사']]);
   const mt = out.tickets.find((t) => t.id === 'mv')!;
   assert.equal(mt.customer, '한빛정밀');
   assert.equal(mt.logs.at(-1)!.text, '고객사 병합: ‘(주)한빛정밀’ → ‘한빛정밀’');
@@ -2072,9 +2072,9 @@ ok('6판 — AS대장 · KPI · 주간 보고는 계약 · 사업장과 상관�
   assert.deepEqual(kpiOf(none, '2026-Q4'), kpiOf(d, '2026-Q4'));
 });
 
-/** 9판에서 더한 제품군 6개를 뗀다 — 나머지 기준 정보가 그대로인지 견줄 때 */
+/** 9판에서 더한 제품군 6개를 떼고, 10판에서 바꾼 이름(예약 패널 → 월패드)을 되돌린다 — 나머지 기준 정보가 그대로인지 견줄 때 */
 const NEW9 = ['DSP', 'SVR', 'SEN', 'MTG', 'LCK', 'VIS'];
-const strip9 = <T extends { families: { code: string }[] }>(m: T): T => { assert.deepEqual(m.families.slice(-6).map((x) => x.code), NEW9); return { ...m, families: m.families.slice(0, -6) }; };
+const strip9 = <T extends { families: { code: string }[] }>(m: T): T => { assert.deepEqual(m.families.slice(-6).map((x) => x.code), NEW9); return { ...m, families: m.families.slice(0, -6).map((x) => { const f = x as { code: string; name?: string }; if (f.code !== 'PNL') return x; assert.equal(f.name, '월패드'); return { ...x, name: '예약 패널' }; }) }; };
 
 ok('6판 — 5판 데이터 옮기기: 요청 · 고객사 · 설치장비는 한 칸도 바뀌지 않고, 계약은 빈 목록 · 만료 임박 30일', () => {
   // scripts/fixtures/v5-sample.json = 5판 커밋(73d4aab)의 sampleData('2026-12-09')
@@ -2144,7 +2144,7 @@ ok('6판 — 엑셀 일괄 등록 4종: 없는 코드는 오류, 비슷한 이�
   // 양식: 1행 제목 · 2행 ※ 안내 — 안내 줄은 읽지 않는다
   assert.deepEqual(dropHint(templateRows('customer')), [BULK_HEADS.customer]);
   // 고객사
-  const cp = plan4('customer', [BULK_HEADS.customer, ['가상 신규상사', '', '', '한예린', '', '', '', '본점, 지점'], ['한빛정밀(주)'], ['한빛정밀 본사'], ['가상 신규상사'], ['나무 상회', '', '', '없는사람'], ['']], d);
+  const cp = plan4('customer', [BULK_HEADS.customer, ['가상 신규상사', '', '', '한예린', '', '', '본점, 지점'], ['한빛정밀(주)'], ['한빛정밀 본사'], ['가상 신규상사'], ['나무 상회', '', '', '없는사람'], ['']], d);
   assert.deepEqual(cp.rows.map((r) => [r.line, r.state]), [[2, 'ok'], [3, 'skip'], [4, 'dup'], [5, 'skip'], [6, 'error']]);
   const ca = apply4(d, cp, uid);
   assert.equal(ca.n, 1);
@@ -2397,7 +2397,7 @@ ok('8판 — 7판 데이터 옮기기: 판 번호가 오르고(9판의 새 제�
   assert.deepEqual(raw, before);                                       // 넣은 데이터를 고치지 않는다
   assert.deepEqual([m.changed, m.data.v], [true, DATA_V]);
   assert.deepEqual({ ...m.data, v: 7, master: strip9(m.data.master) }, before);
-  assert.deepEqual([m.notes.length, m.notes[0].includes('8판'), m.notes[1].includes('9판')], [2, true, true]);
+  assert.deepEqual([m.notes.length, m.notes[0].includes('8판'), m.notes[1].includes('9판'), m.notes[2].includes('10판')], [3, true, true, true]);
   assert.deepEqual(ledgerRows(m.data, BASE, '', '', true), ledgerRows(before, BASE, '', '', true));
   assert.deepEqual(kpiOf(m.data, '2026-Q4'), kpiOf(before, '2026-Q4'));
   const again = migrate(m.data, BASE);
@@ -2543,8 +2543,8 @@ const bulkSheet = (kind: BulkKind, rows: Record<string, string>[], name = BULK_L
 };
 const OLD_CONTRACT = ['고객사코드*', '유형*', '시작일*', '종료일*', '범위*', '지원방식', '포함 횟수 메모', '소모품 포함', '자동갱신', '첨부 파일명'];
 
-ok('8판 일괄 등록 — 기존 열은 그대로이고 새 열은 뒤에 붙는다(고객사 11열, 계약 28열)', () => {
-  assert.deepEqual(BULK_HEADS.customer, ['고객사명*', '다른 이름', '사업자번호', '영업담당', '고객 창구 부서', '고객 창구 직함', '메일 도메인', '사업장', '메모', '계약 창구 부서', '계약 창구 직함']);
+ok('8판 일괄 등록 — 기존 열은 그대로이고 새 열은 뒤에 붙는다(고객사 13열 — 10판에서 메일 도메인을 뺌, 계약 28열)', () => {
+  assert.deepEqual(BULK_HEADS.customer, ['고객사명*', '다른 이름', '사업자번호', '영업담당', '고객 창구 부서', '고객 창구 직함', '사업장', '메모', '계약 창구 부서', '계약 창구 직함', '계약 담당자', '계약 담당자 전화', '계약 담당자 이메일']);
   assert.deepEqual(BULK_HEADS.contract, [...OLD_CONTRACT, '계약명', '계약구분', '이전 계약명', '계약 상대', '사업장', '대상 설치장비', 'S/W 점검 주기', 'S/W 점검 방식', 'H/W 점검 주기', 'H/W 점검 방식', '부품비', '무상 지원 한도', '장애 대응', '청구 방식', '과업 범위', '별도 청구 항목', '비고', '확인 상태']);
   assert.equal(BULK_HEADS.contract.length, 28);
   assert.deepEqual(BULK_ORDER4, ['customer', 'item', 'install', 'contract']);
@@ -2762,7 +2762,7 @@ ok('9판 — 8판 데이터 옮기기: 없는 제품군만 더하고, 품목코�
   const before = JSON.parse(JSON.stringify(raw));
   const m = migrate(raw, BASE);
   assert.deepEqual(raw, before);
-  assert.deepEqual([before.v, m.changed, m.data.v, m.notes.length], [8, true, 9, 1]);
+  assert.deepEqual([before.v, m.changed, m.data.v, m.notes.length], [8, true, DATA_V, 2]);
   assert.deepEqual({ ...m.data, v: 8, master: strip9(m.data.master) }, before);
   assert.deepEqual(ledgerRows(m.data, BASE, '', '', true), ledgerRows(before, BASE, '', '', true));
   assert.deepEqual(kpiOf(m.data, '2026-Q4'), kpiOf(before, '2026-Q4'));
@@ -3237,6 +3237,111 @@ ok('임시값 — 고객사별 건수와 확정 · 임시 합계, 모두 확정�
   const c1 = { ...d.master.equips.at(-1)!, id: 'z', customer: '한빛정밀', check: undefined };
   const y = mergeCustomers({ ...d, master: { ...d.master, equips: [...d.master.equips, c1] } }, 'c2', ['c1'], BASE)!;
   assert.equal(y.master.equips.filter((e) => e.name === '가상 태그 4.2인치').length, 2);
+});
+
+// ── 10판 — 유지보수 계약 담당자 · 고객사 보완(이름 · 연락처는 모두 지어낸 값) ──
+const KIM = { '계약 담당자': '김담당', '계약 창구 부서': '구매팀', '계약 창구 직함': '과장', '계약 담당자 전화': '010-0000-0000', '계약 담당자 이메일': 'kim@example.com' };
+const custPlan = (d: Data, rows: Record<string, string>[], people: number[] = []) => plan4('customer', [BULK_HEADS.customer, ...rows.map((r) => bulkRow('customer', r))], d, { people });
+const custOf = (d: Data, id: string) => d.master.customers.find((c) => c.id === id)!;
+
+ok('10판 — 9판 데이터 옮기기: 메일 도메인만 지우고, 처음 이름 그대로인 PNL 만 월패드로 바꾼다', () => {
+  // scripts/fixtures/v9-sample.json = 9판 커밋(c2dcb77)의 sampleData('2026-12-09')
+  const raw = JSON.parse(readFileSync(new URL('./fixtures/v9-sample.json', import.meta.url), 'utf-8'));
+  const plain = JSON.parse(JSON.stringify(raw));
+  raw.master.customers[1].domains = ['example.com'];
+  const before = JSON.parse(JSON.stringify(raw));
+  const m = migrate(raw, BASE);
+  assert.deepEqual(raw, before);
+  assert.deepEqual([before.v, m.changed, m.data.v, m.notes.length], [9, true, 10, 1]);
+  assert.match(m.notes[0], /1곳의 값을 지웠습니다.*월패드/);
+  const back = m.data.master.families.map((f) => (f.code === 'PNL' ? { ...f, name: '예약 패널' } : f));
+  assert.equal(m.data.master.families.find((f) => f.code === 'PNL')!.name, '월패드');
+  assert.deepEqual({ ...m.data, v: 9, master: { ...m.data.master, families: back } }, plain);
+  assert.deepEqual(ledgerRows(m.data, BASE, '', '', true), ledgerRows(before, BASE, '', '', true));
+  assert.ok(!migrate(m.data, BASE).changed);
+  // 사람이 이름을 바꿨거나, 이미 ‘월패드’ 제품군이 있으면 건드리지 않는다
+  const fam = (families: { code: string; name: string }[]) => migrate({ ...before, master: { ...before.master, families } }, BASE).data.master.families;
+  for (const list of [[{ code: 'PNL', name: '회의실 패널' }], [{ code: 'PNL', name: '예약 패널' }, { code: 'WP', name: '월패드' }], [{ code: 'RSV', name: '예약 패널' }]]) assert.deepEqual(fam(list), list);
+});
+
+ok('10판 — 전화 · 이메일: 모양을 맞추고, 엑셀에서 빠진 앞자리 0 을 붙이고, 읽을 수 없으면 거절한다', () => {
+  assert.deepEqual(['01000000000', '010 0000 0000', '1000000000', '10-0000-0000', '020000000', '02-0000-0000', '0310000000', '070-0000-0000', ''].map(phoneOf),
+    ['010-0000-0000', '010-0000-0000', '010-0000-0000', '010-0000-0000', '02-000-0000', '02-0000-0000', '031-000-0000', '070-0000-0000', '']);
+  assert.deepEqual(['12345678', '000000000000', '010-0000-000', '0100000000', '200000000', '전화 없음', '010-0000-0000(내선)'].map(phoneOf), [null, null, null, null, null, null, null]);
+  assert.deepEqual(['a.b@example.com', ' a@example.co.kr ', '', 'a@example', 'example.com', 'a b@example.com'].map(emailOf), ['a.b@example.com', 'a@example.co.kr', '', null, null, null]);
+  const p = custPlan(sampleData(BASE), [{ 고객사명: '가상 하나', '계약 담당자 전화': '123' }, { 고객사명: '가상 둘', '계약 담당자 이메일': '메일' }, { 고객사명: '한빛정밀', '계약 담당자 전화': '123' }]);
+  assert.deepEqual(p.rows.map((r) => r.state), ['error', 'error', 'error']);
+  assert.match(p.rows[0].msg, /전화는 숫자 9~11자리.*123/);
+  assert.match(p.rows[1].msg, /이메일 형식이 아닙니다.*메일/);
+});
+
+ok('10판 일괄 등록 — 새 고객사에 계약 담당자를 저장하고, 예전 파일의 메일 도메인 열은 무시한다', () => {
+  const d = sampleData(BASE);
+  const old = ['고객사명*', '다른 이름', '사업자번호', '영업담당', '고객 창구 부서', '고객 창구 직함', '메일 도메인', '사업장', '메모', '계약 창구 부서', '계약 창구 직함'];
+  const a = plan4('customer', [old, ['가상 물산', '', '', '', '', '', 'example.com', '본관', '메모', '구매팀', '과장']], d);
+  assert.deepEqual([a.headerFound, a.rows[0].state], [true, 'ok']);
+  const ac = apply4(d, a, uid).data.master.customers.at(-1)!;
+  assert.deepEqual([ac.sites!.map((s) => s.name), ac.memo, ac.dealDept, ac.dealTitle, 'domains' in ac, 'dealName' in ac], [['본관'], '메모', '구매팀', '과장', false, false]);
+  const b = apply4(d, custPlan(d, [{ 고객사명: '가상 물산', ...KIM, '계약 담당자 전화': '1000000000' }]), uid).data.master.customers.at(-1)!;
+  assert.deepEqual(dealOf(b), { dealName: '김담당', dealDept: '구매팀', dealTitle: '과장', dealPhone: '010-0000-0000', dealEmail: 'kim@example.com' });
+});
+
+ok('10판 일괄 등록 — 등록된 고객사는 빈 칸만 채우고(보완), 같은 파일을 두 번 올려도 결과가 같다', () => {
+  const d = sampleData(BASE);
+  const rows = [{ 고객사명: '대성로지스', '다른 이름': '대성, 대성로지스 물류센터', 사업자번호: '000-00-00002', 영업담당: '김지훈', '고객 창구 부서': '총무팀', 사업장: '2센터, 3센터', 메모: '새 메모', ...KIM }, { 고객사명: '미래내과의원', 메모: '메모만' }, { 고객사명: '청담에듀', 사업장: '1관' }];
+  const p = custPlan(d, rows);
+  assert.deepEqual(p.rows.map((r) => r.state), ['fill', 'skip', 'fill']);
+  assert.deepEqual(p.rows[0].diff, ['다른 이름: 대성 추가', '사업자번호: 빈칸 → 000-00-00002', '사업장: 3센터 추가', '계약 담당자: 빈칸 → 김담당', '계약 창구 부서: 빈칸 → 구매팀', '계약 창구 직함: 빈칸 → 과장', '계약 담당자 전화: 빈칸 → 010-0000-0000', '계약 담당자 이메일: 빈칸 → kim@example.com']);
+  const r = apply4(d, p, uid);
+  assert.deepEqual([r.n, r.filled, r.missed], [2, 2, []]);
+  const base = withCodes(d);
+  const was = custOf(base, 'c2'), c = custOf(r.data, 'c2');
+  assert.deepEqual([c.sales, c.contactDept, c.contactTitle, c.code, 'memo' in c], [was.sales, was.contactDept, was.contactTitle, was.code, false]);   // 있던 값 · 메모는 그대로
+  assert.deepEqual([c.sites!.slice(0, 2), c.sites!.map((s) => s.name)], [was.sites, ['1센터', '2센터', '3센터']]);
+  const rest = (x: Data) => x.master.customers.filter((y) => !['c2', 'c4'].includes(y.id));
+  assert.deepEqual([r.data.master.customers.length, rest(r.data)], [5, rest(base)]);
+  assert.deepEqual(r.data.tickets, d.tickets);
+  const q = custPlan(r.data, rows);
+  assert.deepEqual([q.rows.map((x) => x.state), apply4(r.data, q, uid).data.master.customers], [['skip', 'skip', 'skip'], r.data.master.customers]);
+  // 이름과 다른 이름으로 두 번 적힌 고객사, 다른 고객사가 쓰는 다른 이름
+  const t = custPlan(d, [{ 고객사명: '청담에듀학원', 사업장: '1관' }, { 고객사명: '청담에듀', 사업장: '2관' }, { 고객사명: '미래내과의원', '다른 이름': '한빛' }]);
+  assert.deepEqual(t.rows.map((x) => x.state), ['fill', 'skip', 'skip']);
+  assert.match(t.rows[2].msg, /‘한빛’은\(는\) 다른 고객사가 쓰고/);
+});
+
+ok('10판 일괄 등록 — 담당자 변경은 체크한 줄만, 이름이 바뀌면 다섯 칸을 통째로 바꾼다', () => {
+  const d0 = withCodes(sampleData(BASE));
+  const kim = { dealName: '김담당', dealDept: '구매팀', dealTitle: '과장', dealPhone: '010-0000-0000', dealEmail: 'kim@example.com' };
+  const d: Data = { ...d0, master: { ...d0.master, customers: d0.master.customers.map((c) => (['c1', 'c2'].includes(c.id) ? withDeal(c, kim) : c)) } };
+  const rows = [{ 고객사명: '한빛정밀', '계약 담당자': '이담당', '계약 창구 부서': '총무팀' }, { 고객사명: '대성로지스', '계약 담당자': '이담당', 사업자번호: '000-00-00002' }];
+  const off = custPlan(d, rows);
+  assert.deepEqual([off.rows.map((r) => r.state), off.rows.map((r) => r.on), addsOf(off)], [['person', 'person'], [false, false], 0]);
+  assert.deepEqual(apply4(d, off, uid).data.master.customers, d.master.customers);
+  const on = custPlan(d, rows, [off.rows[0].line]);
+  assert.deepEqual(on.rows[0].diff, ['계약 담당자: 김담당 → 이담당', '계약 창구 부서: 구매팀 → 총무팀', '계약 창구 직함: 과장 → 빈칸', '계약 담당자 전화: 010-0000-0000 → 빈칸', '계약 담당자 이메일: kim@example.com → 빈칸']);
+  const r = apply4(d, on, uid);
+  assert.deepEqual([r.n, r.missed], [1, []]);
+  assert.deepEqual(DEAL_KEYS.map((k) => custOf(r.data, 'c1')[k]), ['이담당', '총무팀', undefined, undefined, undefined]);
+  assert.deepEqual(custOf(r.data, 'c2'), custOf(d, 'c2'));
+  assert.equal(custPlan(r.data, rows).rows[0].state, 'skip');                   // 다시 올리면 바뀔 것이 없다
+  // 같은 사람의 전화만 다르면 전화만 바꾸고, 파일의 빈칸은 있던 값을 둔다
+  const same = custPlan(d, [{ 고객사명: '한빛정밀', '계약 담당자': '김담당', '계약 담당자 전화': '02-000-0000' }], [2]);
+  assert.deepEqual([same.rows[0].state, same.rows[0].diff], ['person', ['계약 담당자 전화: 010-0000-0000 → 02-000-0000']]);
+  // 이름 없이 부서 · 직함만 있던 고객사 — 부딪히지 않으면 보완, 부서가 다르면 다른 사람일 수 있어 통째로
+  const noName: Data = { ...d, master: { ...d.master, customers: d.master.customers.map((c) => (c.id === 'c1' ? withDeal(c, { ...dealOf({}), dealDept: '구매팀', dealTitle: '과장' }) : c)) } };
+  assert.equal(custPlan(noName, [{ 고객사명: '한빛정밀', ...KIM }]).rows[0].state, 'fill');
+  const other = custPlan(noName, [{ 고객사명: '한빛정밀', '계약 담당자': '이담당', '계약 창구 부서': '총무팀' }], [2]);
+  assert.deepEqual([other.rows[0].state, DEAL_KEYS.map((k) => custOf(apply4(noName, other, uid).data, 'c1')[k])], ['person', ['이담당', '총무팀', undefined, undefined, undefined]]);
+});
+
+ok('10판 — 고객사 병합: 대표의 계약 담당자를 두고, 다섯 칸이 모두 비었을 때만 한 사람을 통째로 가져온다', () => {
+  const d0 = sampleData(BASE);
+  const put = (deals: Record<string, Parameters<typeof withDeal>[1]>): Data => ({ ...d0, master: { ...d0.master, customers: d0.master.customers.map((c) => withDeal(c, deals[c.id] ?? dealOf({}))) } });
+  const lee = { ...dealOf({}), dealName: '이담당', dealPhone: '02-000-0000' }, park = { ...dealOf({}), dealName: '박담당', dealDept: '총무팀', dealEmail: 'park@example.com' };
+  const run = (d: Data) => dealOf(custOf(mergeCustomers(d, 'c1', ['c2', 'c3'], BASE)!, 'c1'));
+  assert.deepEqual(run(put({ c2: lee, c3: park })), lee);
+  assert.deepEqual(run(put({ c1: { ...dealOf({}), dealDept: '구매팀' }, c2: lee })), { ...dealOf({}), dealDept: '구매팀' });
+  assert.deepEqual(run(put({ c3: park })), park);
 });
 
 console.log(`시험 ${n}개 통과`);

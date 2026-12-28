@@ -29,7 +29,7 @@ const RECEIVED: { label: string; val: (t: Ticket) => string }[] = [
 
 /** 자동 채움의 근거 — 줄 오른쪽 태그 */
 const SOURCE_LABEL: Record<Source, string> = {
-  today: '오늘 날짜', mailDate: '메일 날짜', mail: '메일 형식', masterName: '기준 정보 이름', domain: '메일 도메인',
+  today: '오늘 날짜', mailDate: '메일 날짜', mail: '메일 형식', masterName: '기준 정보 이름',
   signature: '메일 서명', default: '기본값', urgentWord: '‘긴급’ 표현', equipName: '장비 이름', body: '원문 본문',
 };
 
@@ -313,7 +313,7 @@ export function Intake() {
             <section className="card">
               <h3>알아 둘 점</h3>
               <ul className="notes">
-                <li>자동 채움은 AI를 쓰지 않습니다. 기준 정보의 이름 · 다른 이름 · 메일 도메인과 메일 서명으로 찾고, 글은 밖으로 보내지 않습니다.</li>
+                <li>자동 채움은 AI를 쓰지 않습니다. 기준 정보의 이름 · 다른 이름과 메일 서명으로 찾고, 글은 밖으로 보내지 않습니다.</li>
                 <li>근거가 없는 값은 채우지 않고 주황색으로 남깁니다. 채운 값 옆에는 근거가 표시됩니다.</li>
                 <li>고객사 · 장비는 등록 목록에서만 선택합니다. 목록에 없으면 등록을 요청하고, 관리자가 고객사 관리 · 장비 관리에서 등록합니다.</li>
                 <li>요청내용 다듬기(AI)는 선택입니다. 사내 승인 후 서버 연동 단계에서 버튼 하나로 바뀝니다.</li>

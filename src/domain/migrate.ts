@@ -1,9 +1,9 @@
 // 저장된 이전 버전 데이터를 지금 판으로 옮긴다. 원칙: 이미 적혀 있는 값은 지우지 않고, 없는 칸만 채운다.
 // 값의 뜻이 바뀐 것(우선순위 ‘높음’, 옛 지연 값, 기존 대장에서 가져온 건의 ‘SLA(일)’)만 규칙으로 옮기고, 무엇을 옮겼는지 글로 돌려준다.
-import { assignCodes, withNewFamilies } from './items';
+import { assignCodes, renamePanel, withNewFamilies } from './items';
 import { DEFAULT_EXPIRE_SOON, withContractDefaults } from './contract';
 import { fillJudges } from './judge';
-import { DATA_V, LEDGER_HEADERS, LEDGER_HEADERS_V3, DEFAULT_CHANNELS, DEFAULT_DEPTS, DEFAULT_KINDS, DEFAULT_KPI, DEFAULT_METHODS, LEDGER_DELAY, blankTicket, isYmd, ledgerVals, networkDays, slaFor, type Archive, type Data, type Named, type Pruned, type Settings, type Ticket } from './as';
+import { DATA_V, LEDGER_HEADERS, LEDGER_HEADERS_V3, DEFAULT_CHANNELS, DEFAULT_DEPTS, DEFAULT_KINDS, DEFAULT_KPI, DEFAULT_METHODS, LEDGER_DELAY, blankTicket, isYmd, ledgerVals, networkDays, slaFor, type Archive, type Customer, type Data, type Named, type Pruned, type Settings, type Ticket } from './as';
 
 export type Migrated = { data: Data; notes: string[]; changed: boolean };
 
@@ -50,6 +50,7 @@ export function migrate(raw: unknown, on: string): Migrated {
   if (from < 7) data = toV7(data, notes, on);
   if (from < 8) data = toV8(data, notes);
   if (from < 9) data = toV9(data, notes);
+  if (from < 10) data = toV10(data, notes);
   return { data, notes, changed: true };
 }
 
@@ -214,6 +215,16 @@ function toV9(old: Data, notes: string[]): Data {
   const added = families.slice(old.master.families.length).map((f) => f.name);
   notes.push(`9판으로 바뀌었습니다 — 설치장비에 설치 위치별 수량과 인치를 저장할 수 있습니다.${added.length ? ` 제품군 ${added.length}개를 추가했습니다: ${added.join(', ')}.` : ''} 기존 장비의 수량과 품목코드는 바뀌지 않습니다.`);
   return { ...old, v: 9, master: { ...old.master, families } };
+}
+
+/** 9판 → 10판: 고객사의 메일 도메인(domains)을 지우고, 처음 이름 그대로인 제품군 ‘예약 패널’(PNL)의 이름만 바꾼다. 다른 값은 한 칸도 바꾸지 않는다 */
+function toV10(old: Data, notes: string[]): Data {
+  const had = old.master.customers.filter((c) => 'domains' in c).length;
+  const customers = old.master.customers.map((c) => { const { domains: _d, ...r } = c as Customer & { domains?: string[] }; return r; });
+  const families = renamePanel(old.master.families);
+  const named = families.some((f, i) => f.name !== old.master.families[i].name);
+  notes.push(`10판으로 바뀌었습니다 — 고객사에 유지보수 계약 담당자의 이름 · 전화 · 이메일을 저장할 수 있습니다. 메일 도메인 항목은 없앴습니다${had ? `(고객사 ${had}곳의 값을 지웠습니다)` : ''}.${named ? ' 제품군 ‘예약 패널’의 이름을 ‘월패드’로 바꿨습니다(코드 PNL은 그대로).' : ''} 요청 기록과 AS대장 값은 바뀌지 않습니다.`);
+  return { ...old, v: 10, master: { ...old.master, customers, families } };
 }
 
 /** 접수 칸에 적다 만 초안도 지금 모양으로 */

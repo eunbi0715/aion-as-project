@@ -1,11 +1,12 @@
 // 엑셀 일괄 등록 4종(6판) — 고객사 · 계약 · 품목 · 설치장비. 읽기(plan4) → 미리보기 → 넣기(apply4).
-// 원칙: 확정된 것은 바꾸지 않고 더하기만 한다. 확인 상태가 임시인 설치장비 · 계약만 ‘확정’ 줄이 교체한다. 넣는 순간에도 겹치는지 다시 본다. 3차의 bulk.ts(planBulk · applyBulk)는 그대로 둔다.
+// 원칙: 확정된 것은 바꾸지 않고 더하기만 한다. 확인 상태가 임시인 설치장비 · 계약만 ‘확정’ 줄이 교체한다. 등록된 고객사는 빈 칸만 채우고(보완), 계약 담당자가 다르면 사람이 체크한 줄만 바꾼다. 넣는 순간에도 겹치는지 다시 본다. 3차의 bulk.ts(planBulk · applyBulk)는 그대로 둔다.
 import { today } from '../lib/io';
 import { CYCLES, DEALS, HW_NONE, PARTS, USAGES, isTemp, isYmd, type Contract, type Customer, type Data, type Equip, type Item, type Place, type VerChange } from './as';
 import { dateIn, normName, resolve } from './ledger';
 import { addItem, equipNameOf, hasVer, itemInchLabel, itemLabel, itemsNamed, normKey, otherInch, sameItem, similarCustomers, withCodes, withMasterDefaults } from './items';
 import { addContract, contractDetails, overlapping, siteName, updateContract, withContractDefaults, type ContractDraft } from './contract';
 import { hasComma, rename } from './master';
+import { DEAL_KEYS, DEAL_LABEL, EMAIL_WHY, PHONE_WHY, dealOf, emailOf, phoneOf, planDeal, withDeal } from './contact';
 import { equipTickets } from './temp';
 import { linkOldNames, oldNamesOf, siblings } from './swver';
 import { INCH_WHY, equipQty, fixedInch, inchIn, logQty, placesOf, qtyText, withPlaces } from './stock';
@@ -16,7 +17,7 @@ export const BULK_ORDER4: BulkKind[] = ['customer', 'item', 'install', 'contract
 export const BULK_LABEL: Record<BulkKind, string> = { customer: '고객사', contract: '계약', item: '품목', install: '설치장비' };
 /** 양식의 머리 줄 — 끝의 * 는 꼭 적는 칸. 읽을 때는 * · 빈칸을 떼고 견준다 */
 export const BULK_HEADS: Record<BulkKind, string[]> = {
-  customer: ['고객사명*', '다른 이름', '사업자번호', '영업담당', '고객 창구 부서', '고객 창구 직함', '메일 도메인', '사업장', '메모', '계약 창구 부서', '계약 창구 직함'],
+  customer: ['고객사명*', '다른 이름', '사업자번호', '영업담당', '고객 창구 부서', '고객 창구 직함', '사업장', '메모', '계약 창구 부서', '계약 창구 직함', '계약 담당자', '계약 담당자 전화', '계약 담당자 이메일'],
   contract: ['고객사코드*', '유형*', '시작일*', '종료일*', '범위*', '지원방식', '포함 횟수 메모', '소모품 포함', '자동갱신', '첨부 파일명',
     '계약명', '계약구분', '이전 계약명', '계약 상대', '사업장', '대상 설치장비', 'S/W 점검 주기', 'S/W 점검 방식', 'H/W 점검 주기', 'H/W 점검 방식', '부품비', '무상 지원 한도', '장애 대응', '청구 방식', '과업 범위', '별도 청구 항목', '비고', '확인 상태'],
   item: ['구분*', '제품군코드*', '품명*', '모델명', '제조사', '솔루션구분', '무상보증개월', '인치'],
@@ -24,17 +25,17 @@ export const BULK_HEADS: Record<BulkKind, string[]> = {
 };
 /** 양식 아래에 붙이는 한 줄 설명(화면에도 같은 글) */
 export const BULK_HINT: Record<BulkKind, string> = {
-  customer: '사업장은 쉼표로 여러 개(이름만). 다른 이름 · 메일 도메인도 쉼표로 구분합니다. 창구는 부서 · 직함만 적고 이름 · 연락처는 적지 않습니다.',
+  customer: '사업장은 쉼표로 여러 개(이름만). 다른 이름도 쉼표로 구분합니다. 계약 담당자만 이름 · 연락처를 적습니다. 전화는 010-0000-0000, 02-000-0000 형식입니다. 이미 등록된 고객사는 빈 항목만 채웁니다.',
   contract: `고객사코드는 C-0001 형식 또는 고객사 이름. 범위는 H/W · S/W(쉼표로 둘 다), 소모품 포함 · 자동갱신은 Y 또는 N. 날짜는 2026-01-31 형식. 대상 설치장비는 장비 이름을 쉼표로 여러 개(비우면 범위 안 장비 전체). 계약구분은 ${DEALS.join(' · ')}, 점검 주기는 ${CYCLES.join(' · ')}, 부품비는 ${PARTS.join(' · ')}. 확인 상태는 임시 또는 확정(빈칸은 확정)이고, 확정 줄은 기간이 같은 임시 계약을 교체합니다.`,
   item: '구분은 H/W 또는 S/W, 제품군코드는 설정 > 선택 항목의 영문 코드. 품목코드는 등록할 때 붙습니다. 인치는 화면 크기(예: 4.2, 43, 7.5+2.9)이고, 품명 · 모델명이 같아도 인치가 다르면 다른 품목으로 등록합니다.',
   install: `고객사코드 칸에는 고객사 이름, 품목코드 칸에는 품목 이름(품명 + 모델명)을 적어도 됩니다. 이름이 같고 인치만 다른 품목은 인치 칸도 적습니다. 장비 이름을 비우면 품목 이름(품명 + 모델명)으로 넣습니다. 사업장은 고객사에 등록된 이름이어야 합니다. 같은 장비가 여러 곳에 있으면 같은 장비 이름으로 위치마다 한 줄씩 적습니다(장비 하나에 설치 위치로 저장). 수량을 비우면 수량 미확인입니다. 인치는 품목과 다르거나 품목의 인치가 범위일 때 적고, 용도는 ${USAGES.join(' · ')} 가운데 하나입니다. 확인 상태는 임시 또는 확정(빈칸은 확정)이고, 확정 줄은 이름이나 품명이 같은 임시 장비를 교체합니다.`,
 };
 
-export type RowState = 'ok' | 'swap' | 'pick' | 'dup' | 'skip' | 'error';
-export const STATE_LABEL: Record<RowState, string> = { ok: '등록', swap: '교체', pick: '선택 필요', dup: '중복 의심', skip: '건너뜀', error: '오류' };
+export type RowState = 'ok' | 'fill' | 'person' | 'swap' | 'pick' | 'dup' | 'skip' | 'error';
+export const STATE_LABEL: Record<RowState, string> = { ok: '등록', fill: '보완', person: '담당자 변경', swap: '교체', pick: '선택 필요', dup: '중복 의심', skip: '건너뜀', error: '오류' };
 /** 확정 줄과 임시값의 짝 — to = 교체할 임시 장비 · 계약 id, from = 이 장비가 나뉘어 나온 임시 장비 id, fresh = 사람이 새 계약으로 고름, options = 고를 수 있는 임시 계약 */
 type Claim = { to?: string; from?: string; fresh?: boolean; options?: string[]; pick?: string };
-export type PlanRow = { line: number; state: RowState; title: string; msg: string; cells: Record<string, string>; diff?: string[] } & Claim;
+export type PlanRow = { line: number; state: RowState; title: string; msg: string; cells: Record<string, string>; diff?: string[]; on?: boolean } & Claim;   // on = 담당자 변경 줄을 사람이 체크함
 /** has = 파일에 있는 열(없는 열은 교체할 때 있던 값을 그대로 둔다), left = 확정본에 없는 임시 장비 id(설치장비) */
 export type Plan4 = { kind: BulkKind; headerFound: boolean; headerLine: number; rows: PlanRow[]; has?: string[]; left?: string[] };
 /** 교체할 임시 계약 고르기 — 줄 번호 → 계약 id 또는 NEW_PICK */
@@ -86,6 +87,29 @@ type Ctx = { seen: Set<string>; ahead: Pick<Contract, 'customer' | 'title' | 'st
 const newCtx = (mine: Set<string> = new Set()): Ctx => ({ seen: new Set(), ahead: [], equips: new Map(), mine });
 const equipKey = (cu: Customer, it: Item, name: string) => [cu.id, it.kind, normName(name)].join('|');
 const custBy = (d: Data, v: string) => { const m = d.master; const x = v.trim(); return m.customers.find((c) => c.code === x.toUpperCase()) ?? (resolve(x, m.customers) ? m.customers.find((c) => c.name === resolve(x, m.customers)) : undefined); };
+
+const custNamed = (d: Data, name: string) => { const n = resolve(name, d.master.customers); return n ? d.master.customers.find((x) => x.name === n) : undefined; };
+/** 등록된 고객사에서 빈 칸만 채우는 칸(계약 담당자의 다섯 칸은 planDeal 이 따로 본다) */
+const CUST_FILL = [['사업자번호', 'bizNo'], ['영업담당', 'sales'], ['고객 창구 부서', 'contactDept'], ['고객 창구 직함', 'contactTitle']] as const;
+/** 파일의 한 줄을 고객사에 놓으면 — 빈 칸만 채우고, 사업장 · 다른 이름은 없는 것만 더한다. 메모와 이미 있는 값은 두고, person 은 계약 담당자가 달라 사람이 정해야 하는 줄 */
+function patchCustomer(d: Data, cu: Customer, c: Record<string, string>, uid: () => string): { next: Customer; diff: string[]; person: boolean; used: string[] } {
+  const diff: string[] = [];
+  let next: Customer = { ...cu };
+  const others = d.master.customers.filter((x) => x.id !== cu.id);
+  const fresh = (names: string[], have: string[]) => names.filter((n, i) => ![...have, ...names.slice(0, i)].some((h) => normName(h) === normName(n)));
+  const all = fresh(list(c['다른 이름']), [cu.name, ...cu.aliases]);
+  const used = all.filter((a) => resolve(a, others));   // 다른 고객사가 쓰는 이름을 더하면 어느 고객사인지 가릴 수 없다
+  const aliases = all.filter((a) => !used.includes(a));
+  if (aliases.length) { next.aliases = [...cu.aliases, ...aliases]; diff.push(`다른 이름: ${aliases.join(', ')} 추가`); }
+  for (const [h, k] of CUST_FILL) if (!cu[k]?.trim() && c[h]) { next[k] = c[h]; diff.push(`${h}: 빈칸 → ${c[h]}`); }
+  const sites = fresh(list(c['사업장']), (cu.sites ?? []).map((s) => s.name));
+  if (sites.length) { next.sites = [...(cu.sites ?? []), ...sites.map((name) => ({ id: uid(), name, address: '' }))]; diff.push(`사업장: ${sites.join(', ')} 추가`); }
+  const have = dealOf(cu);
+  const deal = planDeal(have, dealOf(Object.fromEntries(DEAL_KEYS.map((k) => [k, k === 'dealPhone' ? phoneOf(c[DEAL_LABEL[k]]) ?? '' : c[DEAL_LABEL[k]]]))));
+  for (const k of DEAL_KEYS) if (have[k] !== deal.next[k]) diff.push(`${DEAL_LABEL[k]}: ${have[k] || '빈칸'} → ${deal.next[k] || '빈칸'}`);
+  if (DEAL_KEYS.some((k) => have[k] !== deal.next[k])) next = withDeal(next, deal.next);
+  return { next, diff, person: deal.change, used };
+}
 
 const tempRow = (c: Record<string, string>) => c['확인 상태'] === '임시';
 const STATE_WHY = '확인 상태는 임시 또는 확정입니다';
@@ -178,7 +202,7 @@ function claimContracts(d: Data, lines: Line[], picks: Picks, d1904: boolean): M
 }
 
 /** 시트의 줄을 읽는다 — 머리 줄은 처음 10줄 안에서 그 양식의 필수 열(*)이 모두 있는 줄. lines = 엑셀 줄 번호 */
-export function plan4(kind: BulkKind, table: string[][], data: Data, opts: { lines?: number[]; date1904?: boolean; picks?: Picks } = {}): Plan4 {
+export function plan4(kind: BulkKind, table: string[][], data: Data, opts: { lines?: number[]; date1904?: boolean; picks?: Picks; people?: number[] } = {}): Plan4 {
   const d: Data = { ...data, master: withContractDefaults(withMasterDefaults(data.master)) };
   const heads = BULK_HEADS[kind].map(key);
   const hi = headRow(kind, table);
@@ -196,7 +220,7 @@ export function plan4(kind: BulkKind, table: string[][], data: Data, opts: { lin
   const eq = kind === 'install' ? claimEquips(d, read) : null;
   const claims = eq?.claims ?? (kind === 'contract' ? claimContracts(d, read, opts.picks ?? {}, !!opts.date1904) : new Map<number, Claim>());
   const ctx = newCtx();
-  const rows = read.map((r) => check(kind, r.cells, d, ctx, r.line, !!opts.date1904, claims.get(r.line)));
+  const rows = read.map((r) => check(kind, r.cells, d, ctx, r.line, !!opts.date1904, claims.get(r.line))).map((r) => (r.state === 'person' ? { ...r, on: !!opts.people?.includes(r.line) } : r));
   return { kind, headerFound: true, headerLine: lineOf(hi), rows, has: [...col.keys()], ...(eq ? { left: eq.left } : {}) };
 }
 
@@ -210,11 +234,20 @@ function check(kind: BulkKind, c: Record<string, string>, d: Data, ctx: Ctx, lin
   if (kind === 'customer') {
     const name = c['고객사명'];
     if (!name) return row('error', '', '고객사명이 비어 있습니다.');
-    const k = normName(name);
+    const cu = custNamed(d, name);
+    const k = cu?.id ?? normName(name);   // 이름과 다른 이름으로 두 번 적힌 같은 고객사도 겹친 줄이다
     if (seen.has(k)) return row('skip', name, '파일 안에서 겹칩니다.');
     seen.add(k);
-    if (resolve(name, m.customers)) return row('skip', name, '이미 등록된 고객사입니다(같은 이름 또는 다른 이름).');
-    if (c['영업담당'] && !m.people.some((p) => p.name === c['영업담당'])) return row('error', name, `영업담당 ‘${c['영업담당']}’이(가) 담당자 목록에 없습니다.`);
+    if (phoneOf(c['계약 담당자 전화']) === null) return row('error', name, `계약 담당자 ${PHONE_WHY}: ${c['계약 담당자 전화']}`);
+    if (emailOf(c['계약 담당자 이메일']) === null) return row('error', name, `계약 담당자 ${EMAIL_WHY}: ${c['계약 담당자 이메일']}`);
+    if (!cu?.sales && c['영업담당'] && !m.people.some((p) => p.name === c['영업담당'])) return row('error', name, `영업담당 ‘${c['영업담당']}’이(가) 담당자 목록에 없습니다.`);
+    if (cu) {
+      const p = patchCustomer(d, cu, c, () => '');
+      const used = p.used.length ? ` 다른 이름 ‘${p.used.join(', ')}’은(는) 다른 고객사가 쓰고 있어 더하지 않습니다.` : '';
+      const title = cu.name === name ? name : `${cu.name} (${name})`;
+      if (!p.diff.length) return row('skip', title, `이미 등록된 고객사이고 바뀔 항목이 없습니다.${used}`);
+      return { ...row(p.person ? 'person' : 'fill', title, (p.person ? '등록된 계약 담당자와 다릅니다. 체크하면 아래 항목을 바꾸고, 체크하지 않으면 이 줄은 바꾸지 않습니다.' : '이미 등록된 고객사의 빈 항목만 채웁니다.') + used), diff: p.diff };
+    }
     const sim = similarCustomers(name, m.customers);
     if (sim.length) return row('dup', name, `이미 등록된 고객사일 수 있습니다: ${sim.map((x) => `${x.name}(${x.code ?? ''})`).join(', ')}`);
     return row('ok', name, '');
@@ -353,16 +386,16 @@ function withDiff(plan: Plan4, before: Data, after: Data): Plan4 {
 }
 
 /**
- * 고른 줄을 넣는다 — state 가 ok · swap 인 줄과, withDup 이면 중복 의심 줄까지. 넣는 순간에도 겹치는지 다시 본다(그 사이 데이터가 바뀌었을 수 있다).
+ * 고른 줄을 넣는다 — state 가 ok · fill · swap 인 줄, 체크한 담당자 변경 줄(on)과, withDup 이면 중복 의심 줄까지. 넣는 순간에도 겹치는지 다시 본다(그 사이 데이터가 바뀌었을 수 있다).
  * 코드(고객사 · 품목 · 계약번호)는 여기서 붙는다.
  * 돌려주는 n = 실제로 넣은 줄 수, joined = 그 가운데 앞줄의 장비에 설치 위치로 더한 줄 수, missed = 등록하기로 했으나 넣지 못한 줄과 사유, notes = 넣었지만 알려야 할 줄
  */
 export type BulkLine = { line: number; title: string; why: string };
-/** swapped = 임시값을 교체한 줄 수(n 에 들어 있다), touched = 교체가 있었던 고객사 id */
-export type Applied4 = { data: Data; n: number; joined: number; swapped: number; touched: string[]; missed: BulkLine[]; notes: BulkLine[] };
+/** filled = 등록된 고객사를 보완하거나 담당자를 바꾼 줄 수, swapped = 임시값을 교체한 줄 수(둘 다 n 에 들어 있다), touched = 교체가 있었던 고객사 id */
+export type Applied4 = { data: Data; n: number; joined: number; filled: number; swapped: number; touched: string[]; missed: BulkLine[]; notes: BulkLine[] };
 export function apply4(data: Data, plan: Plan4, uid: () => string, withDup = false, date1904 = false): Applied4 {
   let d: Data = withCodes({ ...data, master: withContractDefaults(withMasterDefaults(data.master)) });
-  let n = 0, joined = 0, swapped = 0;
+  let n = 0, joined = 0, filled = 0, swapped = 0;
   const touched = new Set<string>();
   const olds = new Map<string, Equip>();    // 교체한 임시 장비의 앞 모습
   const has = (h: string) => !plan.has || plan.has.includes(key(h));
@@ -370,20 +403,25 @@ export function apply4(data: Data, plan: Plan4, uid: () => string, withDup = fal
   const lines = new Map<string, number>();  // 그 장비의 줄 번호
   const missed: BulkLine[] = [], notes: BulkLine[] = [];
   for (const r of plan.rows) {
-    if (!(r.state === 'ok' || r.state === 'swap' || (withDup && r.state === 'dup'))) continue;
+    if (!(r.state === 'ok' || r.state === 'fill' || (r.state === 'person' && r.on) || r.state === 'swap' || (withDup && r.state === 'dup'))) continue;
     const again = check(plan.kind, r.cells, d, newCtx(new Set(made.values())), r.line, date1904, { to: r.to, from: r.from, fresh: r.fresh });
     const miss = (why: string) => missed.push({ line: r.line, title: again.title || r.title, why });
     // 품목: 미리보기에서 ‘등록’이던 줄은 앞줄에서 비슷한 품목이 생겨도 넣는다(같은 이름은 addItem 이 막는다)
     const near = plan.kind === 'item' && r.state === 'ok' && again.state === 'dup';
-    if (!(again.state === 'ok' || again.state === 'swap' || near || (withDup && again.state === 'dup'))) { miss(again.msg.split(` · ${NO_PREV}`)[0]); continue; }   // 넣지 않은 줄이니 ‘연결 없이 등록’ 안내는 뗀다
+    const filling = r.state === 'fill' || r.state === 'person';   // 새로 등록하려던 줄은 그 사이 생긴 고객사를 고치지 않는다
+    if (!(again.state === 'ok' || again.state === 'swap' || near || (filling && (again.state === 'fill' || (again.state === 'person' && r.on))) || (withDup && again.state === 'dup'))) { miss(again.state === 'fill' || again.state === 'person' ? '그 사이 등록된 고객사입니다. 파일을 다시 올리면 빈 항목만 채웁니다.' : again.msg.split(` · ${NO_PREV}`)[0]); continue; }   // 넣지 않은 줄이니 ‘연결 없이 등록’ 안내는 뗀다
     const c = r.cells;
     const m = d.master;
     if (plan.kind === 'customer') {
-      const sites = list(c['사업장']).map((name) => ({ id: uid(), name, address: '' }));
-      const cu = { id: uid(), name: c['고객사명'], aliases: list(c['다른 이름']).filter((a) => normName(a) !== normName(c['고객사명'])), active: true,
-        ...(list(c['메일 도메인']).length ? { domains: list(c['메일 도메인']).map((x) => x.toLowerCase()) } : {}), ...(sites.length ? { sites } : {}),
-        ...(c['사업자번호'] ? { bizNo: c['사업자번호'] } : {}), ...(c['영업담당'] ? { sales: c['영업담당'] } : {}), ...(c['고객 창구 부서'] ? { contactDept: c['고객 창구 부서'] } : {}),
-        ...(c['고객 창구 직함'] ? { contactTitle: c['고객 창구 직함'] } : {}), ...(c['계약 창구 부서'] ? { dealDept: c['계약 창구 부서'] } : {}), ...(c['계약 창구 직함'] ? { dealTitle: c['계약 창구 직함'] } : {}), ...(c['메모'] ? { memo: c['메모'] } : {}) };
+      const old = custNamed(d, c['고객사명']);
+      if (old) {
+        const { next } = patchCustomer(d, old, c, uid);
+        d = { ...d, master: { ...m, customers: m.customers.map((x) => (x.id === old.id ? next : x)) } };
+        filled++; n++;
+        continue;
+      }
+      const { next } = patchCustomer(d, { id: uid(), name: c['고객사명'], aliases: [], active: true }, c, uid);
+      const cu: Customer = { ...next, aliases: list(c['다른 이름']).filter((a) => normName(a) !== normName(c['고객사명'])), ...(c['메모'] ? { memo: c['메모'] } : {}) };
       d = withCodes({ ...d, master: { ...m, customers: [...m.customers, cu] } });
     } else if (plan.kind === 'contract') {
       const cu = custBy(d, c['고객사코드'])!;
@@ -467,7 +505,7 @@ export function apply4(data: Data, plan: Plan4, uid: () => string, withDup = fal
     if (!siblings(d, e.customer, it, id).length) d = linkOldNames(d, id);
     else if (!olds.has(id)) notes.push({ line: lines.get(id)!, title: `${e.customer} · ${e.name}`, why: '같은 S/W의 버전이 둘 이상입니다. 기존 대장 이름을 어느 버전에 연결할지 장비 편집에서 선택해 주세요.' });
   }
-  return { data: d, n, joined, swapped, touched: [...touched], missed, notes };
+  return { data: d, n, joined, filled, swapped, touched: [...touched], missed, notes };
 }
 
 // ── 통합 등록 — 한 파일의 여러 시트를 한 번에 ─────────────────────────
@@ -483,14 +521,14 @@ export function kindOfSheet(name: string, rows: string[][]): BulkKind | null {
  * 시트들을 등록 순서대로 검사한다. 뒤 시트는 앞 시트의 등록할 줄이 이미 들어간 상태로 본다
  * (같은 파일의 고객사를 계약 시트가 쓸 수 있게). 데이터는 바꾸지 않는다 — 가정한 데이터는 버린다.
  */
-export function planAll(sheets: BulkSheet[], data: Data, dup: DupPick = {}, date1904 = false, picks: Picks = {}): Plan4[] {
+export function planAll(sheets: BulkSheet[], data: Data, dup: DupPick = {}, date1904 = false, picks: Picks = {}, people: number[] = []): Plan4[] {
   let d = data;
   let i = 0;
   const out: Plan4[] = [];
   for (const kind of BULK_ORDER4) {
     const s = sheets.find((x) => x.kind === kind);
     if (!s) continue;
-    const plan = plan4(kind, s.rows, d, { lines: s.lines, date1904, picks });
+    const plan = plan4(kind, s.rows, d, { lines: s.lines, date1904, picks, people });
     const next = apply4(d, plan, () => 'plan-' + ++i, dup[kind], date1904).data;
     out.push(withDiff(plan, d, next));
     d = next;
@@ -510,8 +548,8 @@ export function applyAll(data: Data, plans: Plan4[], uid: () => string, dup: Dup
   }
   return { data: d, results };
 }
-/** 등록 · 교체할 줄 수(중복 의심도 넣기로 했으면 함께) */
-export const addsOf = (p: Plan4, dup?: boolean) => p.rows.filter((r) => r.state === 'ok' || r.state === 'swap' || (dup && r.state === 'dup')).length;
+/** 등록 · 보완 · 교체할 줄 수(중복 의심도 넣기로 했으면 함께) */
+export const addsOf = (p: Plan4, dup?: boolean) => p.rows.filter((r) => r.state === 'ok' || r.state === 'fill' || (r.state === 'person' && r.on) || r.state === 'swap' || (dup && r.state === 'dup')).length;
 
 /** 양식 파일의 줄 — 1행 머리 줄, 2행 설명(‘※’ 로 시작, 읽을 때 머리 줄 다음 첫 줄이 ※ 이면 건너뛴다) */
 export const templateRows = (kind: BulkKind): string[][] => [BULK_HEADS[kind], ['※ ' + BULK_HINT[kind], ...BULK_HEADS[kind].slice(1).map(() => '')]];
