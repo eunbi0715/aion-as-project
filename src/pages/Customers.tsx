@@ -5,14 +5,14 @@ import { ArrowLeft, CircleAlert, SquarePlus, Table } from 'lucide-react';
 import { today } from '../lib/io';
 import { load, save, uid } from '../lib/store';
 import { Badge, ConfirmButton, Field, Modal, Notice, PageHead, Tabs, Toggle } from '../shell/ui';
-import { CYCLES, DEALS, PARTS, blankTicket, splitEquip, type Contract, type Customer, type Data, type Site, type Ticket } from '../domain/as';
+import { CYCLES, DEALS, PARTS, blankTicket, splitEquip, type Contract, type Customer, type Data, type Equip, type Site, type Ticket } from '../domain/as';
 import { resolve } from '../domain/ledger';
 import { rename } from '../domain/master';
 import { changeVersion, itemLabel, mergeCustomers, mergeImpact, similarCustomers, withCodes } from '../domain/items';
 import { toDomains, withDomains } from '../domain/autofill';
 import { AUTO_NO, CSTATUS_LABEL, CSTATUS_TONE, CUST_CARDS, SCOPE_LABEL, addContract, blankContract, cardOf, contractDetails, contractsOf, coverOf, custState, customerUse, ddayText, draftOf, historyOf, inPeriod, linkedFrom, overlapping, prevChoices, recentTickets, removeContract, removeProblem, renewalDraft, setSites, siteName, sortCustomers, splitContracts, updateContract, withContractDefaults, type ContractDraft, type CustCard, type CustSort, type CustState } from '../domain/contract';
 import { matchText } from '../domain/search';
-import { equipQty } from '../domain/stock';
+import { custStock, custSummary, equipQty, placesOf, qtyText } from '../domain/stock';
 import { useData } from '../useData';
 import { useMe } from '../me';
 import { SaveAlert, Sel, StatusBadge, VerdictBadge, openList, openTicket, useNarrow } from './parts';
@@ -54,8 +54,24 @@ export function Customers() {
 }
 
 type Card = '' | CustCard;
+/** 장비 한 줄을 펼친 내용 — 설치 위치별 수량과 수량 변경 이력 */
+function PlaceDetail({ c, e, inch = '' }: { c: Customer; e: Equip; inch?: string }) {
+  const logs = [...(e.qtyLogs ?? [])].reverse();
+  return (
+    <div className="stack stack--tight">
+      <div className="tablewrap"><table className="tbl" data-place-table>
+        <thead><tr><th className="l">사업장</th><th className="l">용도</th><th className="l">위치</th><th className="l">상세위치</th><th>인치</th><th>수량</th></tr></thead>
+        <tbody>{placesOf(e).map((p, i) => <tr key={i}><td className="l">{siteName(c, p.site) || '—'}</td><td className="l">{p.usage || '—'}</td><td className="l">{p.location || '—'}</td><td className="l">{p.detail || '—'}</td><td>{p.inch || inch || '—'}</td><td>{p.qty == null ? '수량 미확인' : `${p.qty.toLocaleString('ko-KR')}대`}</td></tr>)}</tbody>
+      </table></div>
+      {logs.length > 0 && (
+        <div data-qty-logs><span className="field__label">수량 변경 이력</span>
+          <ul className="notes">{logs.map((l, i) => <li key={i}>{l.at} · {qtyText(l.from)} → {qtyText(l.to)}{l.reason && ` · ${l.reason}`}</li>)}</ul></div>
+      )}
+    </div>
+  );
+}
 /** 설치장비 줄의 수량 — S/W 는 대수를 세지 않으므로 1보다 클 때만 */
-const qtyText = (e: Parameters<typeof equipQty>[0] & { kind: 'hw' | 'sw' }) => { const q = equipQty(e); return [q.n > 1 ? `${q.n}대` : '', q.unknown && e.kind === 'hw' ? '수량 미확인' + (e.places?.length ? ` ${q.unknown}곳` : '') : ''].filter(Boolean).join(' · '); };
+const eqQtyText = (e: Parameters<typeof equipQty>[0] & { kind: 'hw' | 'sw' }) => { const q = equipQty(e); return e.kind === 'sw' ? (q.n > 1 ? `${q.n}대` : '') : q.n ? qtyText(q) : '수량 미확인'; };
 const PAGE = 20;
 const SORTS: { id: string; label: string }[] = [
   { id: '', label: '만료 임박 먼저' }, { id: 'name', label: '고객사명 가나다순' }, { id: 'end', label: '종료일 빠른 순' }, { id: 'end-', label: '종료일 늦은 순' }, { id: 'open-', label: '진행 중 요청 많은 순' },
@@ -87,7 +103,7 @@ function CustomerList({ data, setData, asOf, missing }: { data: Data; setData: (
     const eqs = m.equips.filter((e) => e.customer === c.name && e.active !== false);
     const sols = new Set(eqs.map((e) => m.items.find((it) => it.code === e.item)?.solution).filter(Boolean) as string[]);
     const open = data.tickets.filter((t) => t.customer === c.name && t.status !== 'done').length;
-    return { c, s, eqs: eqs.length, sols, open, paid: paidYear.get(c.name) ?? 0 };
+    return { c, s, eqs: custStock(data, c.name), sols, open, paid: paidYear.get(c.name) ?? 0 };
   }), [data, asOf]);   // eslint-disable-line react-hooks/exhaustive-deps
   const base = rows.filter((r) => off || r.c.active !== false);
   const all = sortCustomers(base.filter((r) => (!card || cardOf(r.s.status) === card) && (!scope || r.s.scope.includes(scope as 'hw' | 'sw'))
@@ -121,6 +137,7 @@ function CustomerList({ data, setData, asOf, missing }: { data: Data; setData: (
   const openBtn = (c: Customer, open: number) => (open ? <button type="button" className="btn btn--ghost btn--sm" aria-label={`${c.name} 진행 중 요청 ${open}건 보기`} onClick={() => openRequests(c.name)}>{open}건</button> : '—');
   const paidBtn = (c: Customer, paid: number) => (paid ? <button type="button" className="btn btn--ghost btn--sm" aria-label={`${c.name} 올해 유상 판정 ${paid}건 보기`} onClick={() => openList({ customer: c.name, paid: true, since: `${asOf.slice(0, 4)}-01-01` })}>{paid}건</button> : '—');
   const scopes = (s: CustState) => (s.scope.length ? s.scope.map((k) => <Badge key={k} tone="blue">{SCOPE_LABEL[k]}</Badge>) : '—');
+  const stockCell = (x: { text: string; unknown: number }) => <>{x.text}{x.unknown > 0 && <span className="eq__sub">수량 미확인 {x.unknown}</span>}</>;
   const none = m.customers.length ? '조건에 맞는 고객사가 없습니다.' : '등록된 고객사가 없습니다. ‘고객사 추가’로 등록합니다.';
   const picks = (
     <>
@@ -210,7 +227,7 @@ function CustomerList({ data, setData, asOf, missing }: { data: Data; setData: (
                 <dt>기간</dt><dd>{period(s)}</dd>
                 <dt>범위</dt><dd className="row">{scopes(s)}</dd>
                 <dt>영업담당</dt><dd>{c.sales || '—'}</dd>
-                <dt>설치장비</dt><dd>{eqs}</dd>
+                <dt>설치장비</dt><dd>{stockCell(eqs)}</dd>
                 <dt>진행 중 요청</dt><dd>{openBtn(c, open)}</dd>
                 <dt>연간 유상 전환</dt><dd data-paid-year>{paidBtn(c, paid)}</dd>
               </dl>
@@ -223,7 +240,7 @@ function CustomerList({ data, setData, asOf, missing }: { data: Data; setData: (
         <section className="card" data-card="customers">
           <div className="tablewrap">
             <table className="tbl tbl--equip">
-              <thead><tr><th className="l">코드</th>{th('name', '고객사명', 'l')}<th className="l">계약 상태</th>{th('end', '유지보수 기간', 'l', '종료일')}<th className="l">범위</th><th className="l">영업담당</th><th>설치장비</th>{th('open', '진행 중 요청')}<th title={`${asOf.slice(0, 4)}년 접수 가운데 유상 판정 건`}>연간 유상 전환</th></tr></thead>
+              <thead><tr><th className="l">코드</th>{th('name', '고객사명', 'l')}<th className="l">계약 상태</th>{th('end', '유지보수 기간', 'l', '종료일')}<th className="l">범위</th><th className="l">영업담당</th><th className="l">설치장비</th>{th('open', '진행 중 요청')}<th title={`${asOf.slice(0, 4)}년 접수 가운데 유상 판정 건`}>연간 유상 전환</th></tr></thead>
               <tbody>
                 {shown.map(({ c, s, eqs, open, paid }) => (
                   <tr key={c.id} data-cust={c.code}>
@@ -233,7 +250,7 @@ function CustomerList({ data, setData, asOf, missing }: { data: Data; setData: (
                     <td className="l">{period(s)}</td>
                     <td className="l"><span className="row">{scopes(s)}</span></td>
                     <td className="l nowrap">{c.sales || '—'}</td>
-                    <td>{eqs}</td>
+                    <td className="l" data-cust-stock>{stockCell(eqs)}</td>
                     <td>{openBtn(c, open)}</td>
                     <td data-paid-year>{paidBtn(c, paid)}</td>
                   </tr>
@@ -266,6 +283,7 @@ function CustomerDetail({ data, setData, asOf, c }: { data: Data; setData: (d: D
   const [ct, setCt] = useState<{ id?: string; from?: string } | null>(null);
   const [eq, setEq] = useState<EquipEdit | null>(null);
   const [ver, setVer] = useState<string | null>(null);
+  const [open, setOpen] = useState<string[]>([]);   // 설치 위치를 펼친 장비
   const [note, setNote] = useState('');
   const s = custState(data, c.id, asOf);
   const list = contractsOf(data, c.id);
@@ -283,6 +301,7 @@ function CustomerDetail({ data, setData, asOf, c }: { data: Data; setData: (d: D
     </section>
   );
   const recent = recentTickets(data, c.name);
+  const sum = custSummary(data, c.name);
   return (
     <>
       <a className="more-link no-print" href="#/customers"><ArrowLeft size={14} strokeWidth={1.7} aria-hidden="true" /> 고객사 목록</a>
@@ -356,6 +375,7 @@ function CustomerDetail({ data, setData, asOf, c }: { data: Data; setData: (d: D
       {tab === 'equips' && (
         <section className="card" data-card="cust-equips">
           <div className="card__head"><h3>설치장비</h3>{admin && <button type="button" className="btn btn--pri" onClick={() => setEq({ mode: 'add' })}><SquarePlus size={16} strokeWidth={1.7} aria-hidden="true" />장비 추가</button>}</div>
+          {sum.length > 0 && <p className="eqsum" data-equip-summary>{sum.join(' · ')}</p>}
           <div className="tablewrap">
             <table className="tbl tbl--equip">
               <thead><tr><th className="l">종류</th><th className="l">장비 이름 · 품목</th><th className="l">사업장 · 위치</th><th className="l">계약</th><th>요청</th><th /></tr></thead>
@@ -364,11 +384,15 @@ function CustomerDetail({ data, setData, asOf, c }: { data: Data; setData: (d: D
                   const it = m.items.find((x) => x.code === e.item);
                   const cov = coverOf(data, c.id, e, asOf);
                   const n = usedN(e.id);
+                  const on = open.includes(e.id);
+                  const more = e.kind === 'hw' || !!e.places?.length || !!e.qtyLogs?.length;
                   return (
-                    <tr key={e.id} data-equip={e.name}>
+                    <Fragment key={e.id}>
+                    <tr data-equip={e.name}>
                       <td className="l"><span className="kindtag">{KIND_TXT[e.kind]}</span></td>
-                      <td className="l"><span className="eq__name">{e.name}{e.active === false && <> <Badge>사용 안 함</Badge></>}</span><span className="eq__sub">{[it ? `${it.code} ${itemLabel(it)}` : '품목 미연결', e.kind === 'sw' && e.version ? `설치 버전 ${e.version}` : '', qtyText(e), e.installed ? `설치 ${e.installed}` : ''].filter(Boolean).join(' · ')}</span></td>
-                      <td className="l">{e.places?.length ? e.places.map((p, i) => <span key={i} className="eq__sub" data-place>{[siteName(c, p.site), p.usage, p.location, p.detail, p.inch && `${p.inch}인치`, p.qty == null ? '수량 미확인' : `${p.qty}대`].filter(Boolean).join(' · ')}</span>) : [siteName(c, e.site), e.location, e.detail].filter(Boolean).join(' · ') || '—'}</td>
+                      <td className="l"><span className="eq__name">{e.name}{e.active === false && <> <Badge>사용 안 함</Badge></>}</span><span className="eq__sub">{[it ? `${it.code} ${itemLabel(it)}` : '품목 미연결', e.kind === 'sw' && e.version ? `설치 버전 ${e.version}` : '', eqQtyText(e), e.installed ? `설치 ${e.installed}` : ''].filter(Boolean).join(' · ')}</span></td>
+                      <td className="l">{(e.places?.length ?? 0) > 1 ? `설치 위치 ${e.places!.length}곳` : placesOf(e).map((p) => [siteName(c, p.site), p.usage, p.location, p.detail].filter(Boolean).join(' · '))[0] || '—'}
+                        {more && <button type="button" className="linkbtn eqtoggle" aria-expanded={on} aria-label={`${e.name} 설치 위치별 수량 ${on ? '접기' : '펼치기'}`} onClick={() => setOpen(on ? open.filter((x) => x !== e.id) : [...open, e.id])}>{on ? '접기' : '위치별 수량'}</button>}</td>
                       <td className="l">{cov ? <><Badge tone="ok">계약 포함</Badge><span className="eq__sub">{cov.no}</span></> : s.active.length ? <Badge tone="warn">범위 외</Badge> : <Badge>계약 없음</Badge>}</td>
                       <td className="eq__used">{n ? `${n}건` : '—'}</td>
                       <td>{admin && <span className="row row--end">
@@ -376,6 +400,8 @@ function CustomerDetail({ data, setData, asOf, c }: { data: Data; setData: (d: D
                         <button type="button" className="btn btn--ghost btn--sm" aria-label={`${e.name} 편집`} onClick={() => setEq({ mode: 'edit', id: e.id })}>편집</button>
                       </span>}</td>
                     </tr>
+                    {on && more && <tr className="eqopen" data-equip-open={e.name}><td className="l" colSpan={6}><PlaceDetail c={c} e={e} inch={it?.inch} /></td></tr>}
+                    </Fragment>
                   );
                 })}
                 {equips.length === 0 && <tr><td colSpan={6} className="l hint">등록된 설치장비가 없습니다.{admin ? ' ‘장비 추가’에서 품목을 검색해 등록합니다.' : ''}</td></tr>}

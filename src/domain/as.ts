@@ -143,6 +143,7 @@ export type Equip = {
   item: string;            // 품목코드 — 빈 글이면 아직 품목에 연결되지 않은 장비(assignCodes 가 채운다)
   qty?: number | null;     // 수량 — 없거나 null 이면 수량 미확인(9판). places 가 있으면 쓰지 않는다
   places?: Place[];        // 설치 위치별 수량(9판, 선택). 있으면 qty 대신 이것을 더한다
+  qtyLogs?: QtyChange[];   // 설치 수량 변경 이력(선택)
   serial?: string;         // 시리얼
   installed?: string;      // 설치일
   version?: string;        // 설치 버전(S/W)
@@ -154,6 +155,9 @@ export type Equip = {
 export type Place = { site: string; usage: string; location: string; detail: string; qty: number | null; inch?: string };
 /** 설치 위치의 용도 */
 export const USAGES = ['좌석', '회의실', '사물함', '공용 안내', '빌딩 안내', '엘리베이터', '가격 표시', '작업 지시', '기타'];
+/** 설치 수량 변경 이력 — n 은 확인된 수량, unknown 은 수량을 모르는 위치 수. 사유는 선택 입력 */
+export type QtyChange = { at: string; from: { n: number; unknown: number }; to: { n: number; unknown: number }; reason: string };
+export const QTY_REASONS = ['추가 설치', '교체', '철거', '수량 확인'];
 export type VerChange = { at: string; from: string; to: string; note: string };
 /** 품목의 버전 이력(S/W) */
 export type VersionLog = { version: string; date: string; note: string };

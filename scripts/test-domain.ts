@@ -23,7 +23,7 @@ import { DEFAULT_FAMILIES, addItem, assignCodes, changeVersion, guessFamily, ite
 import { snap, SNAP_ON } from './snap/snap';
 import { atSite, cardOf, judgedBy, recentTickets, removeContract, renewalDraft, sortCustomers, splitContracts, contractDetails, linkedFrom, prevChoices, AUTO_NO, CONTRACT_EXTRA, draftOf, addContract, addMonths, autoWarranties, blankContract, contractsOf, coverOf, custState, daysBetween, historyOf, overlapping, setSites, updateContract } from '../src/domain/contract';
 import { chosung, matchText } from '../src/domain/search';
-import { equipQty, familyTotals, hwStock, inchNum } from '../src/domain/stock';
+import { custStock, custSummary, equipQty, familyTotals, fixedInch, hwStock, inchIn, inchNum, itemByCustomer, itemInchLabel, itemStock, logQty, placesOf, qtyText, samePlace, savePlaces, sortItems, stockSheet, stockTable } from '../src/domain/stock';
 import { BULK_HEADS, BULK_LABEL, BULK_ORDER4, apply4, applyAll, dropHint, kindOfSheet, plan4, planAll, templateRows, type BulkKind, type BulkSheet } from '../src/domain/bulk4';
 import { JUDGE_COLS, byVerdict, contractWatch, expiringCustomers, expiryMessage, ledgerHeadJ, ledgerRowsJ, paidThisYear, weeklyJudgeText } from '../src/domain/notify';
 import { changeVerdict, equipsOfTicket, fillJudges, judge, judgeTicket, snapshotOf } from '../src/domain/judge';
@@ -2834,6 +2834,70 @@ ok('9판 품목 등록 — 미리보기에서 등록인 줄은 이름이 비슷�
   // 이미 등록된 품목과 비슷한 줄은 전처럼 중복 의심이라, 고르지 않으면 넣지 않는다
   const q = plan4('item', [BULK_HEADS.item, it('무선 게이트웨이(LAN)')], r.data);
   assert.deepEqual([q.rows[0].state, apply4(r.data, q, uid).n, apply4(r.data, q, uid, true).n], ['dup', 0, 1]);
+});
+
+/** 요청의 보기 그대로 — ESL 4.2인치 200대, 스탠드형 키오스크 43인치 2대, 월패드 수량 미확인. 옆 고객사에는 2.9 · 11.6인치 */
+const stockView = (): Data => {
+  const d = sampleData(BASE);
+  const it = (code: string, family: string, name: string, inch = '') => ({ code, kind: 'hw' as const, family, solution: '', name, model: '', maker: '', versions: [], warranty: 0, active: true, aliases: [], ...(inch ? { inch } : {}) });
+  const eq = (id: string, customer: string, item: string, p: object) => ({ id, customer, kind: 'hw' as const, name: id, location: '', detail: '', aliases: [], item, ...p });
+  const at = (usage: string, qty: number | null, inch?: string) => ({ site: '', usage, location: usage, detail: '', qty, ...(inch ? { inch } : {}) });
+  return { ...d, master: { ...d.master, families: [...d.master.families, { code: 'WP', name: '월패드' }],
+    items: [it('H-ESL-116', 'ESL', 'ESL', '11.6'), it('H-ESL-042', 'ESL', 'ESL', '4.2'), it('H-ESL-029', 'ESL', 'ESL', '2.9'), it('H-KSK-043', 'KSK', '키오스크 스탠드형', '43'), it('H-WP-001', 'WP', '월패드'), it('H-DSP-001', 'DSP', '안내 화면', '21~32')],
+    equips: [eq('a', '대성로지스', 'H-ESL-042', { places: [at('좌석', 120), at('회의실', 80)] }), eq('b', '대성로지스', 'H-KSK-043', { qty: 2 }), eq('c', '대성로지스', 'H-WP-001', { qty: null }),
+      eq('d', '한빛정밀', 'H-ESL-042', { places: [at('좌석', 60), at('사물함', null), at('회의실', null)] }), eq('e', '한빛정밀', 'H-ESL-116', { qty: 5 }), eq('f', '한빛정밀', 'H-ESL-029', { qty: 1200 }), eq('g', '한빛정밀', 'H-DSP-001', { places: [at('엘리베이터', 3, '21.5')] })] } };
+};
+
+ok('설치 수량 표시 — 고객사 요약 · 목록 글, 품목별 수량과 고객사별 표', () => {
+  const d = stockView();
+  assert.equal(custSummary(d, '대성로지스').join(' · '), 'ESL 200대 (4.2인치 200) · 키오스크 2대 (스탠드형 43인치 2) · 월패드 수량 미확인');
+  // 이름에 인치가 적힌 품목(‘ESL 4.2인치’)은 요약과 고르는 목록에서 인치를 두 번 쓰지 않는다
+  const named = { ...d, master: { ...d.master, items: d.master.items.map((x) => (x.code === 'H-ESL-042' ? { ...x, name: 'ESL 4.2인치' } : x.code === 'H-KSK-043' ? { ...x, name: '키오스크 43인치 스탠드형' } : x)) } };
+  assert.deepEqual(custSummary(named, '대성로지스'), custSummary(d, '대성로지스'));
+  assert.deepEqual([d, named].map((x) => itemInchLabel(x.master.items.find((i) => i.code === 'H-ESL-042')!)), ['ESL (4.2인치)', 'ESL 4.2인치']);
+  assert.equal(itemInchLabel({ ...d.master.items[1], name: 'ESL 14.2' }), 'ESL 14.2 (4.2인치)');
+  assert.deepEqual(custStock(d, '대성로지스'), { text: 'ESL 200 · 키오스크 2 외 1종', unknown: 1 });
+  assert.deepEqual([custStock(d, '한빛정밀').text, custStock(d, '청담에듀학원').text], ['ESL 1,265 · 디스플레이 3', '—']);
+  assert.equal(qtyText(itemStock(d).get('H-ESL-042')!), '260대 · 미확인 2');
+  assert.deepEqual([qtyText({ n: 0, unknown: 2 }), qtyText({ n: 0, unknown: 0 })], ['미확인 2', '—']);
+  assert.deepEqual(itemByCustomer(d, 'H-ESL-042').map((r) => [r.customer, r.inch, r.usage, r.n, r.unknown]), [['대성로지스', '4.2', '좌석', 120, 0], ['대성로지스', '4.2', '회의실', 80, 0], ['한빛정밀', '4.2', '사물함', 0, 1], ['한빛정밀', '4.2', '좌석', 60, 0], ['한빛정밀', '4.2', '회의실', 0, 1]]);
+  // 2.9 → 4.2 → 11.6 (글자 순이면 11.6 이 앞에 온다)
+  assert.deepEqual(sortItems(d.master.items, d.master.families).map((x) => x.inch ?? ''), ['43', '2.9', '4.2', '11.6', '21~32', '']);
+  assert.deepEqual([fixedInch({ inch: '4.2' }), fixedInch({ inch: '21~32' }), fixedInch({}), inchIn('4.2인치'), inchIn('큰 것')], [true, false, false, '4.2', null]);
+});
+
+ok('설치 현황 — 고객사 × 제품군별 인치, 수량이 있는 열만, 미확인 고객사만, 엑셀 줄', () => {
+  const d = stockView();
+  const t = stockTable(d);
+  assert.deepEqual(t.cols.map((c) => c.label + ' ' + c.inch), ['키오스크 43', 'ESL 2.9', 'ESL 4.2', 'ESL 11.6', '디스플레이 21.5']);
+  assert.deepEqual(t.rows.map((r) => [r.customer, r.total, r.unknown]), [['대성로지스', 202, 1], ['한빛정밀', 1268, 2]]);
+  assert.deepEqual([t.sum.total, t.sum.unknown, t.sum.total], [1470, 3, hwStock(d).reduce((n, r) => n + r.n, 0)]);
+  const esl = stockTable(d, { family: 'ESL', hit: (n) => n === '대성로지스' });
+  assert.deepEqual([esl.cols.map((c) => c.inch), esl.rows.length, esl.sum.total], [['4.2'], 1, 200]);
+  assert.deepEqual(stockTable(d, { family: 'ESL', unknownOnly: true }).rows.map((r) => r.customer), ['한빛정밀']);
+  assert.deepEqual(stockTable(d, { family: 'WP' }).rows, [{ customer: '대성로지스', cells: {}, total: 0, unknown: 1 }]);
+  assert.deepEqual(stockSheet(esl), [['고객사', 'ESL 4.2인치', '합계', '수량 미확인'], ['대성로지스', '200', '200', ''], ['합계', '200', '200', '']]);
+});
+
+ok('장비 편집 저장 — places 가 사라지지 않고, 한 줄짜리는 전처럼 저장, 수량이 바뀌면 이력', () => {
+  const d = stockView();
+  const e = d.master.equips.find((x) => x.id === 'a')!, b = d.master.equips.find((x) => x.id === 'b')!;
+  // 아무것도 바꾸지 않고 저장
+  const same = logQty(e, savePlaces(e, placesOf(e)), BASE);
+  assert.deepEqual([same.places, same.qtyLogs], [e.places, undefined]);
+  assert.deepEqual(JSON.parse(JSON.stringify(logQty(b, savePlaces(b, placesOf(b)), BASE))), b);
+  // 한 줄로 줄여도 원래 places 가 있던 장비는 places 로 남는다
+  assert.equal(savePlaces(e, [{ ...e.places![0], usage: '' }]).places!.length, 1);
+  // 더하면 합계와 이력
+  const more = logQty(e, savePlaces(e, [...placesOf(e), { site: '', usage: '기타', location: '창고', detail: '', qty: null }]), '2026-12-28', '추가 설치');
+  assert.deepEqual(more.qtyLogs, [{ at: '2026-12-28', from: { n: 200, unknown: 0 }, to: { n: 200, unknown: 1 }, reason: '추가 설치' }]);
+  const known = logQty(more, savePlaces(more, more.places!.map((p) => ({ ...p, qty: p.qty ?? 10 }))), '2026-12-29');
+  assert.deepEqual([known.qtyLogs!.length, known.qtyLogs![1].to, known.qtyLogs![1].reason], [2, { n: 210, unknown: 0 }, '']);
+  // 위치끼리 옮겨 합계가 같으면 이력 없음
+  assert.equal(logQty(e, savePlaces(e, e.places!.map((p, i) => ({ ...p, qty: i ? 100 : 100 }))), BASE).qtyLogs, undefined);
+  const two = savePlaces(b, [...placesOf(b), { site: 's2a', usage: '', location: '로비', detail: '', qty: 1 }]);
+  assert.deepEqual([two.places!.map((p) => p.qty), 'qty' in two], [[2, 1], false]);
+  assert.deepEqual([samePlace(e.places!), samePlace([e.places![0], { ...e.places![0], qty: 9 }])], [false, true]);
 });
 
 console.log(`시험 ${n}개 통과`);

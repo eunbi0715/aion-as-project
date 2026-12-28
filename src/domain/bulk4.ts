@@ -5,6 +5,7 @@ import { dateIn, normName, resolve } from './ledger';
 import { addItem, itemLabel, normKey, sameItem, similarCustomers, withCodes, withMasterDefaults } from './items';
 import { addContract, overlapping, withContractDefaults, type ContractDraft } from './contract';
 import { hasComma } from './master';
+import { INCH_WHY, inchIn, placesOf, withPlaces } from './stock';
 
 export type BulkKind = 'customer' | 'contract' | 'item' | 'install';
 /** 등록 순서 — 뒤 양식이 앞에서 등록한 것을 이름으로 쓴다(설치장비 → 품목, 계약 → 사업장 · 설치장비) */
@@ -37,9 +38,6 @@ const list = (v: string) => v.split(/[,，]/).map((x) => x.trim()).filter(Boolea
 const day = (v: string, date1904: boolean) => (v.trim() ? dateIn(v, date1904) : '');
 const scopeOf = (v: string) => { const s = new Set<'hw' | 'sw'>(); for (const x of list(v.toUpperCase().replace(/\s/g, ''))) { if (/^H\/?W$/.test(x)) s.add('hw'); else if (/^S\/?W$/.test(x)) s.add('sw'); else return null; } return [...s]; };
 const kindOf = (v: string): 'hw' | 'sw' | null => { const x = v.toUpperCase().replace(/\s/g, ''); return /^H\/?W$/.test(x) ? 'hw' : /^S\/?W$/.test(x) ? 'sw' : null; };
-/** 인치 칸 — 단위 글자를 떼고 숫자만. 읽을 수 없으면 null */
-const inchIn = (v: string): string | null => { const x = v.replace(/인치|inch(es)?|["”″]|\s/gi, '').replace(/[∼～]/g, '~'); return !x || /^\d[\d.+~/-]*$/.test(x) ? x : null; };
-const INCH_WHY = '인치는 숫자로 적습니다(예: 4.2, 43, 7.5+2.9)';
 const REQUIRED = Object.fromEntries(Object.entries(BULK_HEADS).map(([k, v]) => [k, v.filter((h) => h.endsWith('*')).map(key)])) as Record<BulkKind, string[]>;
 /** 그 양식의 제목 행인가 — * 필수 열이 모두 있는 행. 선택 열이 적은 예전 양식도 읽힌다 */
 const isHead = (kind: BulkKind, r: string[]) => { const have = new Set(r.map((c) => key(String(c ?? '')))); return REQUIRED[kind].every((h) => have.has(h)); };
@@ -247,7 +245,7 @@ export function apply4(data: Data, plan: Plan4, uid: () => string, withDup = fal
       if (cur) {
         const lost = (['serial', 'installed', 'version'] as const).filter((x) => own[x] && cur[x] && own[x] !== cur[x]).map((x) => ({ serial: '시리얼', installed: '설치일', version: '설치 버전' })[x]);
         if (lost.length) notes.push({ line: r.line, title: again.title, why: `${lost.join(' · ')}은(는) 장비마다 하나라 앞줄의 값을 저장했습니다. 따로 관리하려면 장비 이름을 나눠 적습니다.` });
-        d = { ...d, master: { ...m, equips: m.equips.map((e) => (e === cur ? { ...own, ...addPlace(cur, place) } : e)) } };
+        d = { ...d, master: { ...m, equips: m.equips.map((e) => (e === cur ? { ...own, ...withPlaces(cur, [...placesOf(cur), place]) } : e)) } };
         joined++;
       } else {
         const e: Equip = { id: uid(), customer: cu.name, kind: it.kind, name, location: place.location, detail: place.detail, aliases: [], item: it.code, qty: place.qty, active: true, ...own, ...(site ? { site } : {}) };
@@ -260,13 +258,6 @@ export function apply4(data: Data, plan: Plan4, uid: () => string, withDup = fal
     n++;
   }
   return { data: d, n, joined, missed, notes };
-}
-/** 장비에 설치 위치를 하나 더한다 — 위치 없이 저장된 첫 줄의 값도 places 로 옮긴다. 장비의 사업장 · 위치 · 상세위치는 모든 위치가 같을 때만 남긴다 */
-function addPlace(e: Equip, p: Place): Equip {
-  const places = [...(e.places?.length ? e.places : [{ site: e.site ?? '', usage: '', location: e.location, detail: e.detail, qty: e.qty ?? null }]), p];
-  const same = (k: 'site' | 'location' | 'detail') => (places.every((x) => x[k] === places[0][k]) ? places[0][k] : '');
-  const { qty: _q, site: _s, ...rest } = e;
-  return { ...rest, location: same('location'), detail: same('detail'), ...(same('site') ? { site: same('site') } : {}), places };
 }
 
 // ── 통합 등록 — 한 파일의 여러 시트를 한 번에 ─────────────────────────
