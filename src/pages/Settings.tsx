@@ -5,6 +5,7 @@ import { clearAll, load } from '../lib/store';
 import { fmtSize, roomFor } from '../domain/storage';
 import { usedChars } from '../saveRoom';
 import { SaveAlert } from './parts';
+import { BACKUP_NOTE } from '../domain/contact';
 import { ConfirmButton, CopyButton, Notice, PageHead, Segmented, Tip, Toggle } from '../shell/ui';
 import { JUDGE_COLS, expiringCustomers, expiryMessage, judgeOn } from '../domain/notify';
 import { LEDGER_HEADERS, headersOf } from '../domain/ledger';
@@ -296,7 +297,7 @@ export function Settings() {
           <section className="card setcard" id="set-data" data-card="backup">
             <h3>데이터 관리</h3>
             <p className="setcard__lead">요청 · 기준 정보 · 설정 · 상태 이력이 모두 담긴 JSON 파일입니다. AS대장 파일은 상태 이력이 빠지므로 백업이 아닙니다.</p>
-            <Row title="백업 파일 받기" desc="주 1회 이상 받아 회사 공유 폴더에 보관하세요.">
+            <Row title="백업 파일 받기" desc={`주 1회 이상 받습니다. ${BACKUP_NOTE}`}>
               <button type="button" className="btn btn--pri" onClick={() => download(`AS관리_데이터_${today()}.json`, JSON.stringify(data, null, 2), 'application/json')}>백업 다운로드</button>
             </Row>
             <Row title="백업 파일로 복원" desc="현재 데이터를 파일 내용으로 통째로 바꿉니다. 복원 전 현재 데이터를 먼저 백업하세요.">

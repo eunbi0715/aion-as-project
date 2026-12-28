@@ -11,6 +11,7 @@ import { XlsxError, openXlsx, type Workbook, type XlsxSheet } from '../domain/xl
 import { storedChars, trySave, usedChars } from '../saveRoom';
 import { SITE } from '../site';
 import { withCodes } from '../domain/items';
+import { BACKUP_NOTE } from '../domain/contact';
 
 /** 미리보기에서 줄을 다 늘어놓지 않는다 — 건너뛴 줄 · 번호가 겹친 줄은 처음 몇 줄만 */
 const LIST = 30;
@@ -113,7 +114,7 @@ export function LedgerImport({ data, setData }: { data: Data; setData: (n: Data 
         <Notice tone="info">
           방금 가져온 <strong>{undo.count}건</strong>을 되돌릴 수 있습니다. 가져오기 전 데이터는 이 창을 닫거나 새로 고치면 사라지니, 필요하면 파일로 받아 두세요.
           <span className="row">
-            <button type="button" className="btn btn--sm" onClick={() => backup(undo.data, '가져오기전')}>가져오기 전 데이터 백업 (JSON)</button>
+            <button type="button" className="btn btn--sm" onClick={() => backup(undo.data, '가져오기전')}>가져오기 전 데이터 백업 (JSON)</button><span className="hint">{BACKUP_NOTE}</span>
             <button type="button" className="btn btn--sm" onClick={rollback}>가져오기 되돌리기</button>
             <button type="button" className="btn btn--sm" onClick={() => { kept = null; setUndo(null); }}>확인했습니다</button>
           </span>
@@ -204,7 +205,7 @@ export function LedgerImport({ data, setData }: { data: Data; setData: (n: Data 
             )}
             <div className="row">
               <button type="button" className="btn btn--pri" disabled={!plan || !plan.room.fits} onClick={apply}>가져오기 ({parsed.rows.length}건)</button>
-              <button type="button" className="btn" onClick={() => backup(data, '가져오기전')}>가져오기 전 데이터 백업 (JSON)</button>
+              <button type="button" className="btn" onClick={() => backup(data, '가져오기전')}>가져오기 전 데이터 백업 (JSON)</button><span className="hint">{BACKUP_NOTE}</span>
               <button type="button" className="btn" onClick={clearImport}>그만두기</button>
               <span className="hint">가져온 뒤에도 여기서 바로 되돌릴 수 있습니다.</span>
             </div>

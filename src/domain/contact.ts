@@ -23,6 +23,9 @@ export function phoneOf(v: string): string | null {
 /** 이메일 — 빈 글은 빈 글, 형식이 아니면 null */
 export const emailOf = (v: string): string | null => { const t = v.trim(); return !t || /^[\w.+-]+@[\w-]+(\.[\w-]+)+$/.test(t) ? t : null; };
 
+/** 백업 받기 단추 옆에 늘 보이는 글 */
+export const BACKUP_NOTE = '고객사 담당자 연락처가 들어 있습니다. 사내 공유 폴더에만 보관해 주세요.';
+
 export const dealOf = (c: Partial<Deal>): Deal => Object.fromEntries(DEAL_KEYS.map((k) => [k, c[k]?.trim() ?? ''])) as Deal;
 export const hasDeal = (c: Partial<Deal>) => DEAL_KEYS.some((k) => !!c[k]?.trim());
 /** 다섯 칸을 통째로 놓는다 — 빈 값은 칸을 만들지 않는다 */

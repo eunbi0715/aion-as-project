@@ -6,6 +6,7 @@ import { uid } from '../lib/store';
 import { Badge, Field, Notice, Segmented, StepNo } from '../shell/ui';
 import type { Data } from '../domain/as';
 import { AfterSwap } from './TempPanels';
+import { BACKUP_NOTE } from '../domain/contact';
 import { NEW_PICK, BULK_HEADS, BULK_HINT, BULK_LABEL, BULK_ORDER4, STATE_LABEL, addsOf, applyAll, dropHint, kindOfSheet, plan4, planAll, templateRows, type BulkKind, type BulkLine, type BulkSheet, type DupPick, type Picks, type Plan4, type RowState } from '../domain/bulk4';
 import { XLSX_TYPE, makeXlsx, makeXlsxBook } from '../domain/xlsxWrite';
 import { XlsxError, openXlsx } from '../domain/xlsx';
@@ -147,7 +148,7 @@ export function BulkUpload({ data, setData, kinds = BULK_ORDER4, allFirst = fals
           {adds > 0 && left.length > 0 && <Notice tone="warn">확정본에 없는 임시 장비가 {left.length}개 있습니다. 등록한 뒤 하나씩 삭제하거나 그대로 둘 수 있습니다.</Notice>}
           {!adds && left.length > 0 && <AfterSwap data={data} setData={setData} customers={[]} left={left} />}
           {waits > 0 && <Notice tone="warn">선택 필요 {waits}줄은 교체할 임시 계약을 선택해야 등록됩니다.</Notice>}
-          {swaps + persons > 0 && <div data-backup-guide><Notice tone="warn"><strong>{[swaps ? `임시값 ${swaps}줄이 교체됩니다.` : '', persons ? `계약 담당자 ${persons}곳이 바뀝니다.` : ''].filter(Boolean).join(' ')}</strong> 되돌릴 수 없으니 등록하기 전에 백업 파일을 받아 두세요. <button type="button" className="btn btn--sm" onClick={() => download(`AS관리_데이터_${swaps ? '확정본교체전' : '담당자변경전'}_${today()}.json`, JSON.stringify(data, null, 2), 'application/json')}>백업 파일 받기</button></Notice></div>}
+          {swaps + persons > 0 && <div data-backup-guide><Notice tone="warn"><strong>{[swaps ? `임시값 ${swaps}줄이 교체됩니다.` : '', persons ? `계약 담당자 ${persons}곳이 바뀝니다.` : ''].filter(Boolean).join(' ')}</strong> 되돌릴 수 없으니 등록하기 전에 백업 파일을 받아 두세요. <button type="button" className="btn btn--sm" onClick={() => download(`AS관리_데이터_${swaps ? '확정본교체전' : '담당자변경전'}_${today()}.json`, JSON.stringify(data, null, 2), 'application/json')}>백업 파일 받기</button> {BACKUP_NOTE}</Notice></div>}
           <div className="row">
             <button type="button" className="btn btn--pri" disabled={!adds} onClick={apply}>등록 ({adds}건{swaps ? ` · 교체 ${swaps}` : ''})</button>
             <button type="button" className="btn" onClick={clear}>그만두기</button>

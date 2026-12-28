@@ -3365,4 +3365,24 @@ ok('시작 예정 계약 — 범위와 대상 장비를 예정으로 보여 주�
   assert.deepEqual(run([{ id: 'now', start: '2026-01-01', end: '2027-06-30', scope: ['hw'] }, { id: 'sw', start: '2027-02-01', end: '2028-01-31', scope: ['sw'] }]), ['active', [], [], ['hw']]);
 });
 
+ok('10판 — 계약 담당자의 이름 · 전화 · 이메일은 AS대장 · 주간 보고 · 설치 현황 · AI 요청문 · 만료 임박 메시지에 나가지 않는다', () => {
+  const d0 = sampleData(BASE);
+  const deal = { dealName: '유출시험이름', dealDept: '유출시험부서', dealTitle: '유출시험직함', dealPhone: '010-0000-0000', dealEmail: 'leak-test@example.com' };
+  const put = (x: Data, y: Parameters<typeof withDeal>[1]): Data => ({ ...x, settings: { ...x.settings, ledgerExtra: true, ledgerJudge: true }, master: { ...x.master, customers: x.master.customers.map((c) => withDeal(c, y)) } });
+  const on = put(d0, deal), off = put(d0, dealOf({}));
+  const outs = (d: Data): Record<string, string> => {
+    const w = weekOf(d, '2026-12-07', BASE);
+    const rows = [ledgerHeadJ(d.settings), ...ledgerRowsJ(d, BASE, '', '', true, true)];
+    return {
+      대장: JSON.stringify(rows), 대장엑셀: Buffer.from(makeXlsx('AS대장', rows, new Date(2026, 11, 9), { dateCols: [0] })).toString('latin1'),
+      주간: weeklyText(w, d, BASE) + weeklyJudgeText(w), 설치현황: JSON.stringify(stockSheet(stockTable(d))), 요약: d.master.customers.flatMap((c) => custSummary(d, c.name)).join(),
+      다듬기: polishPrompt(w, d, BASE), 뽑기: extractPrompt('한빛정밀 키오스크가 멈춥니다', d, BASE), 만료: expiryMessage(expiringCustomers(d, BASE), BASE),
+    };
+  };
+  const a = outs(on), b = outs(off);
+  assert.ok(expiringCustomers(on, BASE).length > 0 && a.설치현황.length > 50);
+  for (const k of Object.keys(a)) { for (const v of Object.values(deal)) assert.ok(!a[k].includes(v), k + ': ' + v); assert.equal(a[k], b[k], k); }
+  assert.ok(Object.values(deal).every((v) => JSON.stringify(on).includes(v)));   // 백업 파일(JSON)에는 들어간다
+});
+
 console.log(`시험 ${n}개 통과`);
