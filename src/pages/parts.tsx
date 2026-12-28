@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { save } from '../lib/store';
 import { guessKind } from '../domain/master';
 import { itemLabel } from '../domain/items';
-import { contractsOf, covers, inPeriod } from '../domain/contract';
+import { contractsOf, covers, inPeriod, isPerCall } from '../domain/contract';
 import { VERDICT_LABEL, VERDICT_TONE, type JudgeOut, type Verdict } from '../domain/judge';
 import { CustomerPick } from './CustomerPick';
 import { Badge, ChoiceGroup, Field, Notice } from '../shell/ui';
@@ -184,12 +184,12 @@ export function IntakeFields({ t, set, data, asOf }: { t: Ticket; set: (p: Parti
 export function equipsOfSite(data: Data, customer: string, site = ''): Equip[] {
   return data.master.equips.filter((e) => e.customer === customer && e.active !== false && (!site || !e.site || e.site === site));
 }
-/** 접수일에 유효한 계약이 있는데 그 장비를 덮는 계약이 없으면 ‘범위 외’ */
+/** 접수일에 유효한 계약이 있는데 그 장비를 덮는 계약이 없으면 ‘범위 외’ — 판정(judge)처럼 건별 유상은 덮는 계약으로 보지 않는다 */
 function outOfScope(data: Data, customer: string, date: string, e: Equip): boolean {
   const c = data.master.customers.find((x) => x.name === customer);
   if (!c) return false;
-  const active = contractsOf(data, c.id).filter((k) => inPeriod(k, date));
-  return active.length > 0 && !active.some((k) => covers(k, e));
+  const valid = contractsOf(data, c.id).filter((k) => inPeriod(k, date));
+  return valid.length > 0 && !valid.some((k) => !isPerCall(k) && covers(k, e));
 }
 
 /**
@@ -269,6 +269,7 @@ export function JudgeBanner({ r }: { r: JudgeOut }) {
         <strong>유지보수 판정: {VERDICT_LABEL[r.verdict]}</strong>
         {k && <> · 근거 {k.no} (~{k.end}{r.soon && r.dday != null ? `, D-${r.dday} 만료 임박` : ''})</>}
         <br />{r.why}{r.verdict === 'paidScope' || r.verdict === 'paidPeriod' ? ' 유상 대상일 수 있습니다 — 접수는 그대로 진행합니다.' : ''}
+        {r.extra && <><br /><strong data-judge-extra>{r.extra}</strong></>}
       </Notice>
     </div>
   );

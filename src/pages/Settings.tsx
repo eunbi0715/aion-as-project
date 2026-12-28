@@ -232,7 +232,7 @@ export function Settings() {
             {LIST_ROWS.map((r) => <ChoiceRow key={r.k} data={data} k={r.k} field={r.field} label={r.label} onSave={(v) => setData((d) => ({ ...d, master: { ...d.master, [r.k]: v } }))} />)}
             <FamilyRow data={data} onSave={(v) => setData((d) => ({ ...d, master: { ...withMasterDefaults(d.master), families: v } }))} />
             <ChoiceRow data={data} k="contractTypes" label="계약 유형" onSave={(v) => setData((d) => ({ ...d, master: { ...withContractDefaults(d.master), contractTypes: v } }))} />
-            <Row title="만료 임박 기준일(일)" desc="계약 종료일까지 남은 날(달력일)이 이 값 이하면 고객사 관리에서 ‘만료 임박’으로 표시합니다.">
+            <Row title="만료 임박 기준일(일)" desc="H/W · S/W 가운데 먼저 끝나는 쪽의 계약 종료일(갱신 계약 포함)까지 남은 날(달력일)이 이 값 이하면 고객사 관리에서 ‘만료 임박’으로 표시합니다.">
               <span className="row"><input className="input input--sm input--num" inputMode="numeric" aria-label="만료 임박 기준일" value={String(s.expireSoon ?? DEFAULT_EXPIRE_SOON)} onChange={(e) => { const n = num(e.target.value); if (n != null) up({ expireSoon: n }); }} /><span className="hint">일 이하</span></span>
             </Row>
             <Row title="요청유형" desc="고정 · AS대장 KPI 계산 기준"><div className="chips chips--ro">{TYPES.map((x) => <span key={x} className="chip">{x}</span>)}</div></Row>

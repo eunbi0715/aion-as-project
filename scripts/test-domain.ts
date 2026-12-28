@@ -2024,7 +2024,7 @@ ok('6판 — 계약 상태 경계: 기간 양 끝 포함, 만료 임박은 종�
   const add = (start: string, end: string) => { const r = addContract(d, { ...blankContract('c4', start, '유상 유지보수'), end }, 'z'); assert.ok(r.ok); return r.ok ? r.data : d; };
   assert.equal(custState(add(BASE, BASE), 'c4', BASE).status, 'soon');                                  // 시작일 = 종료일 = 기준일 → 유효, D-0
   assert.equal(custState(add(BASE, BASE), 'c4', BASE).dday, 0);
-  assert.equal(custState(add(addDays(BASE, 1), addDays(BASE, 90)), 'c4', BASE).status, 'none');          // 아직 시작 안 함(지난 계약도 없음)
+  assert.equal(custState(add(addDays(BASE, 1), addDays(BASE, 90)), 'c4', BASE).status, 'planned');       // 아직 시작 안 함 → 시작 예정
   assert.equal(custState(add(addDays(BASE, -90), addDays(BASE, -1)), 'c4', BASE).status, 'expired');      // 어제 끝남
   assert.equal(custState(add(addDays(BASE, -90), addDays(BASE, 30)), 'c4', BASE).status, 'soon');         // 30일 남음 → 임박
   assert.equal(custState(add(addDays(BASE, -90), addDays(BASE, 31)), 'c4', BASE).status, 'active');       // 31일 남음 → 유지보수 중
@@ -2453,6 +2453,75 @@ ok('8판 — 고객사 병합: 옮긴 계약의 이전 계약 · 사업장 연�
   const rep = r.master.customers.find((c) => c.id === 'c2')!;
   assert.equal(rep.sites!.filter((s) => s.id === 'sx').length, 1);        // 이름이 같은 사업장이 있어도 id 로 남는다
   assert.deepEqual(r.master.contracts.filter((c) => d.master.contracts.some((x) => x.id === c.id)), d.master.contracts);
+});
+
+// ── 8판 2단계: 상태 · 판정 규칙 ─────────────────────────────────────
+
+const D28 = '2026-12-28';
+/** 접수일 12-28 의 상태와 H/W 장비(jh1) 판정 */
+const at28 = (d: ReturnType<typeof J>, equips = ['jh1']) => ({ s: custState(d, 'c4', D28), j: judge(d, jin(D28, equips)) });
+
+ok('8판 상태 — 건별 유상만 유효하면 계약 없음, 접수는 유상(범위 외) · 견적 확인', () => {
+  const { s, j } = at28(J([{ type: '건별 유상' }]));
+  assert.deepEqual([s.status, s.current, s.active, s.scope], ['none', null, [], []]);
+  assert.deepEqual([j.verdict, j.why, j.contract?.no], ['paidScope', '건별 유상 계약입니다. 처리 전에 견적을 확인합니다.', 'MA-2026-900']);
+  // 유지보수 계약과 함께 있으면 건별 유상은 덮는 계약으로 보지 않는다
+  const mix = J([{ type: '건별 유상', scope: ['hw'] }, { scope: ['sw'] }]);
+  assert.deepEqual([at28(mix).j.verdict, at28(mix, ['js1']).j.verdict], ['paidScope', 'free']);
+});
+
+ok('8판 상태 — 종료일이 지난 자동갱신 계약은 만료 · 확인 필요(자동갱신이 아니면 유상(기간 외))', () => {
+  const { s, j } = at28(J([{ end: '2026-12-20', autoRenew: true }]));
+  assert.deepEqual([s.status, s.dday], ['expired', null]);
+  assert.deepEqual([j.verdict, j.why, j.soon], ['check', '자동갱신 계약(MA-2026-900)의 종료일이 지났습니다. 갱신 여부를 확인해 주세요.', false]);
+  assert.equal(at28(J([{ end: '2026-12-20' }])).j.verdict, 'paidPeriod');
+  assert.equal(judge(J([{ end: '2026-12-20', autoRenew: true }]), jin('2026-12-20', ['jh1'])).verdict, 'free');   // 종료일 당일까지는 유효
+});
+
+ok('8판 상태 — 이어지는 갱신 계약이 등록돼 있으면 만료 임박이 아니다(하루라도 비면 이어진 것이 아니다)', () => {
+  const { s } = at28(J([{ end: '2027-01-05' }, { start: '2027-01-06', end: '2028-01-05' }]));
+  assert.deepEqual([s.status, s.renewed, s.end, s.current?.id, s.dday], ['active', true, '2028-01-05', 'jk0', 373]);
+  const gap = at28(J([{ end: '2027-01-05' }, { start: '2027-01-07', end: '2028-01-05' }])).s;
+  assert.deepEqual([gap.status, gap.renewed, gap.dday], ['soon', false, 8]);
+});
+
+ok('8판 상태 — H/W · S/W 가운데 먼저 끝나는 쪽이 기준이고, 알림의 종료일도 같다', () => {
+  const d = J([{ scope: ['hw'], end: '2027-01-05' }, { scope: ['sw'], end: '2027-12-31' }]);
+  const { s } = at28(d);
+  assert.deepEqual([s.status, s.dday, s.current?.id, s.scope], ['soon', 8, 'jk0', ['hw', 'sw']]);
+  const e = expiringCustomers(d, D28).find((x) => x.id === 'c4')!;
+  assert.deepEqual([e.end, e.dday, e.no], ['2027-01-05', 8, 'MA-2026-900']);
+  // 갱신했어도 갱신 계약이 곧 끝나면 그 종료일로 알린다
+  const r = expiringCustomers(J([{ end: '2027-01-05' }, { start: '2027-01-06', end: '2027-01-20' }]), D28).find((x) => x.id === 'c4')!;
+  assert.deepEqual([r.end, r.dday], ['2027-01-20', 23]);
+});
+
+ok('8판 상태 — 앞으로 시작할 계약만 있으면 시작 예정', () => {
+  const { s, j } = at28(J([{ start: '2027-02-01', end: '2028-01-31' }]));
+  assert.deepEqual([s.status, s.current?.start, s.dday, s.active], ['planned', '2027-02-01', null, []]);
+  assert.equal(j.verdict, 'paidPeriod');
+});
+
+ok('8판 상태 — 본계약이 끝나고 장비 보증만 남으면 하자보수만, 그 장비가 사용 안 함이면 만료', () => {
+  const base = J([{ end: '2026-11-30' }]);
+  const make = (active: boolean) => ({ ...base, master: { ...base.master, items: base.master.items.map((i) => (i.code === 'H-PNL-001' ? { ...i, warranty: 12 } : i)), equips: base.master.equips.map((e) => (e.id === 'jh1' ? { ...e, installed: '2026-06-01', active } : e)) } });
+  const on = at28(make(true));
+  assert.deepEqual([on.s.status, on.s.current?.no, on.s.scope, on.j.verdict], ['warranty', AUTO_NO, ['hw'], 'free']);
+  const off = at28(make(false));
+  assert.deepEqual([off.s.status, off.s.current?.id, off.s.active], ['expired', 'jk0', []]);
+});
+
+ok('8판 판정 — 부품비 별도 계약: H/W 를 고르면 안내(extra)가 붙고 판정은 무상 그대로, 스냅샷에도 남는다', () => {
+  const d = J([{ parts: '별도', freeLimit: '배터리 연 20개' }]);
+  const hw = at28(d).j;
+  assert.deepEqual([hw.verdict, hw.extra], ['free', 'H/W 부품비 별도 · 배터리 연 20개']);
+  assert.deepEqual([at28(d, ['js1']).j.verdict, 'extra' in at28(d, ['js1']).j], ['free', false]);       // S/W 만이면 없다
+  assert.equal(at28(J([{ parts: '별도' }])).j.extra, 'H/W 부품비 별도');                                 // 한도가 없으면 앞 글만
+  assert.equal('extra' in at28(J([{ parts: '포함', freeLimit: '배터리 연 20개' }])).j, false);
+  assert.equal('extra' in at28(J([{ parts: '별도', equips: ['jh2'] }])).j, false);                       // 범위 외(유상)에는 붙이지 않는다
+  const t = { customer: '청담에듀학원', date: D28, type: '오류', hw: '가상 패널 A', sw: '' };
+  assert.equal(snapshotOf(d, t, D28).extra, 'H/W 부품비 별도 · 배터리 연 20개');
+  assert.equal('extra' in snapshotOf(d, { ...t, hw: '', sw: '가상 웹 1.0' }, D28), false);
 });
 
 console.log(`시험 ${n}개 통과`);

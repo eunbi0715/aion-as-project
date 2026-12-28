@@ -90,6 +90,7 @@ function Detail({ t, back, ctx }: { t: Ticket; back: () => void; ctx: ReturnType
           {cust ? <a href={`#/customers/${cust.id}`} data-cust-link>{t.customer}</a> : <span>{t.customer || '고객사 없음'}</span>}
           <VerdictBadge v={j?.v} />
           {j?.no && <span>근거 {j.no}{j.end ? ` (~${j.end})` : ''}</span>}
+          {j?.v === 'free' && j.extra && <Badge tone="warn">{j.extra}</Badge>}
           {t.equipReq && <Badge tone="warn">장비 확인 필요</Badge>}
           {j?.manual && <span className="hint">변경 사유: {j.manual}</span>}
           {canJudge && !jEdit && <button type="button" className="linkbtn" data-judge-edit onClick={() => setJEdit({ to: j?.v ?? 'check', why: '' })}>판정 변경</button>}

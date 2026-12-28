@@ -4,9 +4,9 @@ import { addDays, parseYmd } from '../lib/io';
 import { DEFAULT_CONTRACT_TYPES, isYmd, splitEquip, type Contract, type Customer, type Data, type Equip, type Master, type Site } from './as';
 import { nextCode, withMasterDefaults } from './items';
 
-export type CStatus = 'active' | 'soon' | 'expired' | 'none';
-export const CSTATUS_LABEL: Record<CStatus, string> = { active: '유지보수 중', soon: '만료 임박', expired: '만료', none: '계약 없음' };
-export const CSTATUS_TONE: Record<CStatus, 'ok' | 'warn' | 'bad' | 'mute'> = { active: 'ok', soon: 'warn', expired: 'bad', none: 'mute' };
+export type CStatus = 'active' | 'soon' | 'planned' | 'warranty' | 'expired' | 'none';
+export const CSTATUS_LABEL: Record<CStatus, string> = { active: '유지보수 중', soon: '만료 임박', planned: '시작 예정', warranty: '하자보수만', expired: '만료', none: '계약 없음' };
+export const CSTATUS_TONE: Record<CStatus, 'ok' | 'warn' | 'bad' | 'mute'> = { active: 'ok', soon: 'warn', planned: 'mute', warranty: 'mute', expired: 'bad', none: 'mute' };
 export const SCOPE_LABEL = { hw: 'H/W', sw: 'S/W' } as const;
 /** 자동 계산한 무상 하자보수의 번호 자리 표시 */
 export const AUTO_NO = '하자보수(자동)';
@@ -30,14 +30,14 @@ export function addMonths(d: string, n: number): string {
 /** 기간 안인가(양 끝 포함) */
 export const inPeriod = (c: Pick<Contract, 'start' | 'end'>, d: string) => c.start <= d && d <= c.end;
 
-/** 설치일 + 품목 무상보증 개월로 계산한 무상 하자보수(설치장비마다 하나). 저장하지 않는다 */
+/** 설치일 + 품목 무상보증 개월로 계산한 무상 하자보수(사용 중인 설치장비마다 하나). 저장하지 않는다 */
 export function autoWarranties(data: Data, customerId: string): Contract[] {
   const m = withContractDefaults(data.master);
   const c = m.customers.find((x) => x.id === customerId);
   if (!c) return [];
   const out: Contract[] = [];
   for (const e of m.equips) {
-    if (e.customer !== c.name || !e.installed || !isYmd(e.installed)) continue;
+    if (e.customer !== c.name || e.active === false || !e.installed || !isYmd(e.installed)) continue;
     const it = m.items.find((x) => x.code === e.item);
     if (!it || !(it.warranty > 0)) continue;
     out.push({ id: 'auto-' + e.id, no: AUTO_NO, customer: c.id, type: m.contractTypes[0] ?? DEFAULT_CONTRACT_TYPES[0], start: e.installed, end: addDays(addMonths(e.installed, it.warranty), -1), scope: [e.kind], equips: [e.id], methods: [], visits: `${e.name} 설치일 + 무상보증 ${it.warranty}개월`, consumables: false, autoRenew: false, file: '', auto: true });
@@ -50,26 +50,55 @@ export function contractsOf(data: Data, customerId: string): Contract[] {
   return [...m.contracts.filter((x) => x.customer === customerId), ...autoWarranties(data, customerId)].sort((a, b) => b.start.localeCompare(a.start) || b.end.localeCompare(a.end));
 }
 
+/** 건건이 비용을 받는 계약 유형 — 유지보수 상태 · 무상 판정에 넣지 않는다 */
+export const PER_CALL_TYPES = ['건별 유상'];
+export const isPerCall = (c: Pick<Contract, 'type'>) => PER_CALL_TYPES.includes(c.type);
+/** 등록한 유지보수 계약(자동 하자보수 · 건별 유상 제외) */
+const isMain = (c: Contract) => !c.auto && !isPerCall(c);
+
+/** 그 범위의 유효 계약과, 이어지는 갱신 계약까지 더한 실제 종료일. 앞 계약 종료 다음 날까지 시작하면 이어진 것으로 본다 */
+export function coverEnd(list: Contract[], k: 'hw' | 'sw', asOf: string): { contract: Contract; end: string; renewed: boolean } | null {
+  const own = list.filter((c) => isMain(c) && c.scope.includes(k)).sort((a, b) => b.end.localeCompare(a.end));
+  const now = own.find((c) => inPeriod(c, asOf));
+  if (!now) return null;
+  let end = now.end;
+  for (let n; (n = own.find((c) => c.start <= addDays(end, 1) && c.end > end)); ) end = n.end;
+  return { contract: now, end, renewed: end > now.end };
+}
+/** 종료일이 지난 자동갱신 계약(뒤이은 계약이 없을 때만). 자동으로 기간을 늘리지 않고 사람이 확인한다 */
+export function lapsedAutoRenew(list: Contract[], asOf: string): Contract | null {
+  const last = list.filter(isMain).sort((a, b) => b.end.localeCompare(a.end))[0];
+  return last && last.autoRenew && last.end < asOf ? last : null;
+}
+
 export type CustState = {
   status: CStatus;
-  current: Contract | null;      // 유효 계약 가운데 종료일이 가장 늦은 것(만료면 마지막으로 끝난 계약)
-  active: Contract[];            // 기준일에 유효한 계약 전부
-  dday: number | null;           // current 종료일까지 남은 날(유효할 때만)
-  scope: ('hw' | 'sw')[];        // 유효 계약 범위의 합
+  current: Contract | null;      // 화면에 보일 계약(유효하면 가장 먼저 끝나는 범위의 계약)
+  active: Contract[];            // 기준일에 유효한 계약 전부(건별 유상 제외, 자동 하자보수 포함)
+  end: string;                   // 갱신 계약까지 이은 종료일
+  dday: number | null;           // end 까지 남은 날(유효할 때만)
+  renewed: boolean;              // 뒤이은 계약이 이미 등록됨
+  scope: ('hw' | 'sw')[];
 };
-/** 계약 상태 — 유지보수 중 / 만료 임박(종료일까지 expireSoon 일 이하) / 만료(지난 계약만 있음) / 계약 없음 */
+/** 계약 상태 — H/W · S/W 가운데 먼저 끝나는 쪽을 기준으로 본다 */
 export function custState(data: Data, customerId: string, asOf: string): CustState {
   const list = contractsOf(data, customerId);
   const soon = data.settings.expireSoon ?? DEFAULT_EXPIRE_SOON;
-  const active = list.filter((c) => inPeriod(c, asOf));
-  if (active.length) {
-    const current = [...active].sort((a, b) => b.end.localeCompare(a.end))[0];
-    const dday = daysBetween(asOf, current.end);
-    const scope = (['hw', 'sw'] as const).filter((k) => active.some((c) => c.scope.includes(k)));
-    return { status: dday <= soon ? 'soon' : 'active', current, active, dday, scope };
+  const active = list.filter((c) => inPeriod(c, asOf) && !isPerCall(c));
+  const scope = (['hw', 'sw'] as const).filter((k) => active.some((c) => c.scope.includes(k)));
+  const out = (status: CStatus, current: Contract | null, p: Partial<CustState> = {}): CustState => ({ status, current, active, end: current?.end ?? '', dday: null, renewed: false, scope, ...p });
+  const covers = (['hw', 'sw'] as const).map((k) => coverEnd(list, k, asOf)).filter((x) => x !== null).sort((a, b) => a.end.localeCompare(b.end));
+  if (covers.length) {
+    const first = covers[0];
+    const dday = daysBetween(asOf, first.end);
+    return out(dday <= soon ? 'soon' : 'active', first.contract, { end: first.end, dday, renewed: first.renewed });
   }
-  const past = list.filter((c) => c.end < asOf).sort((a, b) => b.end.localeCompare(a.end));
-  return { status: past.length ? 'expired' : 'none', current: past[0] ?? null, active: [], dday: null, scope: [] };
+  const main = list.filter(isMain);
+  const next = main.filter((c) => c.start > asOf).sort((a, b) => a.start.localeCompare(b.start))[0];
+  if (next) return out('planned', next);
+  if (active.length) return out('warranty', active[0]);
+  const past = main.filter((c) => c.end < asOf).sort((a, b) => b.end.localeCompare(a.end))[0] ?? list.find((c) => c.auto && c.end < asOf);
+  return past ? out('expired', past) : out('none', null);
 }
 /** D-day 글 — 종료일 당일 D-0 */
 export const ddayText = (n: number | null) => (n == null ? '' : n >= 0 ? `D-${n}` : `D+${-n}`);

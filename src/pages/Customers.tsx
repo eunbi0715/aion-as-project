@@ -53,7 +53,7 @@ export function Customers() {
 }
 
 type Card = '' | 'active' | 'soon' | 'off';
-const CARD_OK: Record<Card, (s: CStatus) => boolean> = { '': () => true, active: (s) => s === 'active', soon: (s) => s === 'soon', off: (s) => s === 'expired' || s === 'none' };
+const CARD_OK: Record<Card, (s: CStatus) => boolean> = { '': () => true, active: (s) => s === 'active', soon: (s) => s === 'soon', off: (s) => s !== 'active' && s !== 'soon' };
 
 function CustomerList({ data, setData, asOf, missing }: { data: Data; setData: (d: Data | ((p: Data) => Data)) => void; asOf: string; missing: boolean }) {
   const admin = useMe().role === 'admin';
@@ -121,7 +121,7 @@ function CustomerList({ data, setData, asOf, missing }: { data: Data; setData: (
         {cardBtn('', '전체')}
         {cardBtn('active', '유지보수 중')}
         {cardBtn('soon', '만료 임박', 'warn', `종료 ${data.settings.expireSoon}일 이내`)}
-        {cardBtn('off', '만료 · 계약 없음', 'bad')}
+        {cardBtn('off', '만료 · 계약 없음', 'bad', '시작 예정 · 하자보수만 포함')}
       </div>
       <section className="card filters" data-card="cust-filter">
         <div className="form form--3">
@@ -143,7 +143,7 @@ function CustomerList({ data, setData, asOf, missing }: { data: Data; setData: (
                   <td className="l">{c.code}</td>
                   <td className="l"><a className="eq__name" href={`#/customers/${c.id}`}>{c.name}</a>{c.active === false && <Badge>사용 안 함</Badge>}<span className="eq__sub">{c.aliases.join(', ') || ' '}</span></td>
                   <td className="l"><Badge tone={CSTATUS_TONE[s.status]}>{CSTATUS_LABEL[s.status]}</Badge>{s.status === 'soon' && <span className="eq__sub">{ddayText(s.dday)}</span>}</td>
-                  <td className="l">{s.current ? `${s.current.start} ~ ${s.current.end}` : '—'}</td>
+                  <td className="l">{s.current ? `${s.current.start} ~ ${s.end}` : '—'}{s.renewed && <span className="eq__sub">갱신 계약 포함</span>}</td>
                   <td className="l"><span className="row">{s.scope.length ? s.scope.map((k) => <Badge key={k} tone="blue">{SCOPE_LABEL[k]}</Badge>) : '—'}</span></td>
                   <td>{eqs}</td>
                   <td>{open ? <button type="button" className="btn btn--ghost btn--sm" aria-label={`${c.name} 진행 중 요청 ${open}건 보기`} onClick={() => openRequests(c.name)}>{open}건</button> : '—'}</td>
@@ -182,6 +182,7 @@ function CustomerDetail({ data, setData, asOf, c }: { data: Data; setData: (d: D
   const equips = m.equips.filter((e) => e.customer === c.name);
   const hist = historyOf(data, c.name);
   const usedN = (id: string) => { const e = m.equips.find((x) => x.id === id)!; return data.tickets.filter((t) => t.customer === e.customer && splitEquip(t[e.kind]).includes(e.name)).length; };
+  const isCur = (x: Contract) => s.current?.id === x.id && s.active.some((a) => a.id === x.id);   // 시작 예정 계약은 현재 유효 계약이 아니다
   const cStatus = (x: Contract) => (inPeriod(x, asOf) ? <Badge tone="ok">유효</Badge> : x.end < asOf ? <Badge>만료</Badge> : <Badge tone="blue">예정</Badge>);
   return (
     <>
@@ -194,7 +195,7 @@ function CustomerDetail({ data, setData, asOf, c }: { data: Data; setData: (d: D
             <Badge tone={CSTATUS_TONE[s.status]}>{CSTATUS_LABEL[s.status]}</Badge>
             {s.scope.map((k) => <Badge key={k} tone="blue">{SCOPE_LABEL[k]}</Badge>)}
             {s.dday != null && <strong className={s.status === "soon" ? "due--soon" : ""} data-dday>{ddayText(s.dday)}</strong>}
-            {s.current && <span className="hint">{s.current.no} · {s.current.end} 종료</span>}
+            {s.current && <span className="hint">{s.current.no} · {s.status === 'planned' ? `${s.current.start} 시작` : `${s.end} 종료`}{s.renewed ? ' (갱신 계약 포함)' : ''}</span>}
           </span>
         </div>
         <span className="row">
@@ -244,8 +245,8 @@ function CustomerDetail({ data, setData, asOf, c }: { data: Data; setData: (d: D
               <thead><tr><th className="l">계약번호</th><th className="l">유형</th><th className="l">기간</th><th className="l">범위 · 대상</th><th className="l">지원방식</th><th className="l">상태</th><th /></tr></thead>
               <tbody>
                 {list.map((x) => (
-                  <tr key={x.id} className={s.current?.id === x.id && s.active.length ? 'is-current' : ''} data-contract={x.no}>
-                    <td className="l"><strong>{x.no}</strong>{s.current?.id === x.id && s.active.length > 0 && <span className="eq__sub">현재 유효 계약</span>}</td>
+                  <tr key={x.id} className={isCur(x) ? 'is-current' : ''} data-contract={x.no}>
+                    <td className="l"><strong>{x.no}</strong>{isCur(x) && <span className="eq__sub">현재 유효 계약</span>}</td>
                     <td className="l">{x.type}</td>
                     <td className="l">{x.start} ~ {x.end}</td>
                     <td className="l"><span className="row">{x.scope.map((k) => <Badge key={k} tone="blue">{SCOPE_LABEL[k]}</Badge>)}</span><span className="eq__sub">{x.equips.length ? x.equips.map((id) => m.equips.find((e) => e.id === id)?.name ?? '(없는 장비)').join(', ') : '범위 안 장비 전체'}</span></td>

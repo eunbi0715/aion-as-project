@@ -10,14 +10,14 @@ import type { Week } from './report';
 
 export type Expiring = { id: string; customer: string; code: string; no: string; end: string; dday: number; sales: string };
 
-/** 만료 임박 고객사(유효 계약 가운데 가장 늦은 종료일까지 남은 날 ≤ 만료 임박 기준일) — 남은 날이 적은 순 */
+/** 만료 임박 고객사(H/W · S/W 가운데 먼저 끝나는 쪽의, 갱신 계약까지 이은 종료일이 만료 임박 기준일 이내) — 남은 날이 적은 순 */
 export function expiringCustomers(data: Data, asOf: string): Expiring[] {
   const m = withContractDefaults(data.master);
   return m.customers
     .filter((c) => c.active !== false)
     .map((c) => ({ c, st: custState(data, c.id, asOf) }))
     .filter((x) => x.st.status === 'soon' && x.st.current)
-    .map(({ c, st }) => ({ id: c.id, customer: c.name, code: c.code ?? '', no: st.current!.no, end: st.current!.end, dday: st.dday ?? 0, sales: c.sales ?? '' }))
+    .map(({ c, st }) => ({ id: c.id, customer: c.name, code: c.code ?? '', no: st.current!.no, end: st.end, dday: st.dday ?? 0, sales: c.sales ?? '' }))
     .sort((a, b) => a.dday - b.dday || a.customer.localeCompare(b.customer));
 }
 
