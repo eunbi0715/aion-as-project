@@ -1,5 +1,5 @@
 // 여러 화면이 함께 쓰는 조각 — 상태 · 기한 표시, 고르는 칸, 접수 칸 묶음.
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { save } from '../lib/store';
 import { guessKind } from '../domain/master';
 import { itemLabel } from '../domain/items';
@@ -97,6 +97,14 @@ export function openTicket(id: string) {
   location.hash = '/list';
   window.scrollTo(0, 0);
 }
+
+/** 좁은 화면인가(768px 이하) — 표 대신 카드를 그릴 때 */
+export function useNarrow(): boolean {
+  const [on, setOn] = useState(() => window.matchMedia(NARROW).matches);
+  useEffect(() => { const q = window.matchMedia(NARROW); const f = () => setOn(q.matches); f(); q.addEventListener('change', f); return () => q.removeEventListener('change', f); }, []);
+  return on;
+}
+const NARROW = '(max-width: 768px)';
 
 export function Sel({ value, onChange, options, empty = '선택', label }: { value: string; onChange: (v: string) => void; options: string[]; empty?: string; label?: string }) {
   const list = value && !options.includes(value) ? [value, ...options] : options;   // 기준에 없는 옛 값도 잃지 않는다

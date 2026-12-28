@@ -21,7 +21,7 @@ import { autoFill, equipsIn, firstDomain } from '../src/domain/autofill';
 import { defaultSettings, emptyData, sampleData, shiftDays } from '../src/data/sample';
 import { DEFAULT_FAMILIES, addItem, assignCodes, changeVersion, guessFamily, itemStats, mergeCustomers, mergeImpact, nextCode, normCustomer, parseFamilies, removeItem, resolveReview, similarCustomers, splitName, updateItem, withCodes } from '../src/domain/items';
 import { snap, SNAP_ON } from './snap/snap';
-import { contractDetails, linkedFrom, prevChoices, AUTO_NO, CONTRACT_EXTRA, draftOf, addContract, addMonths, autoWarranties, blankContract, contractsOf, coverOf, custState, daysBetween, historyOf, overlapping, setSites, updateContract } from '../src/domain/contract';
+import { cardOf, judgedBy, recentTickets, removeContract, renewalDraft, sortCustomers, splitContracts, contractDetails, linkedFrom, prevChoices, AUTO_NO, CONTRACT_EXTRA, draftOf, addContract, addMonths, autoWarranties, blankContract, contractsOf, coverOf, custState, daysBetween, historyOf, overlapping, setSites, updateContract } from '../src/domain/contract';
 import { chosung, matchText } from '../src/domain/search';
 import { BULK_HEADS, BULK_LABEL, BULK_ORDER4, apply4, applyAll, dropHint, kindOfSheet, plan4, planAll, templateRows, type BulkKind, type BulkSheet } from '../src/domain/bulk4';
 import { JUDGE_COLS, byVerdict, contractWatch, expiringCustomers, expiryMessage, ledgerHeadJ, ledgerRowsJ, paidThisYear, weeklyJudgeText } from '../src/domain/notify';
@@ -2700,6 +2700,52 @@ ok('8판 계약 입력 — 계약에 지정된 사업장은 뺄 수 없다', () 
   const out = setSites(r.data, 'c3', []);
   assert.ok(!out.ok && /계약에 지정된 사업장.*가상 별관/.test(out.why));
   assert.ok(setSites(d, 'c3', []).ok);                                        // 계약이 없으면 뺄 수 있다
+});
+
+ok('8판 갱신 계약 — 이전 종료일 다음 날부터 같은 개월 수, 조건 복사, 갱신 · 이전 계약 연결', () => {
+  const k = { ...blankContract('c3', '2026-01-01', '유상 유지보수'), id: 'kr1', no: 'MA-2026-900', title: '가상 계약', swCycle: '매월' as const, parts: '별도' as const, methods: ['원격'], autoRenew: true, file: '가상.pdf', deal: '신규' as const, prev: 'kr0' };
+  const d = renewalDraft(k);
+  assert.deepEqual([d.start, d.end, d.deal, d.prev, d.file], ['2027-01-01', '2027-12-31', '갱신', 'kr1', '']);
+  assert.deepEqual([d.title, d.swCycle, d.parts, d.methods, d.autoRenew, d.type, d.scope], ['가상 계약', '매월', '별도', ['원격'], true, '유상 유지보수', k.scope]);
+  assert.ok(!('id' in d) && !('no' in d));
+  const span = (start: string, end: string) => { const r = renewalDraft({ ...k, start, end }); return [r.start, r.end]; };
+  assert.deepEqual(span('2026-03-15', '2026-09-14'), ['2026-09-15', '2027-03-14']);   // 6개월
+  assert.deepEqual(span('2024-03-01', '2026-02-28'), ['2026-03-01', '2028-02-29']);   // 24개월(윤년)
+  assert.deepEqual(span('2026-01-01', '2026-01-10'), ['2026-01-11', '2026-01-20']);   // 달로 떨어지지 않으면 같은 날 수
+});
+
+ok('8판 계약 삭제 — 판정 근거이거나 이전 계약으로 연결된 계약은 지우지 않는다', () => {
+  let d = sampleData(BASE);
+  const add = (id: string, start: string, p = {}) => { const r = addContract(d, { ...blankContract('c3', start, '유상 유지보수'), ...p }, id); assert.ok(r.ok); d = r.data; };
+  add('kd1', '2030-01-01'); add('kd2', '2031-01-01', { prev: 'kd1' });
+  const no = (x: ReturnType<typeof removeContract>) => (x.ok ? '' : x.why);
+  assert.match(no(removeContract(d, 'kd1')), /이전 계약이라 삭제할 수 없습니다/);
+  const judge = { v: 'free' as const, contract: 'kd2', no: '', end: '', dday: null, out: [], customer: '', code: '', items: [], at: BASE, why: '' };
+  const j = { ...d, tickets: d.tickets.map((t, i) => (i < 2 ? { ...t, judge } : t)) };
+  assert.equal(judgedBy(j, 'kd2'), 2);
+  assert.equal(no(removeContract(j, 'kd2')), '요청 2건의 판정 근거라 삭제할 수 없습니다');
+  const r = removeContract(d, 'kd2');
+  assert.ok(r.ok && !r.data.master.contracts.some((x) => x.id === 'kd2') && r.data.master.contracts.length === d.master.contracts.length - 1);
+});
+
+ok('8판 고객사 목록 — 상태 카드, 정렬(기본은 만료 임박이 위, 종료일 없는 곳은 늘 맨 뒤)', () => {
+  assert.deepEqual((['active', 'soon', 'planned', 'warranty', 'expired', 'none'] as const).map(cardOf), ['active', 'soon', 'planned', 'none', 'expired', 'none']);
+  const r = (name: string, status: 'active' | 'soon' | 'none', end: string, dday: number | null, open: number) => ({ c: { name }, s: { status, end, dday }, open });
+  const rows = [r('다', 'active', '2027-12-31', 300, 1), r('가', 'none', '', null, 5), r('나', 'soon', '2026-12-29', 20, 0), r('라', 'soon', '2026-12-14', 5, 1)];
+  const by = (x: Parameters<typeof sortCustomers>[1]) => sortCustomers(rows, x).map((y) => y.c.name).join('');
+  assert.equal(by(null), '라나다가');
+  assert.deepEqual([by({ key: 'name', desc: false }), by({ key: 'name', desc: true })], ['가나다라', '라다나가']);
+  assert.deepEqual([by({ key: 'end', desc: false }), by({ key: 'end', desc: true })], ['라나다가', '다나라가']);
+  assert.equal(by({ key: 'open', desc: true }), '가다라나');
+});
+
+ok('8판 고객사 상세 — 진행 중 · 예정이 위, 지난 계약은 따로, 최근 요청 10건', () => {
+  const k = (id: string, start: string, end: string) => ({ ...blankContract('c3', start, '유상 유지보수'), id, no: id, end });
+  const r = splitContracts([k('p1', '2024-01-01', '2024-12-31'), k('n2', '2028-01-01', '2028-12-31'), k('on', '2026-01-01', '2026-12-31'), k('p2', '2025-01-01', '2025-12-31'), k('n1', '2027-01-01', '2027-12-31')], BASE);
+  assert.deepEqual([r.now.map((x) => x.id), r.past.map((x) => x.id)], [['on', 'n1', 'n2'], ['p2', 'p1']]);
+  const d = sampleData(BASE);
+  const many = { ...d, tickets: Array.from({ length: 14 }, (_, i) => ({ ...d.tickets[0], id: 't' + i, no: 'AS-9-' + String(i).padStart(3, '0'), customer: '가상', date: i < 12 ? '2026-11-' + String(i + 1).padStart(2, '0') : '2026-11-12' })) };
+  assert.deepEqual(recentTickets(many, '가상').map((t) => t.id), ['t13', 't12', 't11', 't10', 't9', 't8', 't7', 't6', 't5', 't4']);
 });
 
 console.log(`시험 ${n}개 통과`);

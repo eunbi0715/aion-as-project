@@ -807,3 +807,43 @@ fieldset:disabled .btn, fieldset:disabled .input, fieldset:disabled .toggle, fie
 .eqchip.is-on { border-color: var(--ink); background: var(--surface-2); color: var(--ink); }
 .eqchip:disabled { opacity: .45; cursor: default; }
 .eqchip__code { font-size: 11px; color: var(--ter); white-space: nowrap; }
+
+/* 8판 고객사 관리 — 상태 카드 6개 · 정렬 제목 · 모바일 카드 · 계약 카드. 기존 토큰만 쓴다 */
+.stats--6 { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; }
+.stats--6 .stat { padding: 16px 18px; }
+@media (max-width: 1100px) { .stats--6 { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 720px) { .stats--6 { gap: 8px; } .stats--6 .stat { padding: 10px 12px; } .stats--6 .stat__value { font-size: 22px; } }
+.sortbtn { display: inline-flex; align-items: center; gap: 4px; border: 0; background: none; padding: 4px 0; font: inherit; color: inherit; cursor: pointer; }
+.sortbtn:hover, [aria-sort="ascending"] .sortbtn, [aria-sort="descending"] .sortbtn { color: var(--ink); }
+.sortbtn:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.sortbtn__dir { font-size: 11px; }
+.custcard { padding: 16px; }
+.custcard__top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.custcard__top > :first-child { min-width: 0; }
+.custcard__state { flex: none; text-align: right; }
+.custcard__kv { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 6px 12px; align-items: center; margin: 0; font-size: 13px; }
+.custcard__kv dt { color: var(--sub); }
+.custcard__kv dd { margin: 0; }
+.custcard__kv .btn { margin-left: -10px; }
+.ccard { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; }
+.ccard.is-current { border-color: var(--ink); }
+.ccard__head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 8px 12px; }
+.ccard__title { display: grid; gap: 4px; min-width: 0; font-size: 13px; }
+.ccard__sides { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.ccard__side { display: grid; gap: 8px; align-content: start; background: var(--surface-2); border-radius: 10px; padding: 12px 14px; font-size: 13px; }
+.ccard dd { overflow-wrap: anywhere; white-space: pre-line; }
+.ccard__autos { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; font-size: 13px; }
+.ccard__autos li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+@media (max-width: 560px) { .ccard__sides { grid-template-columns: minmax(0, 1fr); } }
+.msec { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.msec + .msec { border-top: 1px solid var(--line); padding-top: 18px; }
+.recent { list-style: none; margin: 0; padding: 0; }
+.recent__item { width: 100%; display: grid; grid-template-columns: 84px minmax(0, 1fr) 84px 104px; gap: 12px; align-items: center; justify-items: start; text-align: left; font: inherit; font-size: 13px; color: var(--ink); border: 0; border-bottom: 1px solid var(--line); background: none; padding: 11px 4px; cursor: pointer; }
+.recent li:last-child .recent__item { border-bottom: 0; }
+.recent__item:hover { background: var(--surface-2); }
+.recent__text { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 720px) { .recent__item { grid-template-columns: auto auto 1fr; gap: 6px 10px; } .recent__text { grid-column: 1 / -1; grid-row: 2; } }
+.ccard .kv { margin: 0; grid-template-columns: 96px minmax(0, 1fr); }
+[data-card="customers"] th { white-space: normal; }
+[data-card="customers"] .sortbtn { text-align: inherit; }
+.tbl--equip td.nowrap, .nobr { white-space: nowrap; }

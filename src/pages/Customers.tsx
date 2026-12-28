@@ -10,11 +10,11 @@ import { resolve } from '../domain/ledger';
 import { rename } from '../domain/master';
 import { changeVersion, itemLabel, mergeCustomers, mergeImpact, similarCustomers, withCodes } from '../domain/items';
 import { toDomains, withDomains } from '../domain/autofill';
-import { AUTO_NO, CSTATUS_LABEL, CSTATUS_TONE, SCOPE_LABEL, addContract, blankContract, contractDetails, contractsOf, coverOf, custState, customerUse, ddayText, draftOf, historyOf, inPeriod, linkedFrom, overlapping, prevChoices, setSites, siteName, updateContract, withContractDefaults, type CStatus, type ContractDraft } from '../domain/contract';
+import { AUTO_NO, CSTATUS_LABEL, CSTATUS_TONE, CUST_CARDS, SCOPE_LABEL, addContract, blankContract, cardOf, contractDetails, contractsOf, coverOf, custState, customerUse, ddayText, draftOf, historyOf, inPeriod, linkedFrom, overlapping, prevChoices, recentTickets, removeContract, removeProblem, renewalDraft, setSites, siteName, sortCustomers, splitContracts, updateContract, withContractDefaults, type ContractDraft, type CustCard, type CustSort, type CustState } from '../domain/contract';
 import { matchText } from '../domain/search';
 import { useData } from '../useData';
 import { useMe } from '../me';
-import { SaveAlert, Sel, openList } from './parts';
+import { SaveAlert, Sel, StatusBadge, VerdictBadge, openList, openTicket, useNarrow } from './parts';
 import { paidThisYear } from '../domain/notify';
 import { EquipModal, KIND_TXT, toList, type EquipEdit } from './EquipModal';
 import { BulkUpload } from './BulkUpload';
@@ -52,15 +52,22 @@ export function Customers() {
   );
 }
 
-type Card = '' | 'active' | 'soon' | 'off';
-const CARD_OK: Record<Card, (s: CStatus) => boolean> = { '': () => true, active: (s) => s === 'active', soon: (s) => s === 'soon', off: (s) => s !== 'active' && s !== 'soon' };
+type Card = '' | CustCard;
+const PAGE = 20;
+const SORTS: { id: string; label: string }[] = [
+  { id: '', label: '만료 임박 먼저' }, { id: 'name', label: '고객사명 가나다순' }, { id: 'end', label: '종료일 빠른 순' }, { id: 'end-', label: '종료일 늦은 순' }, { id: 'open-', label: '진행 중 요청 많은 순' },
+];
+const sortId = (s: CustSort) => (s ? s.key + (s.desc ? '-' : '') : '');
+const sortOf = (id: string): CustSort => (id ? { key: id.replace('-', '') as NonNullable<CustSort>['key'], desc: id.endsWith('-') } : null);
 
 function CustomerList({ data, setData, asOf, missing }: { data: Data; setData: (d: Data | ((p: Data) => Data)) => void; asOf: string; missing: boolean }) {
   const admin = useMe().role === 'admin';
   const m = withContractDefaults(data.master);
   const [q, setQ] = useState('');
-  const [card, setCard] = useState<Card>(() => { const v = load<string>('cust_card', ''); save('cust_card', ''); return (['', 'active', 'soon', 'off'].includes(v) ? v : '') as Card; });   // 대시보드에서 연 카드(한 번만)
-  const [st, setSt] = useState<'' | CStatus>('');
+  const [card, setCard] = useState<Card>(() => { const v = load<string>('cust_card', ''); save('cust_card', ''); return ((CUST_CARDS as readonly string[]).includes(v) ? v : '') as Card; });   // 대시보드에서 연 카드(한 번만)
+  const [sort, setSort] = useState<CustSort>(null);
+  const [page, setPage] = useState(0);
+  const narrow = useNarrow();
   const [scope, setScope] = useState('');
   const [sol, setSol] = useState('');
   const [sales, setSales] = useState('');
@@ -78,15 +85,59 @@ function CustomerList({ data, setData, asOf, missing }: { data: Data; setData: (
     const sols = new Set(eqs.map((e) => m.items.find((it) => it.code === e.item)?.solution).filter(Boolean) as string[]);
     const open = data.tickets.filter((t) => t.customer === c.name && t.status !== 'done').length;
     return { c, s, eqs: eqs.length, sols, open, paid: paidYear.get(c.name) ?? 0 };
-  }).sort((a, b) => Number(b.s.status === 'soon') - Number(a.s.status === 'soon') || (a.s.status === 'soon' ? (a.s.dday ?? 0) - (b.s.dday ?? 0) : 0)), [data, asOf]);   // 4단계: 만료 임박을 위로(남은 날이 적은 순), 나머지는 등록 순   // eslint-disable-line react-hooks/exhaustive-deps
+  }), [data, asOf]);   // eslint-disable-line react-hooks/exhaustive-deps
   const base = rows.filter((r) => off || r.c.active !== false);
-  const shown = base.filter((r) => CARD_OK[card](r.s.status) && (!st || r.s.status === st) && (!scope || r.s.scope.includes(scope as 'hw' | 'sw'))
-    && (!sol || r.sols.has(sol)) && (!sales || r.c.sales === sales) && matchText(q, [r.c.name, ...r.c.aliases, r.c.code ?? '']));
-  const count = (k: Card) => base.filter((r) => CARD_OK[k](r.s.status)).length;
+  const all = sortCustomers(base.filter((r) => (!card || cardOf(r.s.status) === card) && (!scope || r.s.scope.includes(scope as 'hw' | 'sw'))
+    && (!sol || r.sols.has(sol)) && (!sales || r.c.sales === sales) && matchText(q, [r.c.name, ...r.c.aliases, r.c.code ?? ''])), sort);
+  const pages = Math.max(1, Math.ceil(all.length / PAGE));
+  const at = Math.min(page, pages - 1);
+  const shown = all.slice(at * PAGE, (at + 1) * PAGE);
+  const used = [scope, sol, sales, off].filter(Boolean).length;
+  const reset = () => { setQ(''); setCard(''); setScope(''); setSol(''); setSales(''); setOff(false); setPage(0); };
+  const count = (k: Card) => base.filter((r) => !k || cardOf(r.s.status) === k).length;
+  const warrantyN = base.filter((r) => r.s.status === 'warranty').length;
   const cardBtn = (k: Card, label: string, tone?: 'warn' | 'bad', sub?: string) => (
-    <button type="button" className={'stat stat--btn' + (tone ? ' stat--' + tone : '') + (card === k ? ' is-on' : '')} aria-pressed={card === k} data-card-filter={k || 'all'} onClick={() => setCard(card === k ? '' : k)}>
+    <button type="button" className={'stat stat--btn' + (tone ? ' stat--' + tone : '') + (card === k ? ' is-on' : '')} aria-pressed={card === k} data-card-filter={k || 'all'} onClick={() => { setCard(card === k ? '' : k); setPage(0); }}>
       <span className="stat__label">{label}</span><strong className="stat__value">{count(k)}</strong>{sub && <span className="stat__sub">{sub}</span>}
     </button>
+  );
+  /** 제목 누르기 — 첫 방향(진행 중 요청은 많은 순) → 반대 → 기본 정렬 */
+  const th = (key: NonNullable<CustSort>['key'], label: string, cls = '', by = label) => {
+    const on = sort?.key === key ? sort : null;
+    const first = key === 'open';
+    const next: CustSort = !on ? { key, desc: first } : on.desc === first ? { key, desc: !first } : null;
+    return (
+      <th className={cls} aria-sort={on ? (on.desc ? 'descending' : 'ascending') : 'none'}>
+        <button type="button" className="sortbtn" title={`${by} 순으로 정렬`} onClick={() => { setSort(next); setPage(0); }}>{label}<span className="sortbtn__dir" aria-hidden="true">{on ? (on.desc ? '↓' : '↑') : '↕'}</span></button>
+      </th>
+    );
+  };
+  const state = (s: CustState) => <><Badge tone={CSTATUS_TONE[s.status]}>{CSTATUS_LABEL[s.status]}</Badge>{s.status === 'soon' && <span className="eq__sub">{ddayText(s.dday)}</span>}</>;
+  const period = (s: CustState) => <>{s.current ? <><span className="nobr">{s.current.start} ~</span> <span className="nobr">{s.current.end}</span></> : '—'}{s.renewed && <span className="eq__sub">갱신 완료 · {s.end}까지</span>}</>;
+  const names = (c: Customer, s: CustState) => <><a className="eq__name" href={`#/customers/${c.id}`}>{c.name}</a>{c.active === false && <Badge>사용 안 함</Badge>}{s.current?.title && <span className="eq__sub">{s.current.title}</span>}{c.aliases.length > 0 && <span className="eq__sub">다른 이름: {c.aliases.join(', ')}</span>}</>;
+  const openBtn = (c: Customer, open: number) => (open ? <button type="button" className="btn btn--ghost btn--sm" aria-label={`${c.name} 진행 중 요청 ${open}건 보기`} onClick={() => openRequests(c.name)}>{open}건</button> : '—');
+  const paidBtn = (c: Customer, paid: number) => (paid ? <button type="button" className="btn btn--ghost btn--sm" aria-label={`${c.name} 올해 유상 판정 ${paid}건 보기`} onClick={() => openList({ customer: c.name, paid: true, since: `${asOf.slice(0, 4)}-01-01` })}>{paid}건</button> : '—');
+  const scopes = (s: CustState) => (s.scope.length ? s.scope.map((k) => <Badge key={k} tone="blue">{SCOPE_LABEL[k]}</Badge>) : '—');
+  const none = m.customers.length ? '조건에 맞는 고객사가 없습니다.' : '등록된 고객사가 없습니다. ‘고객사 추가’로 등록합니다.';
+  const picks = (
+    <>
+      <Field label="범위"><select className="input" value={scope} aria-label="범위 필터" onChange={(e) => { setScope(e.target.value); setPage(0); }}><option value="">전체</option><option value="hw">H/W</option><option value="sw">S/W</option></select></Field>
+      <Field label="솔루션"><Sel label="솔루션 필터" value={sol} options={m.kinds} empty="전체" onChange={(v) => { setSol(v); setPage(0); }} /></Field>
+      <Field label="영업담당"><Sel label="영업담당 필터" value={sales} options={m.people.map((p) => p.name)} empty="전체" onChange={(v) => { setSales(v); setPage(0); }} /></Field>
+      <div className="field"><span className="field__label">사용 안 함</span><label className="checkline"><input type="checkbox" checked={off} onChange={(e) => { setOff(e.target.checked); setPage(0); }} />사용 안 함 고객사도 보기</label></div>
+    </>
+  );
+  const search = <Field label="검색"><input className="input" value={q} aria-label="고객사 검색" placeholder="이름 · 다른 이름 · 코드 · 초성(ㅎㅂ)" onChange={(e) => { setQ(e.target.value); setPage(0); }} /></Field>;
+  const resetBtn = <button type="button" className="btn" data-reset disabled={!used && !q && !card} onClick={reset}>초기화</button>;
+  const pager = all.length > PAGE && (
+    <div className="pager" role="group" aria-label="쪽 넘기기">
+      <span className="hint">{at * PAGE + 1}-{Math.min(all.length, (at + 1) * PAGE)} / {all.length}곳 · 한 페이지 {PAGE}곳</span>
+      <span className="row">
+        <button type="button" className="btn btn--sm" disabled={at === 0} onClick={() => setPage(at - 1)}>이전</button>
+        {Array.from({ length: pages }, (_, i) => i).filter((i) => Math.abs(i - at) <= 2).map((i) => <button key={i} type="button" className={'btn btn--sm pager__num' + (i === at ? ' is-on' : '')} aria-current={i === at ? 'page' : undefined} aria-label={`${i + 1}쪽`} onClick={() => setPage(i)}>{i + 1}</button>)}
+        <button type="button" className="btn btn--sm" disabled={at >= pages - 1} onClick={() => setPage(at + 1)}>다음</button>
+      </span>
+    </div>
   );
   return (
     <>
@@ -106,7 +157,7 @@ function CustomerList({ data, setData, asOf, missing }: { data: Data; setData: (
               <tbody>
                 {reqs.map((r) => (
                   <tr key={r.id} data-cust-req={r.name}>
-                    <td className="l"><strong>{r.name}</strong>{similarCustomers(r.name, m.customers).length > 0 && <span className="hint"> · 비슷한 고객사: {similarCustomers(r.name, m.customers).join(', ')}</span>}</td>
+                    <td className="l"><strong>{r.name}</strong>{similarCustomers(r.name, m.customers).length > 0 && <span className="hint"> · 비슷한 고객사: {similarCustomers(r.name, m.customers).map((x) => x.name).join(', ')}</span>}</td>
                     <td className="l wrapcell">{r.memo || '-'}</td>
                     <td className="l nowrap">{r.at} · {r.by || '-'}</td>
                     <td className="l">{admin ? <span className="row"><button type="button" className="btn btn--sm btn--pri" onClick={() => setReqAdd({ id: r.id, name: r.name })}>등록</button><ConfirmButton className="btn btn--sm" label="처리 완료" confirm="다시 누르면 닫습니다" onConfirm={() => doneReq(r.id, '처리 완료')} /></span> : <Badge tone="warn">대기</Badge>}</td>
@@ -117,44 +168,80 @@ function CustomerList({ data, setData, asOf, missing }: { data: Data; setData: (
           </div>
         </section>
       )}
-      <div className="stats" data-card="cust-stats">
+      <div className="stats stats--6" data-card="cust-stats">
         {cardBtn('', '전체')}
         {cardBtn('active', '유지보수 중')}
         {cardBtn('soon', '만료 임박', 'warn', `종료 ${data.settings.expireSoon}일 이내`)}
-        {cardBtn('off', '만료 · 계약 없음', 'bad', '시작 예정 · 하자보수만 포함')}
+        {cardBtn('planned', '시작 예정')}
+        {cardBtn('expired', '만료', 'bad')}
+        {cardBtn('none', '계약 없음', undefined, warrantyN ? `하자보수만 ${warrantyN}곳 포함` : undefined)}
       </div>
       <section className="card filters" data-card="cust-filter">
-        <div className="form form--3">
-          <Field label="검색"><input className="input" value={q} aria-label="고객사 검색" placeholder="이름 · 다른 이름 · 코드 · 초성(ㅎㅂ)" onChange={(e) => setQ(e.target.value)} /></Field>
-          <Field label="계약 상태"><select className="input" value={st} aria-label="계약 상태 필터" onChange={(e) => setSt(e.target.value as '' | CStatus)}><option value="">전체</option>{(Object.keys(CSTATUS_LABEL) as CStatus[]).map((k) => <option key={k} value={k}>{CSTATUS_LABEL[k]}</option>)}</select></Field>
-          <Field label="범위"><select className="input" value={scope} aria-label="범위 필터" onChange={(e) => setScope(e.target.value)}><option value="">전체</option><option value="hw">H/W</option><option value="sw">S/W</option></select></Field>
-          <Field label="솔루션"><Sel label="솔루션 필터" value={sol} options={m.kinds} empty="전체" onChange={setSol} /></Field>
-          <Field label="영업담당"><Sel label="영업담당 필터" value={sales} options={m.people.map((p) => p.name)} empty="전체" onChange={setSales} /></Field>
-          <div className="field"><span className="field__label">사용 안 함</span><label className="checkline"><input type="checkbox" checked={off} onChange={(e) => setOff(e.target.checked)} />사용 안 함 고객사도 보기</label></div>
-        </div>
+        {narrow ? (
+          <>
+            {search}
+            <details className="refine">
+              <summary>필터 · 정렬 {used > 0 && <span className="hint">{used}개 적용</span>}</summary>
+              <div className="refine__body">
+                <div className="form form--3">
+                  <Field label="정렬"><select className="input" value={sortId(sort)} aria-label="정렬" onChange={(e) => { setSort(sortOf(e.target.value)); setPage(0); }}>{SORTS.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}{!SORTS.some((x) => x.id === sortId(sort)) && <option value={sortId(sort)}>사용자 지정</option>}</select></Field>
+                  {picks}
+                </div>
+                <div className="row">{resetBtn}</div>
+              </div>
+            </details>
+          </>
+        ) : (
+          <div className="form form--3">
+            {search}{picks}
+            <div className="field"><span className="field__label">&nbsp;</span><span>{resetBtn}</span></div>
+          </div>
+        )}
       </section>
-      <section className="card" data-card="customers">
-        <div className="tablewrap">
-          <table className="tbl tbl--equip">
-            <thead><tr><th className="l">코드</th><th className="l">고객사명</th><th className="l">계약 상태</th><th className="l">유지보수 기간</th><th className="l">범위</th><th>설치장비</th><th>진행 중 요청</th><th title={`${asOf.slice(0, 4)}년 접수 가운데 유상 판정 건`}>연간 유상 전환</th></tr></thead>
-            <tbody>
-              {shown.map(({ c, s, eqs, open, paid }) => (
-                <tr key={c.id} data-cust={c.code}>
-                  <td className="l">{c.code}</td>
-                  <td className="l"><a className="eq__name" href={`#/customers/${c.id}`}>{c.name}</a>{c.active === false && <Badge>사용 안 함</Badge>}<span className="eq__sub">{c.aliases.join(', ') || ' '}</span></td>
-                  <td className="l"><Badge tone={CSTATUS_TONE[s.status]}>{CSTATUS_LABEL[s.status]}</Badge>{s.status === 'soon' && <span className="eq__sub">{ddayText(s.dday)}</span>}</td>
-                  <td className="l">{s.current ? `${s.current.start} ~ ${s.end}` : '—'}{s.renewed && <span className="eq__sub">갱신 계약 포함</span>}</td>
-                  <td className="l"><span className="row">{s.scope.length ? s.scope.map((k) => <Badge key={k} tone="blue">{SCOPE_LABEL[k]}</Badge>) : '—'}</span></td>
-                  <td>{eqs}</td>
-                  <td>{open ? <button type="button" className="btn btn--ghost btn--sm" aria-label={`${c.name} 진행 중 요청 ${open}건 보기`} onClick={() => openRequests(c.name)}>{open}건</button> : '—'}</td>
-                  <td data-paid-year>{paid ? <button type="button" className="btn btn--ghost btn--sm" aria-label={`${c.name} 올해 유상 판정 ${paid}건 보기`} onClick={() => openList({ customer: c.name, paid: true, since: `${asOf.slice(0, 4)}-01-01` })}>{paid}건</button> : '—'}</td>
-                </tr>
-              ))}
-              {shown.length === 0 && <tr><td colSpan={8} className="l hint">{m.customers.length ? '조건에 맞는 고객사가 없습니다.' : '등록된 고객사가 없습니다. ‘고객사 추가’로 등록합니다.'}</td></tr>}
-            </tbody>
-          </table>
+      {narrow ? (
+        <div className="stack" data-card="customers">
+          {shown.map(({ c, s, eqs, open, paid }) => (
+            <article key={c.id} className="card custcard" data-cust={c.code}>
+              <div className="custcard__top"><div>{names(c, s)}</div><div className="custcard__state">{state(s)}</div></div>
+              <dl className="custcard__kv">
+                <dt>기간</dt><dd>{period(s)}</dd>
+                <dt>범위</dt><dd className="row">{scopes(s)}</dd>
+                <dt>영업담당</dt><dd>{c.sales || '—'}</dd>
+                <dt>설치장비</dt><dd>{eqs}</dd>
+                <dt>진행 중 요청</dt><dd>{openBtn(c, open)}</dd>
+                <dt>연간 유상 전환</dt><dd data-paid-year>{paidBtn(c, paid)}</dd>
+              </dl>
+            </article>
+          ))}
+          {shown.length === 0 && <section className="card"><p className="hint">{none}</p></section>}
+          {pager}
         </div>
-      </section>
+      ) : (
+        <section className="card" data-card="customers">
+          <div className="tablewrap">
+            <table className="tbl tbl--equip">
+              <thead><tr><th className="l">코드</th>{th('name', '고객사명', 'l')}<th className="l">계약 상태</th>{th('end', '유지보수 기간', 'l', '종료일')}<th className="l">범위</th><th className="l">영업담당</th><th>설치장비</th>{th('open', '진행 중 요청')}<th title={`${asOf.slice(0, 4)}년 접수 가운데 유상 판정 건`}>연간 유상 전환</th></tr></thead>
+              <tbody>
+                {shown.map(({ c, s, eqs, open, paid }) => (
+                  <tr key={c.id} data-cust={c.code}>
+                    <td className="l nowrap">{c.code}</td>
+                    <td className="l">{names(c, s)}</td>
+                    <td className="l">{state(s)}</td>
+                    <td className="l">{period(s)}</td>
+                    <td className="l"><span className="row">{scopes(s)}</span></td>
+                    <td className="l nowrap">{c.sales || '—'}</td>
+                    <td>{eqs}</td>
+                    <td>{openBtn(c, open)}</td>
+                    <td data-paid-year>{paidBtn(c, paid)}</td>
+                  </tr>
+                ))}
+                {shown.length === 0 && <tr><td colSpan={9} className="l hint">{none}</td></tr>}
+              </tbody>
+            </table>
+          </div>
+          {pager}
+        </section>
+      )}
       {reqAdd && <CustomerModal data={data} initName={reqAdd.name} onClose={() => setReqAdd(null)} apply={(d, newId) => { setData({ ...d, master: { ...d.master, custReqs: (d.master.custReqs ?? []).map((r) => (r.id === reqAdd.id ? { ...r, done: `${today()} 등록` } : r)) } }); if (newId) location.hash = `/customers/${newId}`; }} />}
       {add && <CustomerModal data={data} onClose={() => setAdd(false)} apply={(d, newId) => { setData(d); if (newId) location.hash = `/customers/${newId}`; }} />}
       {merge && <MergeModal data={data} onClose={() => setMerge(false)} apply={(d) => setData(d)} />}
@@ -173,7 +260,7 @@ function CustomerDetail({ data, setData, asOf, c }: { data: Data; setData: (d: D
   const [tab, setTab] = useState<DTab>('info');
   const [edit, setEdit] = useState(false);
   const [sites, setSitesOpen] = useState(false);
-  const [ct, setCt] = useState<{ id?: string } | null>(null);
+  const [ct, setCt] = useState<{ id?: string; from?: string } | null>(null);
   const [eq, setEq] = useState<EquipEdit | null>(null);
   const [ver, setVer] = useState<string | null>(null);
   const [note, setNote] = useState('');
@@ -183,7 +270,16 @@ function CustomerDetail({ data, setData, asOf, c }: { data: Data; setData: (d: D
   const hist = historyOf(data, c.name);
   const usedN = (id: string) => { const e = m.equips.find((x) => x.id === id)!; return data.tickets.filter((t) => t.customer === e.customer && splitEquip(t[e.kind]).includes(e.name)).length; };
   const isCur = (x: Contract) => s.current?.id === x.id && s.active.some((a) => a.id === x.id);   // 시작 예정 계약은 현재 유효 계약이 아니다
-  const cStatus = (x: Contract) => (inPeriod(x, asOf) ? <Badge tone="ok">유효</Badge> : x.end < asOf ? <Badge>만료</Badge> : <Badge tone="blue">예정</Badge>);
+  const own = splitContracts(list.filter((x) => !x.auto), asOf);
+  const auto = splitContracts(list.filter((x) => x.auto), asOf);
+  const cards = (l: Contract[]) => l.map((x) => <ContractCard key={x.id} m={m} x={x} asOf={asOf} current={isCur(x)} admin={admin} onEdit={() => setCt({ id: x.id })} onRenew={() => setCt({ from: x.id })} />);
+  const autos = (l: Contract[]) => (
+    <section className="ccard" data-contract={AUTO_NO}>
+      <div className="ccard__head"><h4>{AUTO_NO} {l.length}건</h4><span className="hint">설치일 + 무상보증 개월</span></div>
+      <ul className="ccard__autos">{l.map((x) => <li key={x.id}><Badge tone={CONTRACT_STATE(x, asOf).tone}>{CONTRACT_STATE(x, asOf).label}</Badge><span>{m.equips.find((e) => e.id === x.equips[0])?.name}</span><span className="hint">{x.start} ~ {x.end}</span></li>)}</ul>
+    </section>
+  );
+  const recent = recentTickets(data, c.name);
   return (
     <>
       <a className="more-link no-print" href="#/customers"><ArrowLeft size={14} strokeWidth={1.7} aria-hidden="true" /> 고객사 목록</a>
@@ -221,8 +317,8 @@ function CustomerDetail({ data, setData, asOf, c }: { data: Data; setData: (d: D
               <dt>메일 도메인</dt><dd>{c.domains?.join(', ') || '—'}</dd>
               <dt>사업자번호</dt><dd>{c.bizNo || '—'}</dd>
               <dt>영업담당</dt><dd>{c.sales || '—'}</dd>
-              <dt>고객 창구</dt><dd>{[c.contactDept, c.contactTitle].filter(Boolean).join(' · ') || '—'}</dd>
               <dt>계약 창구</dt><dd>{[c.dealDept, c.dealTitle].filter(Boolean).join(' · ') || '—'}</dd>
+              <dt>실무 창구</dt><dd>{[c.contactDept, c.contactTitle].filter(Boolean).join(' · ') || '—'}</dd>
               <dt>메모</dt><dd>{c.memo || '—'}</dd>
               <dt>사용여부</dt><dd>{c.active === false ? '사용 안 함' : '사용'}</dd>
             </dl>
@@ -241,28 +337,15 @@ function CustomerDetail({ data, setData, asOf, c }: { data: Data; setData: (d: D
       {tab === 'contracts' && (
         <section className="card" data-card="cust-contracts">
           <div className="card__head"><h3>유지보수 계약</h3>{admin && <button type="button" className="btn btn--pri" onClick={() => setCt({})}><SquarePlus size={16} strokeWidth={1.7} aria-hidden="true" />계약 추가</button>}</div>
-          <div className="tablewrap">
-            <table className="tbl">
-              <thead><tr><th className="l">계약번호</th><th className="l">유형</th><th className="l">기간</th><th className="l">범위 · 대상</th><th className="l">지원방식</th><th className="l">상태</th><th /></tr></thead>
-              <tbody>
-                {list.map((x) => { const more = contractDetails(m, x); return (
-                  <Fragment key={x.id}>
-                  <tr className={isCur(x) ? 'is-current' : ''} data-contract={x.no}>
-                    <td className="l"><strong>{x.no}</strong>{x.title && <span className="eq__sub">{x.title}</span>}{isCur(x) && <span className="eq__sub">현재 유효 계약</span>}</td>
-                    <td className="l">{x.type}</td>
-                    <td className="l">{x.start} ~ {x.end}</td>
-                    <td className="l"><span className="row">{x.scope.map((k) => <Badge key={k} tone="blue">{SCOPE_LABEL[k]}</Badge>)}</span><span className="eq__sub">{x.equips.length ? x.equips.map((id) => m.equips.find((e) => e.id === id)?.name ?? '(없는 장비)').join(', ') : '범위 안 장비 전체'}</span></td>
-                    <td className="l">{x.methods.join(' · ') || '—'}<span className="eq__sub">{[x.visits, x.consumables ? '소모품 포함' : '', x.autoRenew ? '자동갱신' : ''].filter(Boolean).join(' · ') || ' '}</span></td>
-                    <td className="l">{cStatus(x)}</td>
-                    <td>{admin && !x.auto && <button type="button" className="btn btn--ghost btn--sm" aria-label={`${x.no} 편집`} onClick={() => setCt({ id: x.id })}>편집</button>}</td>
-                  </tr>
-                  {more.length > 0 && <tr data-contract-more={x.no}><td colSpan={7} className="l wrapcell"><details><summary>계약 내용 {more.length}항목</summary><dl className="kv">{more.map(([k, v]) => <Fragment key={k}><dt>{k}</dt><dd>{v}</dd></Fragment>)}</dl></details></td></tr>}
-                  </Fragment>
-                ); })}
-                {list.length === 0 && <tr><td colSpan={7} className="l hint">등록된 계약이 없습니다.</td></tr>}
-              </tbody>
-            </table>
-          </div>
+          {cards(own.now)}
+          {auto.now.length > 0 && autos(auto.now)}
+          {!own.now.length && !auto.now.length && <p className="hint">{list.length ? '진행 중이거나 예정된 계약이 없습니다.' : '등록된 계약이 없습니다.'}</p>}
+          {own.past.length + auto.past.length > 0 && (
+            <details className="more" data-past-contracts>
+              <summary>지난 계약 {own.past.length + auto.past.length}건</summary>
+              <div className="more__body">{cards(own.past)}{auto.past.length > 0 && autos(auto.past)}</div>
+            </details>
+          )}
           <p className="infoline">{AUTO_NO}은 설치일과 품목의 무상보증 개월로 계산합니다. 종료일은 시작일부터 보증 개월이 지난 날의 전날입니다. 기간은 시작일 · 종료일을 모두 포함합니다.</p>
         </section>
       )}
@@ -301,25 +384,80 @@ function CustomerDetail({ data, setData, asOf, c }: { data: Data; setData: (d: D
       )}
 
       {tab === 'history' && (
+        <>
+        <section className="card" data-card="cust-recent">
+          <div className="card__head"><h3>최근 요청 <span className="count">{recent.length}</span></h3><button type="button" className="btn btn--ghost btn--sm" onClick={() => openRequests(c.name, '')}>요청 관리에서 전체 보기</button></div>
+          {recent.length ? (
+            <ul className="recent">{recent.map((t) => (
+              <li key={t.id}><button type="button" className="recent__item" data-recent={t.no} onClick={() => openTicket(t.id)}>
+                <span className="hint">{t.date}</span><span className="recent__text">{t.content}</span><StatusBadge s={t.status} /><VerdictBadge v={t.judge?.v} />
+              </button></li>
+            ))}</ul>
+          ) : <p className="hint">접수한 요청이 없습니다.</p>}
+        </section>
         <div className="grid grid--2">
           <section className="card" data-card="cust-years">
             <div className="card__head"><h3>연간 요청 건수</h3>{hist.open > 0 && <button type="button" className="btn btn--sm" onClick={() => openRequests(c.name)}>진행 중 {hist.open}건 보기</button>}</div>
             {hist.years.length ? <table className="tbl"><thead><tr><th className="l">연도</th><th>접수</th></tr></thead><tbody>{hist.years.map((y) => <tr key={y.year}><td className="l">{y.year}년</td><td>{y.n}건</td></tr>)}</tbody></table> : <p className="hint">접수한 요청이 없습니다.</p>}
-            <button type="button" className="btn btn--ghost btn--sm" onClick={() => openRequests(c.name, '')}>요청 관리에서 전체 보기</button>
           </section>
           <section className="card" data-card="cust-top">
             <div className="card__head"><h3>많이 발생한 장비 Top 3</h3></div>
             {hist.top.length ? <table className="tbl"><thead><tr><th>순위</th><th className="l">장비</th><th>요청</th></tr></thead><tbody>{hist.top.map((x, i) => <tr key={x.name}><td>{i + 1}</td><td className="l">{x.name}</td><td>{x.n}건</td></tr>)}</tbody></table> : <p className="hint">장비가 입력된 요청이 없습니다.</p>}
           </section>
         </div>
+        </>
       )}
 
       {edit && <CustomerModal data={data} cur={c} onClose={() => setEdit(false)} apply={(d) => setData(d)} />}
       {sites && <SiteModal data={data} c={c} onClose={() => setSitesOpen(false)} apply={setData} />}
-      {ct && <ContractModal data={data} c={c} id={ct.id} asOf={asOf} onClose={() => setCt(null)} apply={setData} />}
+      {ct && <ContractModal data={data} c={c} id={ct.id} from={ct.from} asOf={asOf} onClose={() => setCt(null)} apply={setData} />}
       {eq && <EquipModal key={eq.mode === 'edit' ? eq.id : 'add'} data={data} edit={eq} defCustomer={c.name} onClose={() => setEq(null)} apply={(d, warn) => { setData(withCodes(d)); setNote(warn); }} />}
       {ver && <VersionModal data={data} id={ver} onClose={() => setVer(null)} apply={setData} />}
     </>
+  );
+}
+
+const CONTRACT_STATE = (x: Contract, asOf: string): { label: string; tone: 'ok' | 'mute' | 'blue' } => (inPeriod(x, asOf) ? { label: '유효', tone: 'ok' } : x.end < asOf ? { label: '만료', tone: 'mute' } : { label: '예정', tone: 'blue' });
+
+/** 계약 한 건 — 머리(계약명 · 번호 · 상태 · 구분 · 기간), S/W · H/W 점검, 비용, 접어 둔 과업 · 비고 */
+function ContractCard({ m, x, asOf, current, admin, onEdit, onRenew }: { m: ReturnType<typeof withContractDefaults>; x: Contract; asOf: string; current: boolean; admin: boolean; onEdit: () => void; onRenew: () => void }) {
+  const st = CONTRACT_STATE(x, asOf);
+  const v = new Map(contractDetails(m, x));
+  const next = linkedFrom(m, x.id);
+  const side = (k: 'sw' | 'hw') => {
+    const on = x.scope.includes(k);
+    const targets = x.equips.map((id) => m.equips.find((e) => e.id === id)).filter((e) => e?.kind === k).map((e) => e!.name);
+    return (
+      <div className="ccard__side" data-side={k}>
+        <strong>{SCOPE_LABEL[k]}</strong>
+        {on ? (
+          <dl className="kv">
+            <dt>점검 주기</dt><dd>{(k === 'sw' ? x.swCycle : x.hwCycle) || '—'}</dd>
+            <dt>점검 방식</dt><dd>{(k === 'sw' ? x.swWay : x.hwWay) || '—'}</dd>
+            <dt>대상 장비</dt><dd>{x.equips.length ? targets.join(', ') || '—' : '전체'}</dd>
+          </dl>
+        ) : <span className="hint">계약 범위에 없습니다</span>}
+      </div>
+    );
+  };
+  const rows = (keys: [string, string | undefined][]) => <dl className="kv">{keys.map(([k, t]) => <Fragment key={k}><dt>{k}</dt><dd>{t || '—'}</dd></Fragment>)}</dl>;
+  const fold = ([['과업 범위', x.tasks], ['청구 방식', x.billing], ['계약 상대', x.party], ['비고', x.note], ['첨부 파일명', x.file]] as [string, string | undefined][]).filter(([, t]) => t);
+  const lost = x.equips.filter((id) => !m.equips.some((e) => e.id === id)).length;
+  return (
+    <article className={'ccard' + (current ? ' is-current' : '')} data-contract={x.no}>
+      <div className="ccard__head">
+        <div className="ccard__title">
+          <h4>{x.title || x.type}</h4>
+          <span className="row"><span className="hint">{x.no}</span><Badge tone={st.tone}>{st.label}</Badge>{x.deal && <Badge tone="blue">{x.deal}</Badge>}{current && <span className="hint">현재 유효 계약</span>}</span>
+          <span>{x.start} ~ {x.end}</span>
+        </div>
+        {admin && <span className="row"><button type="button" className="btn btn--sm" aria-label={`${x.no} 갱신 계약 추가`} onClick={onRenew}>갱신 계약 추가</button><button type="button" className="btn btn--ghost btn--sm" aria-label={`${x.no} 편집`} onClick={onEdit}>편집</button></span>}
+      </div>
+      <p className="hint">{[x.type, v.get('사업장') ? `사업장 ${v.get('사업장')}` : '', x.consumables ? '소모품 포함' : '', x.autoRenew ? '자동갱신' : '', v.get('이전 계약') ? `이전 계약 ${v.get('이전 계약')}` : '', next.length ? `갱신 계약 ${next.map((n) => n.no).join(', ')}` : '', lost ? `없는 장비 ${lost}개` : ''].filter(Boolean).join(' · ')}</p>
+      <div className="ccard__sides">{side('sw')}{side('hw')}</div>
+      {rows([['지원방식', [x.methods.join(' · '), x.visits].filter(Boolean).join(' / ')], ['부품비', x.parts], ['무상 지원 한도', x.freeLimit], ['장애 대응', x.response], ['별도 청구 항목', x.paidItems]])}
+      {fold.length > 0 && <details className="refine"><summary>{fold.map(([k]) => k).join(' · ')}</summary><div className="refine__body">{rows(fold)}</div></details>}
+    </article>
   );
 }
 
@@ -362,10 +500,10 @@ function CustomerModal({ data, cur, initName, onClose, apply }: { data: Data; cu
         <Field label="다른 이름" hint="쉼표로 구분합니다"><input className="input" value={f.aliases} aria-label="다른 이름" onChange={set('aliases')} /></Field>
         <Field label="사업자번호"><input className="input" value={f.bizNo} aria-label="사업자번호" placeholder="000-00-00000" onChange={set('bizNo')} /></Field>
         <Field label="영업담당"><Sel label="영업담당" value={f.sales} options={m.people.filter((p) => p.active !== false).map((p) => p.name)} onChange={(v) => setF({ ...f, sales: v })} /></Field>
-        <Field label="고객 창구 부서"><input className="input" value={f.contactDept} aria-label="고객 창구 부서" onChange={set('contactDept')} /></Field>
-        <Field label="고객 창구 직함"><input className="input" value={f.contactTitle} aria-label="고객 창구 직함" onChange={set('contactTitle')} /></Field>
         <Field label="계약 창구 부서" hint="계약 · 청구를 맡는 부서입니다"><input className="input" value={f.dealDept} aria-label="계약 창구 부서" onChange={set('dealDept')} /></Field>
         <Field label="계약 창구 직함"><input className="input" value={f.dealTitle} aria-label="계약 창구 직함" onChange={set('dealTitle')} /></Field>
+        <Field label="실무 창구 부서" hint="일괄 등록 양식의 ‘고객 창구’입니다"><input className="input" value={f.contactDept} aria-label="실무 창구 부서" onChange={set('contactDept')} /></Field>
+        <Field label="실무 창구 직함"><input className="input" value={f.contactTitle} aria-label="실무 창구 직함" onChange={set('contactTitle')} /></Field>
         <Field label="메일 도메인" hint="쉼표로 구분합니다. 자동 입력에서 고객사를 찾는 데 씁니다"><input className="input" value={f.domains} aria-label="메일 도메인" onChange={set('domains')} /></Field>
         {cur && <div className="field"><span className="field__label">사용여부</span><Toggle checked={f.active} label={f.active ? '사용' : '사용 안 함 — 접수 목록에서 숨깁니다'} onChange={(v) => setF({ ...f, active: v })} /></div>}
       </div>
@@ -403,15 +541,16 @@ function SiteModal({ data, c, onClose, apply }: { data: Data; c: Customer; onClo
 }
 
 /** 계약 추가 · 편집 — 같은 고객사에서 기간이 겹치면 알린다(막지는 않는다) */
-function ContractModal({ data, c, id, asOf, onClose, apply }: { data: Data; c: Customer; id?: string; asOf: string; onClose: () => void; apply: (d: Data) => void }) {
+function ContractModal({ data, c, id, from, asOf, onClose, apply }: { data: Data; c: Customer; id?: string; from?: string; asOf: string; onClose: () => void; apply: (d: Data) => void }) {
   const m = withContractDefaults(data.master);
   const cur = id ? m.contracts.find((x) => x.id === id) : undefined;
-  const init: ContractDraft = cur ? draftOf(cur) : blankContract(c.id, asOf, m.contractTypes[1] ?? m.contractTypes[0] ?? '');
+  const old = from ? m.contracts.find((x) => x.id === from) : undefined;   // 갱신 계약 추가 — 이 계약의 조건을 복사한다
+  const init: ContractDraft = cur ? draftOf(cur) : old ? renewalDraft(old) : blankContract(c.id, asOf, m.contractTypes[1] ?? m.contractTypes[0] ?? '');
   const [f, setF] = useState<ContractDraft>(init);
   const [err, setErr] = useState('');
   const eqs = m.equips.filter((e) => e.customer === c.name && f.scope.includes(e.kind));
   const over = f.start && f.end ? overlapping(m, f, cur?.id) : [];
-  const next = cur ? linkedFrom(m, cur.id) : [];
+  const noDel = cur ? removeProblem(data, cur.id) : '';
   const prevs = prevChoices(m, f, cur?.id);
   const gone = f.prev && !prevs.some((x) => x.id === f.prev) ? m.contracts.find((x) => x.id === f.prev) : undefined;   // 고를 수 없게 된 연결도 잃지 않고 보여 준다
   const sites = c.sites ?? [];
@@ -431,12 +570,14 @@ function ContractModal({ data, c, id, asOf, onClose, apply }: { data: Data; c: C
     apply(r.data); onClose();
   };
   return (
-    <Modal open wide onClose={onClose} dirty={JSON.stringify(f) !== JSON.stringify(init)} title={cur ? `계약 편집 · ${cur.no}` : '계약 추가'} lead={cur ? `${c.name} · 계약번호는 바꿀 수 없습니다.` : `${c.name} · 계약번호(MA-시작 연도-순번)는 저장할 때 붙습니다.`}
+    <Modal open wide onClose={onClose} dirty={JSON.stringify(f) !== JSON.stringify(init)} title={cur ? `계약 편집 · ${cur.no}` : old ? '갱신 계약 추가' : '계약 추가'} lead={old ? `${c.name} · ${old.no}의 조건을 복사했습니다. 기간과 계약명을 확인한 뒤 추가합니다.` : cur ? `${c.name} · 계약번호는 바꿀 수 없습니다.` : `${c.name} · 계약번호(MA-시작 연도-순번)는 저장할 때 붙습니다.`}
       footer={<>
-        {cur && next.length > 0 ? <span className="hint">{next.map((x) => x.no).join(', ')}의 이전 계약이라 삭제할 수 없습니다. 그 계약에서 연결을 먼저 해제합니다</span>
-          : cur ? <ConfirmButton className="btn btn--ghost btn--del" label="삭제" confirm="다시 누르면 삭제" onConfirm={() => { apply({ ...data, master: { ...m, contracts: m.contracts.filter((x) => x.id !== cur.id) } }); onClose(); }} /> : <span />}
+        {noDel ? <span className="hint" data-no-delete>{noDel}</span>
+          : cur ? <ConfirmButton className="btn btn--ghost btn--del" label="삭제" confirm="다시 누르면 삭제" onConfirm={() => { const r = removeContract(data, cur.id); if (!r.ok) { setErr(r.why); return; } apply(r.data); onClose(); }} /> : <span />}
         <span className="row"><button type="button" className="btn" onClick={onClose}>취소</button><button type="button" className="btn btn--pri" onClick={save}>{cur ? '저장' : '추가'}</button></span>
       </>}>
+      <section className="msec" data-msec="base">
+        <h4>기본</h4>
       <div className="form form--2">
         {text('title', '계약명', '예: 2026년 유지보수')}
         {text('party', '계약 상대', '고객사와 계약 당사자가 다를 때 회사명')}
@@ -463,7 +604,9 @@ function ContractModal({ data, c, id, asOf, onClose, apply }: { data: Data; c: C
       </div>
       <div className="form form--2">
         <div className="field"><span className="field__label">범위 *</span><span className="row">{(['hw', 'sw'] as const).map((k) => <label key={k} className="checkline"><input type="checkbox" checked={f.scope.includes(k)} onChange={(e) => set({ scope: tog(f.scope, k, e.target.checked) })} />{SCOPE_LABEL[k]}</label>)}</span></div>
-        <div className="field"><span className="field__label">지원방식</span><span className="row">{m.methods.map((x) => <label key={x} className="checkline"><input type="checkbox" checked={f.methods.includes(x)} onChange={(e) => set({ methods: tog(f.methods, x, e.target.checked) })} />{x}</label>)}</span></div>
+        <div className="field"><span className="field__label">자동갱신</span>
+          <label className="checkline"><input type="checkbox" checked={f.autoRenew} onChange={(e) => set({ autoRenew: e.target.checked })} />자동갱신 계약</label>
+        </div>
       </div>
       <div className="field" data-contract-equips>
         <span className="field__label">대상 설치장비</span>
@@ -471,31 +614,41 @@ function ContractModal({ data, c, id, asOf, onClose, apply }: { data: Data; c: C
         {f.equips.length > 0 && <span className="row">{eqs.map((e) => <label key={e.id} className="checkline"><input type="checkbox" checked={f.equips.includes(e.id)} onChange={(ev) => set({ equips: tog(f.equips, e.id, ev.target.checked) })} />{e.name}</label>)}</span>}
         {!eqs.length && <span className="hint">범위에 맞는 설치장비가 없습니다.</span>}
       </div>
-      <div className="form form--2" data-contract-checks>
-        {([['sw', 'swCycle', 'swWay'], ['hw', 'hwCycle', 'hwWay']] as const).filter(([k, a, b]) => f.scope.includes(k) || f[a] || f[b]).map(([k, a, b]) => (
+      <Field label="첨부 파일명" hint="파일은 올리지 않고 이름만 적어 둡니다"><input className="input" value={f.file} aria-label="첨부 파일명" onChange={(e) => set({ file: e.target.value })} /></Field>
+      </section>
+      <section className="msec" data-msec="check">
+        <h4>점검 · 지원</h4>
+      <div className="form form--2">
+        {([['sw', 'swCycle', 'swWay'], ['hw', 'hwCycle', 'hwWay']] as const).filter(([k]) => f.scope.includes(k)).map(([k, a, b]) => (
           <Fragment key={k}>
             <Field label={`${SCOPE_LABEL[k]} 점검 주기`}><Sel label={`${SCOPE_LABEL[k]} 점검 주기`} value={f[a] ?? ''} options={[...CYCLES]} empty="선택 안 함" onChange={(v) => set({ [a]: v })} /></Field>
             <Field label={`${SCOPE_LABEL[k]} 점검 방식`}><Sel label={`${SCOPE_LABEL[k]} 점검 방식`} value={f[b] ?? ''} options={m.methods} empty="선택 안 함" onChange={(v) => set({ [b]: v })} /></Field>
           </Fragment>
         ))}
+        <div className="field"><span className="field__label">지원방식</span><span className="row">{m.methods.map((x) => <label key={x} className="checkline"><input type="checkbox" checked={f.methods.includes(x)} onChange={(e) => set({ methods: tog(f.methods, x, e.target.checked) })} />{x}</label>)}</span></div>
+        <Field label="포함 횟수 메모"><input className="input" value={f.visits} aria-label="포함 횟수 메모" placeholder="예: 분기 1회 정기 점검" onChange={(e) => set({ visits: e.target.value })} /></Field>
+        {text('response', '장애 대응', '예: 접수 후 4시간 이내')}
+      </div>
+      </section>
+      <section className="msec" data-msec="cost">
+        <h4>비용</h4>
+      <div className="form form--2">
         <Field label="부품비" hint="‘별도’면 H/W 요청을 접수할 때 안내합니다"><Sel label="부품비" value={f.parts ?? ''} options={[...PARTS]} empty="선택 안 함" onChange={(v) => set({ parts: v as ContractDraft['parts'] })} /></Field>
         {text('freeLimit', '무상 지원 한도', '예: 배터리 연 20개')}
-        {text('response', '장애 대응', '예: 접수 후 4시간 이내')}
         {text('billing', '청구 방식', '예: 분기 후불')}
+        <div className="field"><span className="field__label">소모품</span>
+          <label className="checkline"><input type="checkbox" checked={f.consumables} onChange={(e) => set({ consumables: e.target.checked })} />소모품 포함</label>
+        </div>
       </div>
+      {long('paidItems', '별도 청구 항목', '예: 이전 설치, 추가 구매')}
+      </section>
+      <section className="msec" data-msec="work">
+        <h4>과업 · 비고</h4>
       <div className="form form--2">
         {long('tasks', '과업 범위', '예: 정기 점검, 장애 처리')}
-        {long('paidItems', '별도 청구 항목', '예: 이전 설치, 추가 구매')}
+        {long('note', '비고')}
       </div>
-      <div className="form form--2">
-        <Field label="포함 횟수 메모"><input className="input" value={f.visits} aria-label="포함 횟수 메모" placeholder="예: 분기 1회 정기 점검" onChange={(e) => set({ visits: e.target.value })} /></Field>
-        <Field label="첨부 파일명" hint="파일은 올리지 않고 이름만 적어 둡니다"><input className="input" value={f.file} aria-label="첨부 파일명" onChange={(e) => set({ file: e.target.value })} /></Field>
-      </div>
-      <span className="row">
-        <label className="checkline"><input type="checkbox" checked={f.consumables} onChange={(e) => set({ consumables: e.target.checked })} />소모품 포함</label>
-        <label className="checkline"><input type="checkbox" checked={f.autoRenew} onChange={(e) => set({ autoRenew: e.target.checked })} />자동갱신</label>
-      </span>
-      {long('note', '비고')}
+      </section>
       <p className="hint">담당자 이름 · 전화번호 · 메일 주소는 적지 않습니다.</p>
       {over.length > 0 && <Notice tone="warn">같은 고객사의 다른 계약과 기간이 겹칩니다: {over.map((x) => `${x.no} (${x.start} ~ ${x.end})`).join(', ')}. 맞다면 그대로 저장합니다.</Notice>}
       {err && <p className="vcheck is-bad" role="status"><CircleAlert size={16} strokeWidth={1.7} aria-hidden="true" />{err}</p>}

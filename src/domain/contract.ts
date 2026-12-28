@@ -134,6 +134,56 @@ export const linkedFrom = (m: Master, id: string): Contract[] => withContractDef
 /** ‘이전 계약’으로 고를 수 있는 계약 — 같은 고객사에서 이 계약보다 먼저 시작한 것, 늦게 끝난 것부터 */
 export const prevChoices = (m: Master, d: Pick<Contract, 'customer' | 'start'>, exceptId = ''): Contract[] =>
   withContractDefaults(m).contracts.filter((c) => c.customer === d.customer && c.id !== exceptId && c.start < d.start).sort((a, b) => b.end.localeCompare(a.end));
+/** 갱신 계약 초안 — 앞 계약이 끝난 다음 날부터 같은 개월 수(달로 떨어지지 않으면 같은 날 수). 조건은 복사하고 첨부 파일명은 비운다 */
+export function renewalDraft(c: Contract): ContractDraft {
+  const start = addDays(c.end, 1);
+  const n = (Number(start.slice(0, 4)) - Number(c.start.slice(0, 4))) * 12 + Number(start.slice(5, 7)) - Number(c.start.slice(5, 7));
+  const whole = n > 0 && addMonths(c.start, n) === start;
+  return { ...draftOf(c), start, end: whole ? addDays(addMonths(start, n), -1) : addDays(start, daysBetween(c.start, c.end)), file: '', deal: '갱신', prev: c.id };
+}
+/** 이 계약을 판정 근거로 남긴 요청 수(접수 때의 스냅샷) */
+export const judgedBy = (data: Data, id: string): number => data.tickets.filter((t) => t.judge?.contract === id).length;
+/** 계약을 지울 수 없는 까닭 — 빈 글이면 지울 수 있다 */
+export function removeProblem(data: Data, id: string): string {
+  const n = judgedBy(data, id);
+  if (n) return `요청 ${n}건의 판정 근거라 삭제할 수 없습니다`;
+  const next = linkedFrom(data.master, id);
+  return next.length ? `${next.map((x) => x.no).join(', ')}의 이전 계약이라 삭제할 수 없습니다. 그 계약에서 연결을 먼저 해제합니다` : '';
+}
+/** 계약 지우기 — 화면이 아니라 여기서 막는다 */
+export function removeContract(data: Data, id: string): { ok: true; data: Data } | { ok: false; why: string } {
+  const why = removeProblem(data, id);
+  if (why) return { ok: false, why };
+  const m = withContractDefaults(data.master);
+  return { ok: true, data: { ...data, master: { ...m, contracts: m.contracts.filter((x) => x.id !== id) } } };
+}
+/** 화면에 보일 순서 — 진행 중(먼저 끝나는 것부터) · 예정(먼저 시작하는 것부터) / 지난 계약(늦게 끝난 것부터) */
+export function splitContracts(list: Contract[], asOf: string): { now: Contract[]; past: Contract[] } {
+  const on = list.filter((x) => inPeriod(x, asOf)).sort((a, b) => a.end.localeCompare(b.end));
+  const next = list.filter((x) => x.start > asOf).sort((a, b) => a.start.localeCompare(b.start));
+  return { now: [...on, ...next], past: list.filter((x) => x.end < asOf).sort((a, b) => b.end.localeCompare(a.end)) };
+}
+
+// ── 고객사 목록의 상태 카드 · 정렬 ────────────────────────────────
+
+export const CUST_CARDS = ['active', 'soon', 'planned', 'expired', 'none'] as const;
+export type CustCard = (typeof CUST_CARDS)[number];
+/** 어느 카드에 드는가 — 하자보수만은 ‘계약 없음’에 넣고 배지로 가른다 */
+export const cardOf = (s: CStatus): CustCard => (s === 'warranty' ? 'none' : s);
+export type CustSort = { key: 'name' | 'end' | 'open'; desc: boolean } | null;
+/** 정렬 — 고르지 않으면 만료 임박을 위로(남은 날 적은 순), 나머지는 등록 순. 종료일이 없는 곳은 어느 방향이든 맨 뒤 */
+export function sortCustomers<T extends { c: Pick<Customer, 'name'>; s: Pick<CustState, 'status' | 'dday' | 'end'>; open: number }>(rows: T[], by: CustSort): T[] {
+  const soon = (r: T) => (r.s.status === 'soon' ? r.s.dday ?? 0 : Infinity);
+  if (!by) return [...rows].sort((a, b) => (soon(a) === soon(b) ? 0 : soon(a) - soon(b)));
+  const d = by.desc ? -1 : 1;
+  return [...rows].sort((a, b) => {
+    if (by.key === 'open') return (a.open - b.open) * d || a.c.name.localeCompare(b.c.name, 'ko');
+    if (by.key === 'name') return a.c.name.localeCompare(b.c.name, 'ko') * d;
+    if (!a.s.end || !b.s.end) return Number(!a.s.end) - Number(!b.s.end);
+    return a.s.end.localeCompare(b.s.end) * d || a.c.name.localeCompare(b.c.name, 'ko');
+  });
+}
+
 /** 선택 항목 가운데 적힌 것만 [이름, 값] 으로 — 이름은 일괄 등록 양식의 열 이름과 같다 */
 export function contractDetails(m: Master, x: Contract): [string, string][] {
   const p = x.prev ? withContractDefaults(m).contracts.find((c) => c.id === x.prev) : undefined;
@@ -199,6 +249,9 @@ export function setSites(data: Data, customerId: string, sites: Site[]): { ok: t
 }
 
 export type CustHistory = { years: { year: string; n: number }[]; top: { name: string; n: number }[]; open: number };
+/** 최근 요청 — 접수일(같으면 접수번호)이 늦은 것부터 */
+export const recentTickets = (data: Data, name: string, n = 10) =>
+  data.tickets.filter((t) => t.customer === name).sort((a, b) => b.date.localeCompare(a.date) || b.no.localeCompare(a.no)).slice(0, n);
 /** 요청 이력 — 연도별 접수 건수, 많이 나온 장비 3개(H/W · S/W 이름), 진행 중 건수 */
 export function historyOf(data: Data, name: string): CustHistory {
   const ts = data.tickets.filter((t) => t.customer === name);
