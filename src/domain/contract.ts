@@ -110,6 +110,12 @@ export function coverOf(data: Data, customerId: string, e: Equip, asOf: string):
   return custState(data, customerId, asOf).active.filter((c) => covers(c, e)).sort((a, b) => b.end.localeCompare(a.end))[0] ?? null;
 }
 
+/** 아직 시작하지 않은 유지보수 계약 — 상태가 시작 예정일 때만, 먼저 시작하는 것부터 */
+export const plannedOf = (data: Data, customerId: string, asOf: string, s: CustState): Contract[] =>
+  s.status === 'planned' ? contractsOf(data, customerId).filter((c) => isMain(c) && c.start > asOf).sort((a, b) => a.start.localeCompare(b.start)) : [];
+/** 예정 계약이 덮을 범위 가운데 지금 유효하지 않은 것(화면에 흐린 배지로) */
+export const plannedScope = (list: Contract[], s: CustState) => (['hw', 'sw'] as const).filter((k) => !s.scope.includes(k) && list.some((c) => c.scope.includes(k)));
+
 /** 같은 고객사의 등록 계약 가운데 기간이 겹치는 것(자기 자신 · 자동 하자보수는 빼고) */
 export function overlapping(m: Master, d: Pick<Contract, 'customer' | 'start' | 'end'>, exceptId = ''): Contract[] {
   return withContractDefaults(m).contracts.filter((c) => c.customer === d.customer && c.id !== exceptId && c.start <= d.end && d.start <= c.end);

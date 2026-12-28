@@ -23,8 +23,8 @@ export function phoneOf(v: string): string | null {
 /** 이메일 — 빈 글은 빈 글, 형식이 아니면 null */
 export const emailOf = (v: string): string | null => { const t = v.trim(); return !t || /^[\w.+-]+@[\w-]+(\.[\w-]+)+$/.test(t) ? t : null; };
 
-export const dealOf = (c: Partial<Customer>): Deal => Object.fromEntries(DEAL_KEYS.map((k) => [k, c[k]?.trim() ?? ''])) as Deal;
-export const hasDeal = (c: Partial<Customer>) => DEAL_KEYS.some((k) => !!c[k]?.trim());
+export const dealOf = (c: Partial<Deal>): Deal => Object.fromEntries(DEAL_KEYS.map((k) => [k, c[k]?.trim() ?? ''])) as Deal;
+export const hasDeal = (c: Partial<Deal>) => DEAL_KEYS.some((k) => !!c[k]?.trim());
 /** 다섯 칸을 통째로 놓는다 — 빈 값은 칸을 만들지 않는다 */
 export function withDeal<T extends Partial<Customer>>(c: T, deal: Deal): T {
   const o = { ...c };

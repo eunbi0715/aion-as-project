@@ -611,6 +611,18 @@ input.input, select.input { height: 40px; }
 .eq__sub { display: block; font-size: 12px; color: var(--ter); }
 .eq__used { font-size: 12px; color: var(--ter); white-space: nowrap; }
 .row--end { justify-content: flex-end; flex-wrap: nowrap; }
+.deal { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; max-width: 100%; overflow-wrap: anywhere; }
+.dealline { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font-size: 13px; }
+.dealhead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+/* 좁은 화면의 일괄 등록 미리보기 — 사유를 다음 줄에 넓게 */
+@media (max-width: 560px) {
+  [data-bulk-sheet] .tbl { display: block; min-width: 0; }
+  [data-bulk-sheet] .tbl thead { display: none; }
+  [data-bulk-sheet] .tbl tbody { display: block; }
+  [data-bulk-sheet] .tbl tr { display: grid; grid-template-columns: auto auto minmax(0, 1fr); align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); }
+  [data-bulk-sheet] .tbl td { height: auto; border: 0; padding: 4px 6px; white-space: normal; overflow-wrap: anywhere; }
+  [data-bulk-sheet] .tbl td:last-child { grid-column: 1 / -1; min-width: 0; max-width: none; }
+}
 .infoline { background: var(--surface-2); border-radius: 10px; padding: 10px 12px; font-size: 12px; color: var(--sub); }
 .rlist { list-style: none; padding: 0; display: grid; }
 .rlist__row { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 8px; align-items: center; text-align: left; border: 0; border-bottom: 1px solid var(--line); background: none; padding: 11px 4px; font-size: 13px; color: var(--ink); cursor: pointer; }

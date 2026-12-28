@@ -22,7 +22,7 @@ import { defaultSettings, emptyData, sampleData, shiftDays } from '../src/data/s
 import { DEAL_KEYS, dealOf, emailOf, phoneOf, withDeal } from '../src/domain/contact';
 import { DEFAULT_FAMILIES, addItem, assignCodes, changeVersion, equipNameOf, itemInchLabel, sameItem, guessFamily, itemStats, mergeClash, mergeCustomers, mergeImpact, nextCode, normCustomer, parseFamilies, removeItem, resolveReview, similarCustomers, splitName, updateItem, upgradeSw, withCodes } from '../src/domain/items';
 import { snap, SNAP_ON } from './snap/snap';
-import { atSite, cardOf, judgedBy, recentTickets, removeContract, renewalDraft, sortCustomers, splitContracts, contractDetails, linkedFrom, prevChoices, AUTO_NO, CONTRACT_EXTRA, draftOf, addContract, addMonths, autoWarranties, blankContract, contractsOf, coverOf, custState, daysBetween, historyOf, overlapping, setSites, updateContract } from '../src/domain/contract';
+import { atSite, cardOf, judgedBy, recentTickets, removeContract, renewalDraft, sortCustomers, splitContracts, contractDetails, linkedFrom, prevChoices, AUTO_NO, CONTRACT_EXTRA, draftOf, addContract, addMonths, autoWarranties, blankContract, contractsOf, coverOf, custState, plannedOf, plannedScope, daysBetween, historyOf, overlapping, setSites, updateContract } from '../src/domain/contract';
 import { chosung, matchText } from '../src/domain/search';
 import { custStock, custSummary, equipQty, familyTotals, fixedInch, hwStock, inchIn, inchNum, itemByCustomer, itemStock, logQty, placesOf, qtyText, samePlace, savePlaces, sortItems, stockSheet, stockTable } from '../src/domain/stock';
 import { clearTempMemo, dropTemp, equipTickets, keepWhy, staleMemo, tempsOf } from '../src/domain/temp';
@@ -3342,6 +3342,27 @@ ok('10판 — 고객사 병합: 대표의 계약 담당자를 두고, 다섯 칸
   assert.deepEqual(run(put({ c2: lee, c3: park })), lee);
   assert.deepEqual(run(put({ c1: { ...dealOf({}), dealDept: '구매팀' }, c2: lee })), { ...dealOf({}), dealDept: '구매팀' });
   assert.deepEqual(run(put({ c3: park })), park);
+});
+
+ok('설치 수량 요약 — 빈 괄호를 지우고, 모델명의 매립형 · 스탠드형을 보여 주며 따로 센다', () => {
+  const d = sampleData(BASE);
+  const it = (code: string, family: string, name: string, model: string, inch: string) => ({ code, kind: 'hw' as const, family, solution: '', name, model, maker: '', versions: [], warranty: 0, active: true, aliases: [], inch });
+  const eq = (id: string, item: string, qty: number) => ({ id, customer: '대성로지스', kind: 'hw' as const, name: id, location: '', detail: '', aliases: [], item, qty });
+  const sum = (equips: ReturnType<typeof eq>[]) => custSummary({ ...d, master: { ...d.master, equips,
+    items: [it('H-ESL-901', 'ESL', '전자 명찰(ESL)', '', '4.2'), it('H-ESL-902', 'ESL', '전자 명찰(ESL)', '', '2.9'), it('H-KSK-901', 'KSK', '키오스크', '매립형', '55'), it('H-KSK-902', 'KSK', '키오스크', '스탠드형', '55')] } }, '대성로지스');
+  assert.deepEqual(sum([eq('a', 'H-ESL-901', 200), eq('b', 'H-ESL-902', 60), eq('c', 'H-KSK-901', 2)]), ['ESL 260대 (전자 명찰 2.9인치 60, 전자 명찰 4.2인치 200)', '키오스크 2대 (매립형 55인치 2)']);
+  assert.deepEqual(sum([eq('c', 'H-KSK-901', 1), eq('d', 'H-KSK-902', 1)]).map((x) => x.split(/[(),]/).map((y) => y.trim()).filter(Boolean).sort()), [['매립형 55인치 1', '스탠드형 55인치 1', '키오스크 2대']]);
+});
+
+ok('시작 예정 계약 — 범위와 대상 장비를 예정으로 보여 주고, 지금 유효한 계약이 있으면 예정으로 바꾸지 않는다', () => {
+  const d0 = sampleData(BASE);
+  const run = (rows: ({ id: string; start: string; end: string } & Partial<ReturnType<typeof blankContract>>)[]) => {
+    const d: Data = { ...d0, master: { ...d0.master, contracts: rows.map((r) => ({ ...blankContract('c2', r.start, '유상 유지보수'), no: r.id, ...r })) } };
+    const s = custState(d, 'c2', BASE), list = plannedOf(d, 'c2', BASE, s);
+    return [s.status, list.map((x) => x.no), plannedScope(list, s), s.scope];
+  };
+  assert.deepEqual(run([{ id: 'sw', start: '2027-02-01', end: '2028-01-31', scope: ['sw'] }, { id: 'hw', start: '2027-01-01', end: '2027-12-31', scope: ['hw'], equips: ['e4'] }, { id: 'call', start: '2027-01-01', end: '2027-12-31', type: '건별 유상' }]), ['planned', ['hw', 'sw'], ['hw', 'sw'], []]);
+  assert.deepEqual(run([{ id: 'now', start: '2026-01-01', end: '2027-06-30', scope: ['hw'] }, { id: 'sw', start: '2027-02-01', end: '2028-01-31', scope: ['sw'] }]), ['active', [], [], ['hw']]);
 });
 
 console.log(`시험 ${n}개 통과`);

@@ -28,8 +28,9 @@ type Mode = BulkKind | typeof ALL;
 type Book = { name: string; sheets: BulkSheet[]; d1904: boolean; unused: string[]; more: boolean };
 type Done = { tone: 'ok' | 'warn' | 'bad'; text: string; missed: (BulkLine & { kind: BulkKind })[]; notes: (BulkLine & { kind: BulkKind })[]; touched?: string[]; left?: string[] };
 
-export function BulkUpload({ data, setData, kinds = BULK_ORDER4 }: { data: Data; setData: (n: Data | ((p: Data) => Data)) => void; kinds?: BulkKind[] }) {
-  const [mode, setMode] = useState<Mode>(kinds[0]);
+/** allFirst = 통합 등록을 맨 앞에 두고 먼저 고른다(고객사 관리에서 열 때) */
+export function BulkUpload({ data, setData, kinds = BULK_ORDER4, allFirst = false }: { allFirst?: boolean; data: Data; setData: (n: Data | ((p: Data) => Data)) => void; kinds?: BulkKind[] }) {
+  const [mode, setMode] = useState<Mode>(allFirst ? ALL : kinds[0]);
   const [book, setBook] = useState<Book | null>(null);
   const [dup, setDup] = useState<DupPick>({});
   const [picks, setPicks] = useState<Picks>({});
@@ -97,7 +98,7 @@ export function BulkUpload({ data, setData, kinds = BULK_ORDER4 }: { data: Data;
 
   return (
     <div className="stack" data-card="bulk4">
-      {kinds.length > 1 && <Segmented<Mode> label="양식 종류" value={mode} onChange={pick} options={[...kinds.map((k) => ({ id: k as Mode, label: BULK_LABEL[k] })), { id: ALL, label: '통합 등록' }]} />}
+      {kinds.length > 1 && <Segmented<Mode> label="양식 종류" value={mode} onChange={pick} options={[...(allFirst ? [{ id: ALL as Mode, label: '통합 등록' }] : []), ...kinds.map((k) => ({ id: k as Mode, label: BULK_LABEL[k] })), ...(allFirst ? [] : [{ id: ALL as Mode, label: '통합 등록' }])]} />}
       <ol className="progsteps progsteps--row" aria-label="일괄 등록 단계">
         {['양식 받기', '파일 올리기', '확인 후 등록'].map((s, i) => (
           <li key={s} className={i + 1 < step ? 'is-done' : i + 1 === step ? 'is-now' : ''} aria-current={i + 1 === step ? 'step' : undefined}><StepNo n={i + 1} done={i + 1 < step} />{s}</li>
@@ -141,7 +142,7 @@ export function BulkUpload({ data, setData, kinds = BULK_ORDER4 }: { data: Data;
       {book && (
         <div className="stack" data-bulk-preview>
           {book.more && <Notice>이 파일에는 다른 양식의 시트도 있습니다. ‘통합 등록’을 선택하면 한 번에 등록합니다.</Notice>}
-          {book.unused.length > 0 && <Notice tone="warn">읽지 않은 시트: {book.unused.join(', ')}. 필수 열이 모두 있는 시트만, 종류마다 하나씩 읽습니다.</Notice>}
+          {book.unused.length > 0 && <Notice>읽지 않은 시트: {book.unused.join(', ')}. 필수 열이 모두 있는 시트만, 종류마다 하나씩 읽습니다.</Notice>}
           {plans.map((p) => <Preview key={p.kind} plan={p} sheet={all ? book.sheets.find((s) => s.kind === p.kind)!.name : ''} data={data} onPick={(line, v) => setPicks({ ...picks, [line]: v })} onPerson={(line, v) => setPeople(v ? [...people, line] : people.filter((x) => x !== line))} dup={!!dup[p.kind]} onDup={(v) => setDup({ ...dup, [p.kind]: v })} />)}
           {adds > 0 && left.length > 0 && <Notice tone="warn">확정본에 없는 임시 장비가 {left.length}개 있습니다. 등록한 뒤 하나씩 삭제하거나 그대로 둘 수 있습니다.</Notice>}
           {!adds && left.length > 0 && <AfterSwap data={data} setData={setData} customers={[]} left={left} />}

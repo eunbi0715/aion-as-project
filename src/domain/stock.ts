@@ -103,7 +103,7 @@ export function custStock(data: Data, customer: string): { text: string; unknown
   const parts = all.slice(0, 2).map((t) => `${famLabel(data.master.families, t.family)} ${t.n ? num(t.n) : t.temp ? `임시 ${num(t.temp)}` : '미확인'}`);
   return { text: (parts.join(' · ') || '—') + (all.length > 2 ? ` 외 ${all.length - 2}종` : ''), unknown: all.reduce((n, t) => n + t.unknown, 0), ...(temp ? { temp } : {}) };
 }
-/** 고객사 상세의 요약 — ‘ESL 200대 (4.2인치 200)’, ‘키오스크 2대 (스탠드형 43인치 2)’, ‘월패드 수량 미확인’ */
+/** 고객사 상세의 요약 — ‘ESL 200대 (4.2인치 200)’, ‘키오스크 2대 (스탠드형 43인치 2)’(모양은 품명이나 모델명에서), ‘월패드 수량 미확인’ */
 export function custSummary(data: Data, customer: string): string[] {
   const rows = hwStock(data, customer);
   return familyTotals(data, customer).sort(byCount).map((t) => {
@@ -113,8 +113,9 @@ export function custSummary(data: Data, customer: string): string[] {
     for (const r of rows) {
       if (r.item.family !== t.family || !r.n) continue;
       const name = dropInch(r.item.name, r.inch, r.item.inch);
-      const rest = normKey(name) === normKey(label) ? '' : name.replace(label, '').replace(/\s+/g, ' ').trim();   // 제품군 이름은 앞에 있으니 뺀다
-      const k = [rest, r.inch && `${r.inch}인치`].filter(Boolean).join(' ');
+      const rest = normKey(name) === normKey(label) ? '' : name.replace(label, '').replace(/[(（]\s*[)）]/g, '').replace(/\s+/g, ' ').trim();   // 제품군 이름은 앞에 있으니 뺀다(남은 빈 괄호도)
+      const shape = /매립형|스탠드형/.exec(r.item.model)?.[0] ?? '';
+      const k = [rest, !rest.includes(shape) && shape, r.inch && `${r.inch}인치`].filter(Boolean).join(' ');
       if (k) parts.set(k, (parts.get(k) ?? 0) + r.n);
     }
     const inside = [...[...parts].map(([k, n]) => `${k} ${num(n)}`), ...(t.temp ? [`임시 ${num(t.temp)}`] : []), ...(t.unknown ? [`미확인 ${t.unknown}`] : [])];
