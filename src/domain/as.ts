@@ -4,7 +4,7 @@ import type { Judgement } from './judge';
 import { addDays, parseYmd } from '../lib/io';
 
 /** 저장 데이터의 판 번호. 모양이 바뀌면 올리고 `migrate.ts` 에 옮기는 규칙을 더한다. */
-export const DATA_V = 7;
+export const DATA_V = 8;
 
 export type Status = 'received' | 'assigned' | 'working' | 'waiting' | 'held' | 'done';
 export type Stage = 'received' | 'assigned' | 'working' | 'done';
@@ -100,9 +100,16 @@ export type Customer = Named & {
   domains?: string[]; code?: string; active?: boolean;
   // 6판(고객사 관리) — 모두 선택 칸. 고객 창구는 부서 · 직함만 둔다(연락처는 저장하지 않는다)
   sites?: Site[]; bizNo?: string; sales?: string; contactDept?: string; contactTitle?: string; memo?: string;
+  // 8판 — 계약 창구(contactDept · contactTitle 은 실무 창구). 여기도 부서 · 직함만 둔다
+  dealDept?: string; dealTitle?: string;
 };
 /** 사업장 — 고객사 1:N. 설치장비는 사업장을 선택적으로 가진다(Equip.site = 사업장 id) */
 export type Site = { id: string; name: string; address: string };
+/** 8판 — 계약의 선택 칸이 갖는 값 */
+export const DEALS = ['신규', '갱신'] as const;
+export const CYCLES = ['상시', '매월', '분기', '반기', '연 1회'] as const;
+export const PARTS = ['포함', '별도'] as const;
+export type Cycle = (typeof CYCLES)[number];
 /** 유지보수 계약 — 고객사 1:N(customer = 고객사 id). 기간은 시작일 · 종료일을 모두 포함한다 */
 export type Contract = {
   id: string; no: string; customer: string; type: string; start: string; end: string;
@@ -111,6 +118,21 @@ export type Contract = {
   methods: string[];              // 지원방식(처리방법 값)
   visits: string;                 // 포함 횟수 메모
   consumables: boolean; autoRenew: boolean; file: string;
+  // 8판 — 모두 선택 칸(빈 값은 저장하지 않는다: contract.ts CONTRACT_EXTRA)
+  title?: string;                 // 계약명
+  deal?: (typeof DEALS)[number];  // 계약구분
+  prev?: string;                  // 이전 계약 id
+  party?: string;                 // 계약 상대 — 고객사와 계약 당사자가 다를 때(예: 통합 용역사)
+  site?: string;                  // 사업장 id
+  swCycle?: Cycle; hwCycle?: Cycle;   // 점검 주기
+  swWay?: string; hwWay?: string;     // 점검 방식(처리방법 값)
+  parts?: (typeof PARTS)[number]; // 부품비
+  freeLimit?: string;             // 무상 지원 한도(글, 예: 배터리 연 20개)
+  response?: string;              // 장애 대응
+  billing?: string;               // 청구 방식
+  tasks?: string;                 // 과업 범위
+  paidItems?: string;             // 별도 청구 항목
+  note?: string;                  // 비고
   auto?: boolean;                 // 설치일 + 품목 무상보증으로 계산한 ‘하자보수(자동)’(저장하지 않는다)
 };
 export const DEFAULT_CONTRACT_TYPES = ['무상 하자보수', '유상 유지보수', '건별 유상'];

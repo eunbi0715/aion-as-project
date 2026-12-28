@@ -10,7 +10,7 @@ import { resolve } from '../domain/ledger';
 import { rename } from '../domain/master';
 import { changeVersion, itemLabel, mergeCustomers, mergeImpact, similarCustomers, withCodes } from '../domain/items';
 import { toDomains, withDomains } from '../domain/autofill';
-import { AUTO_NO, CSTATUS_LABEL, CSTATUS_TONE, SCOPE_LABEL, addContract, blankContract, contractsOf, coverOf, custState, customerUse, ddayText, historyOf, inPeriod, overlapping, setSites, siteName, updateContract, withContractDefaults, type CStatus, type ContractDraft } from '../domain/contract';
+import { AUTO_NO, CSTATUS_LABEL, CSTATUS_TONE, SCOPE_LABEL, addContract, blankContract, contractsOf, coverOf, custState, customerUse, ddayText, draftOf, historyOf, inPeriod, overlapping, setSites, siteName, updateContract, withContractDefaults, type CStatus, type ContractDraft } from '../domain/contract';
 import { matchText } from '../domain/search';
 import { useData } from '../useData';
 import { useMe } from '../me';
@@ -399,7 +399,7 @@ function SiteModal({ data, c, onClose, apply }: { data: Data; c: Customer; onClo
 function ContractModal({ data, c, id, asOf, onClose, apply }: { data: Data; c: Customer; id?: string; asOf: string; onClose: () => void; apply: (d: Data) => void }) {
   const m = withContractDefaults(data.master);
   const cur = id ? m.contracts.find((x) => x.id === id) : undefined;
-  const init: ContractDraft = cur ? { customer: cur.customer, type: cur.type, start: cur.start, end: cur.end, scope: cur.scope, equips: cur.equips, methods: cur.methods, visits: cur.visits, consumables: cur.consumables, autoRenew: cur.autoRenew, file: cur.file } : blankContract(c.id, asOf, m.contractTypes[1] ?? m.contractTypes[0] ?? '');
+  const init: ContractDraft = cur ? draftOf(cur) : blankContract(c.id, asOf, m.contractTypes[1] ?? m.contractTypes[0] ?? '');
   const [f, setF] = useState<ContractDraft>(init);
   const [err, setErr] = useState('');
   const eqs = m.equips.filter((e) => e.customer === c.name && f.scope.includes(e.kind));

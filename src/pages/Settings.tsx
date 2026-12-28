@@ -156,7 +156,7 @@ export function Settings() {
   const [restore, setRestore] = useState<{ name: string; data: Data; notes: string[] } | null>(null);   // 복원 전 확인
   const file = useRef<HTMLInputElement>(null);
   // 시스템이 새 버전으로 바뀔 때 따로 남겨 둔, 변환 전 데이터
-  const olds = ([['data_v1', '1차 버전'], ['data_v2', '2차 버전'], ['data_v3', '3차 버전'], ['data_v4', '4차 버전'], ['data_v5', '5판'], ['data_v6', '6판']] as const).map(([k, label]) => ({ label, raw: load<unknown>(k, null) })).filter((x) => x.raw != null);
+  const olds = ([['data_v1', '1차 버전'], ['data_v2', '2차 버전'], ['data_v3', '3차 버전'], ['data_v4', '4차 버전'], ['data_v5', '5판'], ['data_v6', '6판'], ['data_v7', '7판']] as const).map(([k, label]) => ({ label, raw: load<unknown>(k, null) })).filter((x) => x.raw != null);
   const room = roomFor(usedChars(), 0, 0);
   const [notice, setNotice] = useState(false);
   const expiring = expiringCustomers(data, asOf);

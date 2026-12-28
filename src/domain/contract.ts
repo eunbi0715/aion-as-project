@@ -88,6 +88,18 @@ export function overlapping(m: Master, d: Pick<Contract, 'customer' | 'start' | 
 
 export type ContractDraft = Omit<Contract, 'id' | 'no' | 'auto'>;
 export const blankContract = (customer: string, start: string, type: string): ContractDraft => ({ customer, type, start, end: addDays(addMonths(start, 12), -1), scope: ['hw', 'sw'], equips: [], methods: [], visits: '', consumables: false, autoRenew: false, file: '' });
+/** 8판에 더한 선택 칸 — 빈 값이면 저장하지 않는다 */
+export const CONTRACT_EXTRA = ['title', 'deal', 'prev', 'party', 'site', 'swCycle', 'hwCycle', 'swWay', 'hwWay', 'parts', 'freeLimit', 'response', 'billing', 'tasks', 'paidItems', 'note'] as const satisfies readonly (keyof ContractDraft)[];
+const dropEmpty = <T extends Partial<ContractDraft>>(d: T): T => {
+  const o = { ...d };
+  for (const k of CONTRACT_EXTRA) if (!o[k]?.trim()) delete o[k];
+  return o;
+};
+/** 저장된 계약 → 편집 초안. 칸을 하나씩 옮겨 적지 않고 번호표만 떼어, 나중에 칸이 늘어도 빠지지 않는다 */
+export function draftOf(c: Contract): ContractDraft {
+  const { id: _id, no: _no, auto: _auto, ...d } = c;
+  return d;
+}
 /** 계약을 읽을 수 있는가 — 빈 글이면 괜찮다 */
 export function contractProblem(d: ContractDraft): string {
   if (!d.type.trim()) return '계약 유형을 선택해 주세요.';
@@ -103,16 +115,16 @@ export function addContract(data: Data, d: ContractDraft, id: string): { ok: tru
   const m = withContractDefaults(data.master);
   if (!m.customers.some((c) => c.id === d.customer)) return { ok: false, why: '고객사를 찾을 수 없습니다.' };
   const r = nextCode(m.seq, `MA-${d.start.slice(0, 4)}`, 3, m.contracts.map((c) => c.no));
-  return { ok: true, no: r.code, data: { ...data, master: { ...m, contracts: [...m.contracts, { ...d, id, no: r.code }], seq: r.seq } } };
+  return { ok: true, no: r.code, data: { ...data, master: { ...m, contracts: [...m.contracts, { ...dropEmpty(d), id, no: r.code }], seq: r.seq } } };
 }
-/** 계약 고치기 — 번호 · 고객사는 그대로 */
+/** 계약 고치기 — 번호 · 고객사는 그대로. 초안에 없는 칸은 있던 값을 남기고, 빈 글로 온 선택 칸은 지운다 */
 export function updateContract(data: Data, id: string, d: ContractDraft): { ok: true; data: Data } | { ok: false; why: string } {
   const why = contractProblem(d);
   if (why) return { ok: false, why };
   const m = withContractDefaults(data.master);
   const cur = m.contracts.find((c) => c.id === id);
   if (!cur) return { ok: false, why: '계약을 찾을 수 없습니다.' };
-  return { ok: true, data: { ...data, master: { ...m, contracts: m.contracts.map((c) => (c.id === id ? { ...d, id, no: cur.no, customer: cur.customer } : c)) } } };
+  return { ok: true, data: { ...data, master: { ...m, contracts: m.contracts.map((c) => (c.id === id ? { ...dropEmpty({ ...cur, ...d }), id, no: cur.no, customer: cur.customer } : c)) } } };
 }
 
 // ── 고객사 ─────────────────────────────────────────────────────────

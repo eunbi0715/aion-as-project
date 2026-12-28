@@ -48,6 +48,7 @@ export function migrate(raw: unknown, on: string): Migrated {
   if (from < 5) data = toV5(data, notes);
   if (from < 6) data = toV6(data, notes);
   if (from < 7) data = toV7(data, notes, on);
+  if (from < 8) data = toV8(data, notes);
   return { data, notes, changed: true };
 }
 
@@ -197,7 +198,13 @@ function toV7(old: Data, notes: string[], at: string): Data {
   const n = filled.tickets.filter((t, i) => t.judge && !old.tickets[i]?.judge);
   const by = (v: string) => n.filter((t) => t.judge!.v === v).length;
   if (n.length) notes.push(`7판으로 바뀌었습니다 — 요청 ${n.length}건에 접수일 기준 유지보수 판정을 채웠습니다(무상 ${by('free')} · 유상 ${by('paidScope') + by('paidPeriod')} · 확인 필요 ${by('check')}). 계약 정보가 없는 고객사의 요청은 ‘확인 필요’입니다. AS대장 값은 바뀌지 않습니다.`);
-  return { ...filled, v: DATA_V, master: { ...filled.master, custReqs: filled.master.custReqs ?? [] } };
+  return { ...filled, v: 7, master: { ...filled.master, custReqs: filled.master.custReqs ?? [] } };
+}
+
+/** 7판 → 8판: 판 번호만 올린다. 계약 · 고객사에 더한 칸은 모두 선택 칸이라 옮길 것이 없다(요청의 판정도 다시 계산하지 않는다) */
+function toV8(old: Data, notes: string[]): Data {
+  notes.push('8판으로 바뀌었습니다 — 계약과 고객사에 선택 항목을 더했습니다. 기존 데이터와 요청의 판정은 바뀌지 않습니다.');
+  return { ...old, v: 8 };
 }
 
 /** 접수 칸에 적다 만 초안도 지금 모양으로 */
