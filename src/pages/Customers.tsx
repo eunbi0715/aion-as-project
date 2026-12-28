@@ -5,7 +5,7 @@ import { ArrowLeft, CircleAlert, SquarePlus, Table } from 'lucide-react';
 import { today } from '../lib/io';
 import { load, save, uid } from '../lib/store';
 import { Badge, ConfirmButton, Field, Modal, Notice, PageHead, Tabs, Toggle } from '../shell/ui';
-import { CYCLES, DEALS, PARTS, blankTicket, splitEquip, type Contract, type Customer, type Data, type Equip, type Site, type Ticket } from '../domain/as';
+import { CYCLES, DEALS, PARTS, blankTicket, isTemp, splitEquip, type Contract, type Customer, type Data, type Equip, type Site, type Ticket } from '../domain/as';
 import { resolve } from '../domain/ledger';
 import { rename } from '../domain/master';
 import { changeVersion, hasVer, itemInchLabel, mergeClash, mergeCustomers, mergeImpact, similarCustomers, withCodes } from '../domain/items';
@@ -18,6 +18,8 @@ import { useMe } from '../me';
 import { SaveAlert, Sel, StatusBadge, VerdictBadge, openList, openTicket, useNarrow } from './parts';
 import { paidThisYear } from '../domain/notify';
 import { EquipModal, KIND_TXT, toList, type EquipEdit } from './EquipModal';
+import { staleMemo, tempsOf } from '../domain/temp';
+import { MemoAsk } from './TempPanels';
 import { SwVersion } from './SwVersion';
 import { BulkUpload } from './BulkUpload';
 
@@ -92,6 +94,7 @@ function CustomerList({ data, setData, asOf, missing }: { data: Data; setData: (
   const [sol, setSol] = useState('');
   const [sales, setSales] = useState('');
   const [off, setOff] = useState(false);
+  const [temp, setTemp] = useState(false);
   const [add, setAdd] = useState(false);
   const [merge, setMerge] = useState(false);
   const [bulk, setBulk] = useState(false);
@@ -104,16 +107,16 @@ function CustomerList({ data, setData, asOf, missing }: { data: Data; setData: (
     const eqs = m.equips.filter((e) => e.customer === c.name && e.active !== false);
     const sols = new Set(eqs.map((e) => m.items.find((it) => it.code === e.item)?.solution).filter(Boolean) as string[]);
     const open = data.tickets.filter((t) => t.customer === c.name && t.status !== 'done').length;
-    return { c, s, eqs: custStock(data, c.name), sols, open, paid: paidYear.get(c.name) ?? 0 };
+    return { c, s, eqs: custStock(data, c.name), sols, open, paid: paidYear.get(c.name) ?? 0, temp: tempsOf(data, c.id).n };
   }), [data, asOf]);   // eslint-disable-line react-hooks/exhaustive-deps
   const base = rows.filter((r) => off || r.c.active !== false);
   const all = sortCustomers(base.filter((r) => (!card || cardOf(r.s.status) === card) && (!scope || r.s.scope.includes(scope as 'hw' | 'sw'))
-    && (!sol || r.sols.has(sol)) && (!sales || r.c.sales === sales) && matchText(q, [r.c.name, ...r.c.aliases, r.c.code ?? ''])), sort);
+    && (!sol || r.sols.has(sol)) && (!sales || r.c.sales === sales) && (!temp || r.temp > 0) && matchText(q, [r.c.name, ...r.c.aliases, r.c.code ?? ''])), sort);
   const pages = Math.max(1, Math.ceil(all.length / PAGE));
   const at = Math.min(page, pages - 1);
   const shown = all.slice(at * PAGE, (at + 1) * PAGE);
-  const used = [scope, sol, sales, off].filter(Boolean).length;
-  const reset = () => { setQ(''); setCard(''); setScope(''); setSol(''); setSales(''); setOff(false); setPage(0); };
+  const used = [scope, sol, sales, off, temp].filter(Boolean).length;
+  const reset = () => { setQ(''); setCard(''); setScope(''); setSol(''); setSales(''); setOff(false); setTemp(false); setPage(0); };
   const count = (k: Card) => base.filter((r) => !k || cardOf(r.s.status) === k).length;
   const warrantyN = base.filter((r) => r.s.status === 'warranty').length;
   const cardBtn = (k: Card, label: string, tone?: 'warn' | 'bad', sub?: string) => (
@@ -134,11 +137,11 @@ function CustomerList({ data, setData, asOf, missing }: { data: Data; setData: (
   };
   const state = (s: CustState) => <><Badge tone={CSTATUS_TONE[s.status]}>{CSTATUS_LABEL[s.status]}</Badge>{s.status === 'soon' && <span className="eq__sub">{ddayText(s.dday)}</span>}</>;
   const period = (s: CustState) => <>{s.current ? <><span className="nobr">{s.current.start} ~</span> <span className="nobr">{s.current.end}</span></> : '—'}{s.renewed && <span className="eq__sub">갱신 완료 · {s.end}까지</span>}</>;
-  const names = (c: Customer, s: CustState) => <><a className="eq__name" href={`#/customers/${c.id}`}>{c.name}</a>{c.active === false && <Badge>사용 안 함</Badge>}{s.current?.title && <span className="eq__sub">{s.current.title}</span>}{c.aliases.length > 0 && <span className="eq__sub">다른 이름: {c.aliases.join(', ')}</span>}</>;
+  const names = (c: Customer, s: CustState, n: number) => <><a className="eq__name" href={`#/customers/${c.id}`}>{c.name}</a>{n > 0 && <> <Badge tone="warn">임시 {n}건</Badge></>}{c.active === false && <Badge>사용 안 함</Badge>}{s.current?.title && <span className="eq__sub">{s.current.title}</span>}{c.aliases.length > 0 && <span className="eq__sub">다른 이름: {c.aliases.join(', ')}</span>}</>;
   const openBtn = (c: Customer, open: number) => (open ? <button type="button" className="btn btn--ghost btn--sm" aria-label={`${c.name} 진행 중 요청 ${open}건 보기`} onClick={() => openRequests(c.name)}>{open}건</button> : '—');
   const paidBtn = (c: Customer, paid: number) => (paid ? <button type="button" className="btn btn--ghost btn--sm" aria-label={`${c.name} 올해 유상 판정 ${paid}건 보기`} onClick={() => openList({ customer: c.name, paid: true, since: `${asOf.slice(0, 4)}-01-01` })}>{paid}건</button> : '—');
   const scopes = (s: CustState) => (s.scope.length ? s.scope.map((k) => <Badge key={k} tone="blue">{SCOPE_LABEL[k]}</Badge>) : '—');
-  const stockCell = (x: { text: string; unknown: number }) => <>{x.text}{x.unknown > 0 && <span className="eq__sub">수량 미확인 {x.unknown}</span>}</>;
+  const stockCell = (x: { text: string; unknown: number; temp?: number }) => <>{x.text}{!!x.temp && <span className="eq__sub">임시 {x.temp.toLocaleString('ko-KR')}대</span>}{x.unknown > 0 && <span className="eq__sub">수량 미확인 {x.unknown}</span>}</>;
   const none = m.customers.length ? '조건에 맞는 고객사가 없습니다.' : '등록된 고객사가 없습니다. ‘고객사 추가’로 등록합니다.';
   const picks = (
     <>
@@ -146,6 +149,7 @@ function CustomerList({ data, setData, asOf, missing }: { data: Data; setData: (
       <Field label="솔루션"><Sel label="솔루션 필터" value={sol} options={m.kinds} empty="전체" onChange={(v) => { setSol(v); setPage(0); }} /></Field>
       <Field label="영업담당"><Sel label="영업담당 필터" value={sales} options={m.people.map((p) => p.name)} empty="전체" onChange={(v) => { setSales(v); setPage(0); }} /></Field>
       <div className="field"><span className="field__label">사용 안 함</span><label className="checkline"><input type="checkbox" checked={off} onChange={(e) => { setOff(e.target.checked); setPage(0); }} />사용 안 함 고객사도 보기</label></div>
+      <div className="field"><span className="field__label">확인 상태</span><label className="checkline"><input type="checkbox" data-temp-only checked={temp} onChange={(e) => { setTemp(e.target.checked); setPage(0); }} />임시값 있는 고객사만 ({base.filter((r) => r.temp > 0).length}곳)</label></div>
     </>
   );
   const search = <Field label="검색"><input className="input" value={q} aria-label="고객사 검색" placeholder="이름 · 다른 이름 · 코드 · 초성(ㅎㅂ)" onChange={(e) => { setQ(e.target.value); setPage(0); }} /></Field>;
@@ -221,9 +225,9 @@ function CustomerList({ data, setData, asOf, missing }: { data: Data; setData: (
       </section>
       {narrow ? (
         <div className="stack" data-card="customers">
-          {shown.map(({ c, s, eqs, open, paid }) => (
+          {shown.map(({ c, s, eqs, open, paid, temp: n }) => (
             <article key={c.id} className="card custcard" data-cust={c.code}>
-              <div className="custcard__top"><div>{names(c, s)}</div><div className="custcard__state">{state(s)}</div></div>
+              <div className="custcard__top"><div>{names(c, s, n)}</div><div className="custcard__state">{state(s)}</div></div>
               <dl className="custcard__kv">
                 <dt>기간</dt><dd>{period(s)}</dd>
                 <dt>범위</dt><dd className="row">{scopes(s)}</dd>
@@ -243,10 +247,10 @@ function CustomerList({ data, setData, asOf, missing }: { data: Data; setData: (
             <table className="tbl tbl--equip">
               <thead><tr><th className="l">코드</th>{th('name', '고객사명', 'l')}<th className="l">계약 상태</th>{th('end', '유지보수 기간', 'l', '종료일')}<th className="l">범위</th><th className="l">영업담당</th><th className="l">설치장비</th>{th('open', '진행 중 요청')}<th title={`${asOf.slice(0, 4)}년 접수 가운데 유상 판정 건`}>연간 유상 전환</th></tr></thead>
               <tbody>
-                {shown.map(({ c, s, eqs, open, paid }) => (
+                {shown.map(({ c, s, eqs, open, paid, temp: n }) => (
                   <tr key={c.id} data-cust={c.code}>
                     <td className="l nowrap">{c.code}</td>
-                    <td className="l">{names(c, s)}</td>
+                    <td className="l">{names(c, s, n)}</td>
                     <td className="l">{state(s)}</td>
                     <td className="l">{period(s)}</td>
                     <td className="l"><span className="row">{scopes(s)}</span></td>
@@ -303,6 +307,7 @@ function CustomerDetail({ data, setData, asOf, c }: { data: Data; setData: (d: D
   );
   const recent = recentTickets(data, c.name);
   const sum = custSummary(data, c.name);
+  const temps = tempsOf(data, c.id);
   return (
     <>
       <a className="more-link no-print" href="#/customers"><ArrowLeft size={14} strokeWidth={1.7} aria-hidden="true" /> 고객사 목록</a>
@@ -313,6 +318,7 @@ function CustomerDetail({ data, setData, asOf, c }: { data: Data; setData: (d: D
             <span className="hint">{c.code}</span>
             <Badge tone={CSTATUS_TONE[s.status]}>{CSTATUS_LABEL[s.status]}</Badge>
             {s.scope.map((k) => <Badge key={k} tone="blue">{SCOPE_LABEL[k]}</Badge>)}
+            {temps.n > 0 && <Badge tone="warn">임시 {temps.n}건</Badge>}
             {s.dday != null && <strong className={s.status === "soon" ? "due--soon" : ""} data-dday>{ddayText(s.dday)}</strong>}
             {s.current && <span className="hint">{s.current.no} · {s.status === 'planned' ? `${s.current.start} 시작` : `${s.end} 종료`}{s.renewed ? ' (갱신 계약 포함)' : ''}</span>}
           </span>
@@ -323,6 +329,7 @@ function CustomerDetail({ data, setData, asOf, c }: { data: Data; setData: (d: D
         </span>
       </section>
       {note && <Notice tone="warn">{note}</Notice>}
+      {admin && staleMemo(data, c.id) && <MemoAsk c={c} setData={setData} />}
       <Tabs label="고객사 상세" value={tab} onChange={setTab} tabs={[
         { id: 'info', label: '기본 정보' },
         { id: 'contracts', label: '유지보수 계약', sub: String(list.length) },
@@ -391,13 +398,13 @@ function CustomerDetail({ data, setData, asOf, c }: { data: Data; setData: (d: D
                     <Fragment key={e.id}>
                     <tr data-equip={e.name}>
                       <td className="l"><span className="kindtag">{KIND_TXT[e.kind]}</span></td>
-                      <td className="l"><span className="eq__name">{e.name}{e.active === false && <> <Badge>사용 안 함</Badge></>}{e.check === '임시' && <> <Badge tone="warn">버전 임시</Badge></>}</span><span className="eq__sub">{[it ? `${it.code} ${itemInchLabel(it)}` : '품목 미연결', e.kind === 'sw' && e.version ? `설치 버전 ${e.version}` : '', eqQtyText(e), e.installed ? `설치 ${e.installed}` : ''].filter(Boolean).join(' · ')}</span></td>
+                      <td className="l"><span className="eq__name">{e.name}{e.active === false && <> <Badge>사용 안 함</Badge></>}{isTemp(e) && <> <Badge tone="warn">임시</Badge></>}</span><span className="eq__sub">{[it ? `${it.code} ${itemInchLabel(it)}` : '품목 미연결', e.kind === 'sw' && e.version ? `설치 버전 ${e.version}` : '', eqQtyText(e), e.installed ? `설치 ${e.installed}` : ''].filter(Boolean).join(' · ')}</span></td>
                       <td className="l">{(e.places?.length ?? 0) > 1 ? `설치 위치 ${e.places!.length}곳` : placesOf(e).map((p) => [siteName(c, p.site), p.usage, p.location, p.detail].filter(Boolean).join(' · '))[0] || '—'}
                         {more && <button type="button" className="linkbtn eqtoggle" aria-expanded={on} aria-label={`${e.name} 설치 위치별 수량 ${on ? '접기' : '펼치기'}`} onClick={() => setOpen(on ? open.filter((x) => x !== e.id) : [...open, e.id])}>{on ? '접기' : '위치별 수량'}</button>}</td>
                       <td className="l">{cov ? <><Badge tone="ok">계약 포함</Badge><span className="eq__sub">{cov.no}</span></> : s.active.length ? <Badge tone="warn">범위 외</Badge> : <Badge>계약 없음</Badge>}</td>
                       <td className="eq__used">{n ? `${n}건` : '—'}</td>
                       <td>{admin && <span className="row row--end">
-                        {e.kind === 'sw' && !(hasVer(it) && e.active === false) && <button type="button" className="btn btn--sm" data-change-version={e.name} onClick={() => setVer(e.id)}>{!hasVer(it) ? '설치 버전 변경' : e.check === '임시' ? '버전 확인' : '버전 올리기'}</button>}
+                        {e.kind === 'sw' && !(hasVer(it) && e.active === false) && <button type="button" className="btn btn--sm" data-change-version={e.name} onClick={() => setVer(e.id)}>{!hasVer(it) ? '설치 버전 변경' : isTemp(e) ? '버전 확인' : '버전 올리기'}</button>}
                         <button type="button" className="btn btn--ghost btn--sm" aria-label={`${e.name} 편집`} onClick={() => setEq({ mode: 'edit', id: e.id })}>편집</button>
                       </span>}</td>
                     </tr>
@@ -480,7 +487,7 @@ function ContractCard({ m, x, asOf, current, admin, onEdit, onRenew }: { m: Retu
       <div className="ccard__head">
         <div className="ccard__title">
           <h4>{x.title || x.type}</h4>
-          <span className="row"><span className="hint">{x.no}</span><Badge tone={st.tone}>{st.label}</Badge>{x.deal && <Badge tone="blue">{x.deal}</Badge>}{current && <span className="hint">현재 유효 계약</span>}</span>
+          <span className="row"><span className="hint">{x.no}</span><Badge tone={st.tone}>{st.label}</Badge>{isTemp(x) && <Badge tone="warn">임시</Badge>}{x.deal && <Badge tone="blue">{x.deal}</Badge>}{current && <span className="hint">현재 유효 계약</span>}</span>
           <span>{x.start} ~ {x.end}</span>
         </div>
         {admin && <span className="row"><button type="button" className="btn btn--sm" aria-label={`${x.no} 갱신 계약 추가`} onClick={onRenew}>갱신 계약 추가</button><button type="button" className="btn btn--ghost btn--sm" aria-label={`${x.no} 편집`} onClick={onEdit}>편집</button></span>}
@@ -646,6 +653,7 @@ function ContractModal({ data, c, id, from, asOf, onClose, apply }: { data: Data
         {f.equips.length > 0 && <span className="row">{eqs.map((e) => <label key={e.id} className="checkline"><input type="checkbox" checked={f.equips.includes(e.id)} onChange={(ev) => set({ equips: tog(f.equips, e.id, ev.target.checked) })} />{e.name}</label>)}</span>}
         {!eqs.length && <span className="hint">범위에 맞는 설치장비가 없습니다.</span>}
       </div>
+      <div className="field"><span className="field__label">확인 상태</span><label className="checkline"><input type="checkbox" data-temp checked={isTemp(f)} onChange={(e) => set({ check: e.target.checked ? 'temp' : 'done' })} />임시 — 확정 전 값입니다. 확정본 엑셀을 올리면 교체됩니다</label></div>
       <Field label="첨부 파일명" hint="파일은 올리지 않고 이름만 적어 둡니다"><input className="input" value={f.file} aria-label="첨부 파일명" onChange={(e) => set({ file: e.target.value })} /></Field>
       </section>
       <section className="msec" data-msec="check">

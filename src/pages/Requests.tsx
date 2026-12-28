@@ -5,7 +5,7 @@ import { Badge, ConfirmButton, Field, Notice, PageHead } from '../shell/ui';
 import { CHECK, DELAY_OK_MAX, HW_NONE, PREVENT_TEMPLATES, PREVENT_TYPE, splitEquip, DELAY_PARTIAL_MAX, LEDGER_STATUS, STATUSES, STATUS_LABEL, byUrgency, isYmd, ledgerVals, missing, move, nextOf, slaOf, stageOf, urgency, type Stage, type Status, type Ticket, type Wait } from '../domain/as';
 import { equipsFor } from '../domain/master';
 import { atSite } from '../domain/contract';
-import { VERDICTS, VERDICT_LABEL, changeVerdict, isPaid, type Verdict } from '../domain/judge';
+import { VERDICTS, VERDICT_LABEL, changeVerdict, confirmVerdict, isPaid, judgedOnTemp, type Verdict } from '../domain/judge';
 import { useData } from '../useData';
 import { useMe } from '../me';
 import { DueText, IntakeFields, KeptBadge, SaveAlert, Sel, StatusBadge, VerdictBadge, delayTone, dueOf, isLedgerKept, slaLine } from './parts';
@@ -93,8 +93,10 @@ function Detail({ t, back, ctx }: { t: Ticket; back: () => void; ctx: ReturnType
           {j?.no && <span>근거 {j.no}{j.end ? ` (~${j.end})` : ''}</span>}
           {j?.v === 'free' && j.extra && <Badge tone="warn">{j.extra}</Badge>}
           {t.equipReq && <Badge tone="warn">장비 확인 필요</Badge>}
+          {judgedOnTemp(t) && <Badge tone="warn">임시 정보로 판정</Badge>}
           {j?.manual && <span className="hint">변경 사유: {j.manual}</span>}
           {canJudge && !jEdit && <button type="button" className="linkbtn" data-judge-edit onClick={() => setJEdit({ to: j?.v ?? 'check', why: '' })}>판정 변경</button>}
+          {canJudge && !jEdit && judgedOnTemp(t) && <button type="button" className="linkbtn" data-judge-keep onClick={() => upTicket(confirmVerdict(t, asOf))}>판정이 맞음</button>}
         </p>
         {jEdit && (
           <div className="actionbar__row" data-judge-form>
@@ -257,8 +259,8 @@ function Sec({ title, sum, open, children }: { title: string; sum?: string; open
   );
 }
 
-type Filter = { status: string; dept: string; customer: string; q: string; late: boolean; blank: boolean; unchecked?: boolean; noKind?: boolean; paid?: boolean; judgeCheck?: boolean; equipReq?: boolean; verdict?: string; since?: string };
-type Quick = 'late' | 'blank' | 'unchecked' | 'noKind' | 'paid' | 'judgeCheck' | 'equipReq';
+type Filter = { status: string; dept: string; customer: string; q: string; late: boolean; blank: boolean; unchecked?: boolean; noKind?: boolean; paid?: boolean; judgeCheck?: boolean; equipReq?: boolean; onTemp?: boolean; verdict?: string; since?: string };
+type Quick = 'late' | 'blank' | 'unchecked' | 'noKind' | 'paid' | 'judgeCheck' | 'equipReq' | 'onTemp';
 /** 한 쪽에 보이는 줄 수 — 기존 대장 천여 건을 가져와도 화면이 느려지지 않게 나눠 그린다 */
 export const PAGE = 50;
 
@@ -280,6 +282,7 @@ export function Requests() {
     paid: (t) => isPaid(t.judge?.v),
     judgeCheck: (t) => !t.judge || t.judge.v === 'check',
     equipReq: (t) => !!t.equipReq?.trim(),
+    onTemp: judgedOnTemp,
   };
   const statusOk = (st: string) => (t: Ticket) => st === '' || (st === 'open' ? t.status !== 'done' : t.status === st);
   const { rows, base, quickBase } = useMemo(() => {
@@ -328,7 +331,7 @@ export function Requests() {
   const statusBtns: { id: string; label: string }[] = [{ id: 'open', label: '진행 중' }, { id: '', label: '전체' }, ...STATUSES.map((x) => ({ id: x as string, label: STATUS_LABEL[x] }))];
   const quicks: { id: Quick; label: string }[] = [
     { id: 'late', label: '기한 넘김만' }, { id: 'blank', label: '미입력 항목 있는 건만' }, { id: 'unchecked', label: '고객확인 전 완료 건만' }, { id: 'noKind', label: '구분 미입력만' },
-    { id: 'paid', label: '유상 대상만' }, { id: 'judgeCheck', label: '판정 보류만' }, { id: 'equipReq', label: '장비 확인 필요만' },
+    { id: 'paid', label: '유상 대상만' }, { id: 'judgeCheck', label: '판정 보류만' }, { id: 'equipReq', label: '장비 확인 필요만' }, { id: 'onTemp', label: '임시 정보로 판정만' },
   ];
 
   return (

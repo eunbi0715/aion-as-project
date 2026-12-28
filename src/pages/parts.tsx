@@ -80,7 +80,7 @@ export function slaLine(t: Ticket, s: Settings, asOf: string): string {
 /** 요청 목록의 그 건으로 간다 */
 /** 요청 관리를 조건 하나로 연다(4단계) — 다른 빠른 조건은 모두 끄고 연다 */
 export function openList(p: Record<string, unknown>) {
-  save('filter', { status: '', dept: '', customer: '', q: '', late: false, blank: false, unchecked: false, noKind: false, paid: false, judgeCheck: false, equipReq: false, verdict: '', since: '', ...p });
+  save('filter', { status: '', dept: '', customer: '', q: '', late: false, blank: false, unchecked: false, noKind: false, paid: false, judgeCheck: false, equipReq: false, onTemp: false, verdict: '', since: '', ...p });
   save('sel', '');
   location.hash = '/list';
   window.scrollTo(0, 0);
@@ -277,6 +277,7 @@ export function JudgeBanner({ r }: { r: JudgeOut }) {
         <strong>유지보수 판정: {VERDICT_LABEL[r.verdict]}</strong>
         {k && <> · 근거 {k.no} (~{k.end}{r.soon && r.dday != null ? `, D-${r.dday} 만료 임박` : ''})</>}
         <br />{r.why}{r.verdict === 'paidScope' || r.verdict === 'paidPeriod' ? ' 유상 대상일 수 있습니다 — 접수는 그대로 진행합니다.' : ''}
+        {r.temp && <><br /><strong data-judge-temp>임시 정보로 판정했습니다.</strong> 근거 계약이나 선택한 장비가 아직 확정되지 않았습니다.</>}
         {r.extra && <><br /><strong data-judge-extra>{r.extra}</strong></>}
       </Notice>
     </div>

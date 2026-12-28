@@ -1,7 +1,7 @@
 // 장비 한 건의 설치 위치와 수량 — 집계(stock.ts)와 고객사 병합(items.ts)이 함께 쓴다(서로 불러 쓰면 모듈이 물려 따로 둔다).
 import type { Equip, Place } from './as';
 
-export type Qty = { n: number; unknown: number };          // n = 확인된 수량, unknown = 수량을 모르는 줄 수
+export type Qty = { n: number; unknown: number; temp?: number };   // n = 확정 수량, unknown = 수량을 모르는 줄 수, temp = 집계에서 확인 상태가 임시인 장비의 수량(n 에 넣지 않는다)
 /** 장비 한 건의 수량. 설치 위치(places)가 있으면 위치별 수량을 더한다 */
 export function equipQty(e: Pick<Equip, 'qty' | 'places'>): Qty {
   const list = e.places?.length ? e.places.map((p) => p.qty) : [e.qty];

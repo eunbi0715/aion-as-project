@@ -24,10 +24,11 @@ import { snap, SNAP_ON } from './snap/snap';
 import { atSite, cardOf, judgedBy, recentTickets, removeContract, renewalDraft, sortCustomers, splitContracts, contractDetails, linkedFrom, prevChoices, AUTO_NO, CONTRACT_EXTRA, draftOf, addContract, addMonths, autoWarranties, blankContract, contractsOf, coverOf, custState, daysBetween, historyOf, overlapping, setSites, updateContract } from '../src/domain/contract';
 import { chosung, matchText } from '../src/domain/search';
 import { custStock, custSummary, equipQty, familyTotals, fixedInch, hwStock, inchIn, inchNum, itemByCustomer, itemStock, logQty, placesOf, qtyText, samePlace, savePlaces, sortItems, stockSheet, stockTable } from '../src/domain/stock';
-import { BULK_HEADS, BULK_LABEL, BULK_ORDER4, apply4, applyAll, dropHint, kindOfSheet, plan4, planAll, templateRows, type BulkKind, type BulkSheet } from '../src/domain/bulk4';
+import { clearTempMemo, dropTemp, equipTickets, keepWhy, staleMemo, tempsOf } from '../src/domain/temp';
+import { NEW_PICK, addsOf, BULK_HEADS, BULK_LABEL, BULK_ORDER4, apply4, applyAll, dropHint, kindOfSheet, plan4, planAll, templateRows, type BulkKind, type BulkSheet } from '../src/domain/bulk4';
 import { JUDGE_COLS, byVerdict, contractWatch, expiringCustomers, expiryMessage, ledgerHeadJ, ledgerRowsJ, paidThisYear, weeklyJudgeText } from '../src/domain/notify';
 import { autoNames, confirmSw, linkOldNames, swGroups } from '../src/domain/swver';
-import { changeVerdict, equipsOfTicket, fillJudges, judge, judgeTicket, snapshotOf } from '../src/domain/judge';
+import { changeVerdict, confirmVerdict, judgedOnTemp, equipsOfTicket, fillJudges, judge, judgeTicket, snapshotOf } from '../src/domain/judge';
 
 let n = 0;
 const ok = (name: string, fn: () => void) => { fn(); n++; console.log('  통과', name); };
@@ -2542,10 +2543,10 @@ const bulkSheet = (kind: BulkKind, rows: Record<string, string>[], name = BULK_L
 };
 const OLD_CONTRACT = ['고객사코드*', '유형*', '시작일*', '종료일*', '범위*', '지원방식', '포함 횟수 메모', '소모품 포함', '자동갱신', '첨부 파일명'];
 
-ok('8판 일괄 등록 — 기존 열은 그대로이고 새 열은 뒤에 붙는다(고객사 11열, 계약 27열)', () => {
+ok('8판 일괄 등록 — 기존 열은 그대로이고 새 열은 뒤에 붙는다(고객사 11열, 계약 28열)', () => {
   assert.deepEqual(BULK_HEADS.customer, ['고객사명*', '다른 이름', '사업자번호', '영업담당', '고객 창구 부서', '고객 창구 직함', '메일 도메인', '사업장', '메모', '계약 창구 부서', '계약 창구 직함']);
-  assert.deepEqual(BULK_HEADS.contract, [...OLD_CONTRACT, '계약명', '계약구분', '이전 계약명', '계약 상대', '사업장', '대상 설치장비', 'S/W 점검 주기', 'S/W 점검 방식', 'H/W 점검 주기', 'H/W 점검 방식', '부품비', '무상 지원 한도', '장애 대응', '청구 방식', '과업 범위', '별도 청구 항목', '비고']);
-  assert.equal(BULK_HEADS.contract.length, 27);
+  assert.deepEqual(BULK_HEADS.contract, [...OLD_CONTRACT, '계약명', '계약구분', '이전 계약명', '계약 상대', '사업장', '대상 설치장비', 'S/W 점검 주기', 'S/W 점검 방식', 'H/W 점검 주기', 'H/W 점검 방식', '부품비', '무상 지원 한도', '장애 대응', '청구 방식', '과업 범위', '별도 청구 항목', '비고', '확인 상태']);
+  assert.equal(BULK_HEADS.contract.length, 28);
   assert.deepEqual(BULK_ORDER4, ['customer', 'item', 'install', 'contract']);
   const d = sampleData(BASE);
   const r = apply4(d, plan4('customer', [BULK_HEADS.customer, bulkRow('customer', { 고객사명: '가상 물산', '계약 창구 부서': '구매팀', '계약 창구 직함': '과장' })], d), uid);
@@ -2817,7 +2818,7 @@ ok('9판 수량 — 인치별로 따로 센다, 수량 빈칸은 미확인, 사�
 
 ok('9판 일괄 등록 — 새 열은 맨 뒤, 같은 장비 이름에 다른 품목은 오류, 용도 · 인치 검사', () => {
   assert.deepEqual(BULK_HEADS.item, ['구분*', '제품군코드*', '품명*', '모델명', '제조사', '솔루션구분', '무상보증개월', '인치']);
-  assert.deepEqual(BULK_HEADS.install, ['고객사코드*', '품목코드*', '장비 이름', '사업장', '수량', '위치', '상세위치', '시리얼', '설치일', '설치 버전', '인치', '용도']);
+  assert.deepEqual(BULK_HEADS.install, ['고객사코드*', '품목코드*', '장비 이름', '사업장', '수량', '위치', '상세위치', '시리얼', '설치일', '설치 버전', '인치', '용도', '확인 상태']);
   const { p, r } = installs(stockBase(), [{ 품목코드: '가상 좌석 명패 E-42', '장비 이름': '가상 명패' }, { 품목코드: '가상 좌석 명패 E-29', '장비 이름': '가상 명패' }, { 품목코드: '가상 발권기', 용도: '옥상' }, { 품목코드: '가상 발권기', 인치: '큰 것' }]);
   assert.deepEqual(p.rows.map((x) => x.state), ['ok', 'error', 'error', 'error']);
   assert.equal(p.rows[1].msg, '같은 장비 이름에 다른 품목이 적혀 있습니다. 장비 이름을 나눠 적어 주세요.');
@@ -2985,7 +2986,7 @@ ok('판정은 설치 수량 · 설치 위치 · 인치와 상관없다', () => {
 });
 
 /** S/W 버전마다 품목이 따로 있는 가상 데이터 — 대성로지스에 SO 2.2v, 그 장비로 접수한 요청 1건, 대상 장비를 정한 계약 */
-const swBase = (check?: '임시') => {
+const swBase = (check?: 'temp') => {
   let d = sampleData(BASE);
   const code: Record<string, string> = {};
   for (const [name, model] of [['SO', '3.0v'], ['SO', '1.6v'], ['SO', '2.2v'], ['회의실예약시스템', '1.6v'], ['회의실예약시스템', '2.2v'], ['ESL Manager', '']]) {
@@ -3021,7 +3022,7 @@ ok('S/W 버전 올리기 — 이전 장비는 사용 안 함, 새 장비 생성,
 });
 
 ok('S/W 버전 확인 — 임시 장비의 품목 · 이름만 바꾸고 지난 요청의 이름도 바뀐다. 장비 수는 그대로', () => {
-  const { d, code } = swBase('임시');
+  const { d, code } = swBase('temp');
   const r = confirmSw(d, 'so', code['SO 3.0v'], '2026-12-28', '');
   assert.ok(r.ok);
   const e = r.data.master.equips.find((x) => x.id === 'so')!;
@@ -3038,7 +3039,7 @@ ok('S/W 버전 확인 — 임시 장비의 품목 · 이름만 바꾸고 지난 
 });
 
 ok('S/W 묶음 — 버전 순서와 고객사 수(임시), 이름만 적힌 장비는 버전을 임의로 고르지 않는다', () => {
-  const { d, code } = swBase('임시');
+  const { d, code } = swBase('temp');
   const y: Data = { ...d, master: { ...d.master, equips: [...d.master.equips, { ...d.master.equips.at(-1)!, id: 'h', customer: '한빛정밀', check: undefined }, { ...d.master.equips.at(-1)!, id: 'off', customer: '청담에듀학원', active: false }] } };
   const g = swGroups(y, y.master.items);
   assert.deepEqual(g.map((x) => x.name), ['SO', '회의실예약시스템']);
@@ -3066,6 +3067,176 @@ ok('S/W 다른 이름 — 버전이 하나면 자동으로, 둘 이상이면 고
   assert.deepEqual([one.data.master.equips.at(-1)!.name, one.data.master.equips.at(-1)!.aliases, one.notes.length], ['SO 2.2v', ['스마트오피스'], 0]);
   const both = imp([{ ...C, 품목코드: 'SO 2.2v' }, { ...C, 품목코드: 'SO 3.0v' }]);
   assert.deepEqual([both.data.master.equips.slice(-2).map((e) => e.aliases), both.notes.length], [[[], []], 2]);
+});
+
+// ── 확정본 교체 ───────────────────────────────────────────────────
+
+const L = { 고객사코드: '대성로지스' };
+const swapUp = (d: Data, kind: BulkKind, rows: Record<string, string>[], picks: Record<number, string> = {}, dup = {}) => {
+  const plans = planAll([bulkSheet(kind, rows)], d, dup, false, picks);
+  return { p: plans[0], ...applyAll(d, plans, uid, dup) };
+};
+const nums = (d: Data) => ({ rows: ledgerRows(d, BASE), kpi: quartersIn(d, BASE).map((q) => kpiOf(d, q)) });
+
+ok('확정본 교체 — 임시 SO 2.2v 1개 → 확정 SO 3.0v: 장비 수 · id · 계약 연결 유지, 요청 이름 변경, 판정은 그대로', () => {
+  const { d: x, code } = swBase('temp');
+  const d = fillJudges({ ...x, tickets: x.tickets.map((t) => (t.id.startsWith('st') ? { ...t, judge: undefined } : t)) }, BASE);
+  const { p, data: r, results: [res] } = swapUp(d, 'install', [{ ...L, 품목코드: 'SO 3.0v', 수량: '1', '확인 상태': '확정' }]);
+  assert.deepEqual([p.rows[0].state, p.rows[0].diff], ['swap', ['장비 이름 SO 2.2v → SO 3.0v', '품목 SO 2.2v → SO 3.0v', '설치 버전 2.2 → 빈칸']]);
+  assert.match(p.rows[0].msg, /‘SO 2.2v’을\(를\) 교체.*요청 2건/);
+  assert.deepEqual([addsOf(p), res.n, res.swapped, res.touched, res.missed, res.notes], [1, 1, 1, ['c2'], [], []]);
+  const e = r.master.equips.find((q) => q.id === 'so')!;
+  assert.deepEqual([r.master.equips.length, e.name, e.item, e.check, e.qty, e.aliases, 'version' in e], [d.master.equips.length, 'SO 3.0v', code['SO 3.0v'], 'done', 1, ['스마트오피스'], false]);
+  assert.deepEqual(e.verLogs!.map((l) => [l.from, l.to, l.note]), [['SO 2.2v', 'SO 3.0v', '확정본 교체']]);
+  assert.deepEqual(r.master.contracts, d.master.contracts);
+  assert.deepEqual(['st', 'st2'].map((id) => r.tickets.find((t) => t.id === id)!.sw), ['SO 3.0v', '스마트오피스']);
+  assert.deepEqual(r.tickets.map((t) => t.judge), d.tickets.map((t) => t.judge));
+  // AS대장은 이름이 바뀐 S/W 칸만, KPI 는 그대로
+  const a = nums(d), b = nums(r);
+  assert.deepEqual(b.kpi, a.kpi);
+  assert.deepEqual(b.rows.map((row) => row.map((v) => (v === 'SO 3.0v' ? 'SO 2.2v' : v))), a.rows);
+  assert.equal(b.rows.flat().filter((v) => v === 'SO 3.0v').length, 1);
+  // 같은 파일을 두 번 올려도 같다
+  const again = swapUp(r, 'install', [{ ...L, 품목코드: 'SO 3.0v', 수량: '1', '확인 상태': '확정' }]);
+  assert.deepEqual([again.p.rows[0].state, again.p.left, again.data.master.equips], ['skip', [], r.master.equips]);
+});
+
+/** 대성로지스에 임시 4.2인치 1대, 그 장비가 대상인 계약 */
+const inchBase = () => {
+  let d = sampleData(BASE);
+  for (const inch of ['4.2', '2.9']) { const r = addItem(d, { kind: 'hw', family: 'ESL', solution: '', name: '가상 태그', model: '', maker: '', versions: [], warranty: 0, active: true, inch }); assert.ok(r.ok); d = r.data; }
+  const item = d.master.items.find((i) => i.name === '가상 태그' && i.inch === '4.2')!;
+  const e = { id: 'tag', customer: '대성로지스', kind: 'hw' as const, name: '가상 태그 4.2인치', location: '3층', detail: '', aliases: [], item: item.code, qty: 1, active: true, check: 'temp' as const };
+  const k = { ...d.master.contracts.find((c) => c.customer === 'c2')!, id: 'khw', no: 'MA-2026-951', scope: ['hw' as const], equips: ['tag'], start: '2026-01-01', end: '2027-12-31' };
+  return { ...d, tickets: [...d.tickets, { ...d.tickets[0], id: 'tt', no: 'AS-2612-960', customer: '대성로지스', hw: '가상 태그 4.2인치', sw: '' }], master: { ...d.master, equips: [...d.master.equips, e], contracts: [k] } } as Data;
+};
+const tagStock = (d: Data) => hwStock(d, '대성로지스').filter((r) => r.item.name === '가상 태그').map((r) => [r.inch, r.n, r.temp ?? 0]);
+
+ok('확정본 교체 — 임시 4.2인치 1대 → 확정 4.2인치 120대 + 2.9인치 60대: 장비 2개, 확정 180, 임시 0, 계약에 둘 다', () => {
+  const d = inchBase();
+  assert.deepEqual(tagStock(d), [['4.2', 0, 1]]);
+  const row = (inch: string, 수량: string, 위치: string) => ({ ...L, 품목코드: '가상 태그', 인치: inch, 수량, 위치 });
+  // 2.9인치 줄이 먼저 있어도 이름이 같은 4.2인치 줄이 임시 장비를 교체한다
+  for (const rows of [[row('4.2', '120', '3층'), row('2.9', '60', '4층')], [row('2.9', '60', '4층'), row('4.2', '120', '3층')]]) {
+    const { p, data: r } = swapUp(d, 'install', rows);
+    const at = rows.findIndex((x) => x.인치 === '4.2');
+    assert.deepEqual([p.rows[at].state, p.rows[1 - at].state, p.rows[at].diff], ['swap', 'ok', ['수량 1대 → 120대']]);
+    assert.match(p.rows[1 - at].msg, /나뉜 장비/);
+    assert.equal(r.master.equips.length, d.master.equips.length + 1);
+    assert.deepEqual(tagStock(r), [['2.9', 60, 0], ['4.2', 120, 0]]);
+    const neu = r.master.equips.at(-1)!;
+    assert.deepEqual(r.master.contracts[0].equips, ['tag', neu.id]);
+    assert.deepEqual(r.master.equips.find((e) => e.id === 'tag')!.qtyLogs!.map((l) => [l.from.n, l.to.n, l.reason]), [[1, 120, '확정본 교체']]);
+    assert.deepEqual(nums(r), nums(d));
+    const again = swapUp(r, 'install', rows);
+    assert.deepEqual([again.p.rows.map((x) => x.state), again.data.master.equips, again.data.master.contracts], [['skip', 'skip'], r.master.equips, r.master.contracts]);
+  }
+  // 한 장비가 두 층이면 설치 위치로 모으고, 품명만 같아도(이름이 달라도) 찾는다
+  const named = { ...d, master: { ...d.master, equips: d.master.equips.map((e) => (e.id === 'tag' ? { ...e, name: '임시 태그' } : e)) } };
+  const two = swapUp(named, 'install', [row('2.9', '60', '3층'), row('2.9', '40', '4층')]);
+  const e = two.data.master.equips.find((x) => x.id === 'tag')!;
+  assert.deepEqual([two.p.rows.map((x) => x.state), e.name, equipQty(e).n, e.places?.length, two.data.master.equips.length], [['swap', 'swap'], '가상 태그 2.9인치', 100, 2, d.master.equips.length]);
+  assert.ok(two.p.rows[0].diff!.includes('수량 1대 → 100대'));
+  assert.equal(two.results[0].missed.length, 0);
+});
+
+ok('확정본 교체 — 확정 값은 바꾸지 않고, 임시 줄은 있던 값을 바꾸지 않는다. 틀린 확인 상태는 오류', () => {
+  const d = inchBase();
+  const row = (v: Record<string, string>) => ({ ...L, 품목코드: '가상 태그', 인치: '4.2', 수량: '200', ...v });
+  const done = { ...d, master: { ...d.master, equips: d.master.equips.map((e) => (e.id === 'tag' ? { ...e, check: undefined } : e)) } };
+  for (const [x, v] of [[done, {}], [done, { '확인 상태': '임시' }], [d, { '확인 상태': '임시' }]] as const) {
+    const r = swapUp(x, 'install', [row(v)]);
+    assert.deepEqual([r.p.rows[0].state, r.data.master.equips, r.p.left], ['skip', x.master.equips, []]);
+  }
+  assert.equal(swapUp(d, 'install', [row({ '확인 상태': '모름' })]).p.rows[0].state, 'error');
+  assert.equal(swapUp(d, 'install', [row({ 위치: '3층' }), row({ 위치: '4층', '확인 상태': '임시' })]).p.rows[1].state, 'error');
+  const neu = swapUp(d, 'install', [{ ...L, 품목코드: '가상 태그', 인치: '2.9', '확인 상태': '임시' }]).data.master.equips.at(-1)!;
+  assert.deepEqual([neu.name, neu.check], ['가상 태그 2.9인치', 'temp']);
+});
+
+ok('확정본 교체 — 확정본에 없는 임시 장비는 남겨 알리고, 쓰인 장비는 지우지 않고 숨긴다', () => {
+  const d = inchBase();
+  const free = { ...d.master.equips.at(-1)!, id: 'free', name: '빈 단말', item: 'H-GW-001' };
+  const x: Data = { ...d, master: { ...d.master, equips: [...d.master.equips, free], contracts: [{ ...d.master.contracts[0], equips: ['tag', 'free'] }] } };
+  const { p, data: r } = swapUp(x, 'install', [{ ...L, 품목코드: 'SO 9.9v' }]);
+  assert.deepEqual([p.rows[0].state, p.left, r.master.equips], ['error', [], x.master.equips]);   // 읽지 못한 줄이 있으면 ‘없다’고 하지 않는다
+  const kiosk = x.master.items.find((i) => i.family === 'KSK')!;
+  assert.deepEqual(swapUp(x, 'install', [{ ...L, 품목코드: kiosk.code, '장비 이름': '새 단말', 수량: '1' }]).p.left, ['tag', 'free']);
+  assert.deepEqual([equipTickets(x, x.master.equips.find((e) => e.id === 'tag')!), keepWhy(x, free)], [1, '']);
+  const a = dropTemp(x, 'tag'), b = dropTemp(x, 'free');
+  assert.deepEqual([a.master.equips.find((e) => e.id === 'tag')!.active, a.master.equips.length], [false, x.master.equips.length]);
+  assert.deepEqual([b.master.equips.some((e) => e.id === 'free'), b.master.contracts[0].equips], [false, ['tag']]);
+  // 유일한 대상 장비를 빼면 계약이 ‘전체’가 되므로 숨기기만 한다
+  const only = { ...x, tickets: [], master: { ...x.master, contracts: [{ ...x.master.contracts[0], equips: ['free'] }] } };
+  assert.deepEqual([dropTemp(only, 'free').master.equips.at(-1)!.active, dropTemp(only, 'free').master.contracts[0].equips], [false, ['free']]);
+  assert.equal(dropTemp(x, d.master.equips[0].id), x);   // 확정 장비는 건드리지 않는다
+});
+
+ok('확정본 교체 — 계약: 기간이 같으면 번호 · id 유지하고 내용만, 기간이 바뀌면 사람이 고른다', () => {
+  const s = sampleData(BASE);
+  const [T1, T2] = s.master.contractTypes;
+  const mk = (id: string, no: string, start: string, end: string, p = {}) => ({ id, no, customer: 'c2', type: T1, start, end, scope: ['hw' as const], equips: [], methods: [], visits: '', consumables: false, autoRenew: false, file: '', check: 'temp' as const, ...p });
+  const d: Data = { ...s, master: { ...s.master, contracts: [mk('a', 'MA-2031-001', '2031-01-01', '2031-12-31', { parts: '별도', note: '가안' }), mk('b', 'MA-2032-001', '2032-01-01', '2032-12-31')] } };
+  const row = (시작일: string, 종료일: string, v = {}) => ({ ...L, 유형: T2, 시작일, 종료일, 범위: 'H/W, S/W', ...v });
+  const { p, data: r } = swapUp(d, 'contract', [row('2031-01-01', '2031-12-31', { 부품비: '포함' })]);
+  assert.deepEqual([p.rows[0].state, p.rows[0].diff], ['swap', [`유형 ${T1} → ${T2}`, '범위 H/W → H/W · S/W', '부품비 별도 → 포함', '비고 가안 → 빈칸']]);
+  const k = r.master.contracts.find((x) => x.id === 'a')!;
+  assert.deepEqual([r.master.contracts.length, k.no, k.type, k.scope, k.parts, k.check], [2, 'MA-2031-001', T2, ['hw', 'sw'], '포함', 'done']);
+  assert.deepEqual(swapUp(r, 'contract', [row('2031-01-01', '2031-12-31', { 부품비: '포함' })]).p.rows[0].state, 'skip');
+  // 파일에 없는 열은 그대로 둔다(예전 10열 양식)
+  const old = plan4('contract', [OLD_CONTRACT, ['대성로지스', T2, '2031-01-01', '2031-12-31', 'H/W']], d);
+  assert.deepEqual([apply4(d, old, uid).data.master.contracts[0].note, apply4(d, old, uid).data.master.contracts[0].parts], ['가안', '별도']);
+  // 기간이 바뀐 줄 — 고르기 전에는 넣지 않는다
+  const moved = [row('2031-03-01', '2032-02-28')];
+  const wait = swapUp(d, 'contract', moved);
+  assert.deepEqual([wait.p.rows[0].state, wait.p.rows[0].options, addsOf(wait.p), wait.data.master.contracts], ['pick', ['a', 'b'], 0, d.master.contracts]);
+  const line = wait.p.rows[0].line;
+  const hit = swapUp(d, 'contract', moved, { [line]: 'a' });
+  assert.deepEqual(hit.data.master.contracts.map((x) => [x.id, x.no, x.start]), [['a', 'MA-2031-001', '2031-03-01'], ['b', 'MA-2032-001', '2032-01-01']]);
+  assert.deepEqual(hit.p.rows[0].diff!.slice(1, 3), ['시작일 2031-01-01 → 2031-03-01', '종료일 2031-12-31 → 2032-02-28']);
+  const neu = swapUp(d, 'contract', moved, { [line]: NEW_PICK });
+  assert.deepEqual([neu.p.rows[0].state, neu.data.master.contracts.length, neu.data.master.contracts[2].check], ['ok', 3, undefined]);
+  // 두 줄이 같은 계약을 고를 수 없다
+  const both = swapUp(d, 'contract', [...moved, row('2031-04-01', '2032-03-31')], { [line]: 'a', [line + 1]: 'a' });
+  assert.deepEqual(both.p.rows.map((x) => [x.state, x.options]), [['swap', ['a', 'b']], ['pick', ['b']]]);
+  // 임시 줄은 있던 계약을 바꾸지 않는다
+  const t = swapUp(d, 'contract', [{ ...row('2031-01-01', '2031-12-31'), 유형: T1, 범위: 'H/W', 부품비: '포함', '확인 상태': '임시' }]);
+  assert.deepEqual([t.p.rows[0].state, t.data.master.contracts], ['skip', d.master.contracts]);
+});
+
+ok('임시 정보로 한 판정 — 스냅샷에 남고, 확정돼도 그대로이며, 사람이 바꾸면 목록에서 빠진다', () => {
+  const { d } = swBase('temp');
+  const t = d.tickets.find((x) => x.id === 'st')!;
+  const j = snapshotOf(d, t, BASE);
+  assert.deepEqual([j.v, j.temp], ['free', true]);
+  assert.ok(!('temp' in snapshotOf(swBase().d, t, BASE)));
+  const kt = { ...swBase().d, master: { ...swBase().d.master, contracts: [{ ...swBase().d.master.contracts[0], check: 'temp' as const }] } };
+  assert.equal(snapshotOf(kt, t, BASE).temp, true);   // 근거 계약만 임시여도
+  const x = { ...t, judge: j };
+  assert.equal(judgedOnTemp(x), true);
+  assert.equal(judgedOnTemp(changeVerdict(x, 'check', '확정 정보 확인', BASE)!), false);
+  const kept = confirmVerdict(x, BASE);   // 판정이 맞으면 확인했다고만 남긴다
+  assert.deepEqual([kept.judge!.v, judgedOnTemp(kept), kept.logs.length], ['free', false, x.logs.length + 1]);
+});
+
+ok('임시값 — 고객사별 건수와 확정 · 임시 합계, 모두 확정되면 메모의 임시 문장만 지운다', () => {
+  const d0 = inchBase();
+  const memo = '[임시] 사업부 확정 전 값입니다. 방문 전 연락';
+  const d: Data = { ...d0, master: { ...d0.master, customers: d0.master.customers.map((c) => (c.id === 'c2' ? { ...c, memo } : c)) } };
+  assert.deepEqual([tempsOf(d, 'c2').n, tempsOf(d, 'c1').n, staleMemo(d, 'c2')], [1, 0, false]);
+  assert.ok(custSummary(d, '대성로지스').some((x) => /임시 1/.test(x)));
+  const t = stockTable(d);
+  assert.deepEqual([t.sum.temp, stockSheet(t)[0].at(-1), stockSheet(t).at(-1)!.at(-1)], [1, '임시 수량', '1']);
+  assert.equal(t.sum.total, stockTable(sampleData(BASE)).sum.total);
+  assert.equal(qtyText({ n: 200, unknown: 0, temp: 1 }), '확정 200대 · 임시 1대');
+  const done: Data = { ...d, master: { ...d.master, equips: d.master.equips.map((e) => (e.id === 'tag' ? { ...e, check: 'done' as const } : e)) } };
+  assert.equal(staleMemo(done, 'c2'), true);
+  assert.equal(clearTempMemo(done, 'c2').master.customers.find((c) => c.id === 'c2')!.memo, '방문 전 연락');
+  assert.equal(staleMemo(clearTempMemo(done, 'c2'), 'c2'), false);
+  // 병합할 때 임시 장비와 확정 장비는 합치지 않는다
+  const c1 = { ...d.master.equips.at(-1)!, id: 'z', customer: '한빛정밀', check: undefined };
+  const y = mergeCustomers({ ...d, master: { ...d.master, equips: [...d.master.equips, c1] } }, 'c2', ['c1'], BASE)!;
+  assert.equal(y.master.equips.filter((e) => e.name === '가상 태그 4.2인치').length, 2);
 });
 
 console.log(`시험 ${n}개 통과`);

@@ -1,6 +1,6 @@
 // 유지보수 판정(7판) — 접수일 · 고객사 · 선택 장비 · 요청유형으로 무상 · 유상 · 확인 필요를 정한다. 순수 함수.
 // AS대장 · KPI 와 상관없다(판정은 대장 26항목에 나가지 않는다). 요청에는 접수 때의 판정을 스냅샷으로 남기고, 계약이 나중에 바뀌어도 다시 계산하지 않는다.
-import { HW_NONE, splitEquip, type Contract, type Data, type Equip, type Ticket } from './as';
+import { HW_NONE, isTemp, splitEquip, type Contract, type Data, type Equip, type Ticket } from './as';
 import { DEFAULT_EXPIRE_SOON, contractsOf, covers, daysBetween, inPeriod, isPerCall, lapsedAutoRenew, withContractDefaults } from './contract';
 import { resolve } from './ledger';
 
@@ -27,6 +27,7 @@ export type JudgeOut = {
   soon: boolean;               // 만료 임박(dday ≤ 만료 임박 기준일)
   why: string;
   extra?: string;              // 무상이어도 따로 받는 비용 안내(‘H/W 부품비 별도 · 한도’)
+  temp?: boolean;              // 근거 계약이나 선택한 장비가 임시(확정 전)
 };
 
 const res = (verdict: Verdict, why: string, p: Partial<JudgeOut> = {}): JudgeOut => ({ verdict, contract: null, out: [], dday: null, soon: false, why, ...p });
@@ -39,6 +40,10 @@ const res = (verdict: Verdict, why: string, p: Partial<JudgeOut> = {}): JudgeOut
  * 4) 그 밖 → 무상(범위 내). 만료 임박이면 D-n 을, 근거 계약의 부품비가 별도이고 H/W 를 골랐으면 extra 를 함께 돌려준다
  */
 export function judge(data: Data, inp: JudgeIn): JudgeOut {
+  const r = verdictOf(data, inp);
+  return isTemp(r.contract ?? undefined) || data.master.equips.some((e) => inp.equips.includes(e.id) && isTemp(e)) ? { ...r, temp: true } : r;
+}
+function verdictOf(data: Data, inp: JudgeIn): JudgeOut {
   const m = withContractDefaults(data.master);
   const c = m.customers.find((x) => x.id === inp.customer);
   if (!c) return res('check', '고객사를 선택하지 않았습니다.');
@@ -103,6 +108,7 @@ export type Judgement = {
   at: string;                // 판정한 날
   why: string;
   extra?: string;            // 무상이어도 따로 받는 비용 안내(8판)
+  temp?: true;               // 임시 정보로 판정했다 — 나중에 확정되어도 다시 계산하지 않고 사람이 고친다
   manual?: string;           // 사람이 바꾼 경우 그 사유
 };
 
@@ -112,8 +118,10 @@ export function snapshotOf(data: Data, t: Pick<Ticket, 'customer' | 'hw' | 'sw' 
   const c = m.customers.find((x) => x.name === (resolve(t.customer, m.customers) ?? t.customer));
   const eq = equipsOfTicket(data, t);
   const items = eq.ids.map((id) => m.equips.find((e) => e.id === id)?.item ?? '').filter(Boolean);
-  return { v: r.verdict, contract: r.contract?.id ?? '', no: r.contract?.no ?? '', end: r.contract?.end ?? '', dday: r.dday, out: r.out.map((e) => e.name), customer: c?.name ?? t.customer, code: c?.code ?? '', items, at, why: r.why, ...(r.extra ? { extra: r.extra } : {}) };
+  return { v: r.verdict, contract: r.contract?.id ?? '', no: r.contract?.no ?? '', end: r.contract?.end ?? '', dday: r.dday, out: r.out.map((e) => e.name), customer: c?.name ?? t.customer, code: c?.code ?? '', items, at, why: r.why, ...(r.extra ? { extra: r.extra } : {}), ...(r.temp ? { temp: true as const } : {}) };
 }
+/** 임시 정보로 판정했고 사람이 아직 고치지 않은 요청 */
+export const judgedOnTemp = (t: Ticket) => !!t.judge?.temp && !t.judge.manual;
 
 /** 사람이 판정을 바꾼다 — 사유가 없으면 바꾸지 않는다. 이력에 ‘판정: A → B (사유)’ */
 export function changeVerdict(t: Ticket, to: Verdict, reason: string, at: string): Ticket | null {
@@ -127,6 +135,12 @@ export function changeVerdict(t: Ticket, to: Verdict, reason: string, at: string
     judge: { ...base, v: to, manual: why },
     logs: [...t.logs, { at, text: `판정: ${from ? VERDICT_LABEL[from] : '없음'} → ${VERDICT_LABEL[to]} (${why})` }],
   };
+}
+
+/** 임시 정보로 한 판정이 확정 뒤에도 맞을 때 — 판정은 그대로 두고 확인했다는 것만 남긴다 */
+export function confirmVerdict(t: Ticket, at: string): Ticket {
+  if (!t.judge || !judgedOnTemp(t)) return t;
+  return { ...t, judge: { ...t.judge, manual: '확정 정보로 확인' }, logs: [...t.logs, { at, text: `판정 확인: ${VERDICT_LABEL[t.judge.v]} (확정 정보로 확인)` }] };
 }
 
 /** 판정이 없는 요청에만 판정을 채운다(옮기기 · 예시 데이터). 계약 정보가 전혀 없는 고객사는 ‘확인 필요’ */

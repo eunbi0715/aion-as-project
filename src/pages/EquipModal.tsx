@@ -8,7 +8,7 @@ import { byVer, equipNameOf, hasVer, itemInchLabel } from '../domain/items';
 import { autoNames, linkOldNames, oldNamesOf, siblings } from '../domain/swver';
 import { INCH_WHY, equipQty, fixedInch, inchIn, logQty, placesOf, qtyChanged, qtyText, samePlace, savePlaces, sortItems } from '../domain/stock';
 import { today } from '../lib/io';
-import { QTY_REASONS, USAGES, type Data, type Equip, type Place } from '../domain/as';
+import { QTY_REASONS, USAGES, isTemp, type Data, type Equip, type Place } from '../domain/as';
 import { resolve } from '../domain/ledger';
 import { hasComma, rename, usedBy } from '../domain/master';
 
@@ -28,7 +28,7 @@ export function EquipModal({ data, edit, defCustomer, onClose, apply }: { data: 
   const itemOf = (code: string) => (m.items ?? []).find((it) => it.code === code);
   const familyOf = (code: string) => itemOf(code)?.family ?? '';
   const init = {
-    sw: cur?.kind === 'sw' ? itemOf(cur.item)?.name ?? '' : '', temp: cur?.check === '임시', link: '',
+    sw: cur?.kind === 'sw' ? itemOf(cur.item)?.name ?? '' : '', temp: isTemp(cur), link: '',
     fam: cur ? familyOf(cur.item) : '', rows: (cur ? placesOf(cur) : []).map((p): Row => ({ ...p, qty: p.qty == null ? '' : String(p.qty), inch: p.inch ?? '' })), reason: '',
     customer: cur?.customer ?? defCustomer, kind: cur?.kind ?? 'hw' as 'hw' | 'sw', name: cur?.name ?? '', location: cur?.location ?? '', detail: cur?.detail ?? '', aliases: cur?.aliases.join(', ') ?? '',
     item: cur?.item ?? '', qty: cur ? String(cur.qty ?? '') : '1', serial: cur?.serial ?? '', installed: cur?.installed ?? '', version: cur?.version ?? '', active: cur?.active !== false,
@@ -79,7 +79,7 @@ export function EquipModal({ data, edit, defCustomer, onClose, apply }: { data: 
     const auto = !f.name.trim() || (prev && f.name.trim() === equipNameOf(m.items, prev));
     const wasAuto = autoNames(data, f.customer, prev, cur?.id);   // 앞서 고른 품목이 넣은 다른 이름은 바꿔 넣는다
     const names = cur ? f.aliases : [...toList(f.aliases).filter((a) => !wasAuto.includes(a)), ...autoNames(data, f.customer, next)].join(', ');
-    setF({ ...f, link: '', aliases: names, ...p, item: code, fam: next?.family ?? f.fam, rows: fixedInch(next) ? f.rows.map((r) => ({ ...r, inch: '' })) : f.rows, name: auto ? (next ? equipNameOf(m.items, next) : '') : f.name, temp: hasVer(next) && f.temp, version: hasVer(next) ? '' : f.version || (next?.versions.at(-1)?.version ?? '') });
+    setF({ ...f, link: '', aliases: names, ...p, item: code, fam: next?.family ?? f.fam, rows: fixedInch(next) ? f.rows.map((r) => ({ ...r, inch: '' })) : f.rows, name: auto ? (next ? equipNameOf(m.items, next) : '') : f.name, version: hasVer(next) ? '' : f.version || (next?.versions.at(-1)?.version ?? '') });
   };
   const pickSw = (sw: string) => { const l = kindIts.filter((it) => it.name === sw); pickItem(l.length === 1 && !hasVer(l[0]) ? l[0].code : '', { sw }); };
   /** 고객사를 바꾸면 사업장과 자동으로 넣은 다른 이름을 다시 정한다 */
@@ -92,7 +92,7 @@ export function EquipModal({ data, edit, defCustomer, onClose, apply }: { data: 
   const save = () => {
     if (!ok) return;
     const patch: Partial<Equip> = { customer: f.customer, kind: f.kind, aliases, item: f.item, serial: f.serial.trim(), installed: f.installed, active: f.active, ...(f.kind === 'sw' && !(hasVer(item) && !cur?.version) ? { version: f.version.trim() } : {}) };
-    const mark = (e: Equip): Equip => { const { check: _c, ...rest } = e; return hasVer(item) && f.temp ? { ...rest, check: '임시' } : rest; };
+    const mark = (e: Equip): Equip => { const { check, ...rest } = e; return f.temp ? { ...rest, check: 'temp' } : check === 'done' ? e : rest; };
     if (!cur) {
       const id = uid();
       apply(finish({ ...data, master: { ...m, equips: [...m.equips, mark(withQty({ id, name, location: '', detail: '', ...patch } as Equip))] } }, id), '');
@@ -134,7 +134,6 @@ export function EquipModal({ data, edit, defCustomer, onClose, apply }: { data: 
           {verBtns && (
             <div className="field"><span className="field__label">버전 *</span>
               <ChoiceGroup label="버전" value={item ? verText(item) : ''} options={swItems.map(verText)} disabled={locked} onChange={(v) => pickItem(swItems.find((it) => verText(it) === v)!.code)} />
-              {hasVer(item) && <label className="checkline"><input type="checkbox" checked={f.temp} onChange={(e) => setF({ ...f, temp: e.target.checked })} />버전 미확인(임시)으로 등록합니다</label>}
             </div>
           )}
         </div>
@@ -199,6 +198,7 @@ export function EquipModal({ data, edit, defCustomer, onClose, apply }: { data: 
           <datalist id="equip-ver">{(item?.versions ?? []).map((v) => <option key={v.version} value={v.version} />)}</datalist>
         </Field>
       )}
+      <div className="field"><span className="field__label">확인 상태</span><label className="checkline"><input type="checkbox" data-temp checked={f.temp} onChange={(e) => setF({ ...f, temp: e.target.checked })} />임시 — 확정 전 값입니다. 확정본 엑셀을 올리면 교체됩니다</label></div>
       {cur && <div className="field"><span className="field__label">사용여부</span><Toggle checked={f.active} label={f.active ? '사용' : '사용 안 함 — 접수 목록에서 숨깁니다'} onChange={(v) => setF({ ...f, active: v })} /></div>}
       {sibs.length > 0 && (
         <Field label="기존 대장 이름 연결" hint={`${oldNamesOf(item).join(', ')} — 선택하지 않으면 지금 연결을 그대로 둡니다`}>

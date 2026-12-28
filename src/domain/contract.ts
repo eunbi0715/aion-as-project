@@ -1,7 +1,7 @@
 // 유지보수 계약 · 계약 상태 · 사업장(6판). 계약 상태는 저장하지 않고 기준일로 그때그때 계산한다.
 // AS대장 · KPI 계산과는 아무 상관이 없다(요청 기록을 읽지도 고치지도 않는다).
 import { addDays, parseYmd } from '../lib/io';
-import { DEFAULT_CONTRACT_TYPES, isYmd, splitEquip, type Contract, type Customer, type Data, type Equip, type Master, type Site } from './as';
+import { DEFAULT_CONTRACT_TYPES, isTemp, isYmd, splitEquip, type Contract, type Customer, type Data, type Equip, type Master, type Site } from './as';
 import { nextCode, withMasterDefaults } from './items';
 
 export type CStatus = 'active' | 'soon' | 'planned' | 'warranty' | 'expired' | 'none';
@@ -40,7 +40,7 @@ export function autoWarranties(data: Data, customerId: string): Contract[] {
     if (e.customer !== c.name || e.active === false || !e.installed || !isYmd(e.installed)) continue;
     const it = m.items.find((x) => x.code === e.item);
     if (!it || !(it.warranty > 0)) continue;
-    out.push({ id: 'auto-' + e.id, no: AUTO_NO, customer: c.id, type: m.contractTypes[0] ?? DEFAULT_CONTRACT_TYPES[0], start: e.installed, end: addDays(addMonths(e.installed, it.warranty), -1), scope: [e.kind], equips: [e.id], methods: [], visits: `${e.name} 설치일 + 무상보증 ${it.warranty}개월`, consumables: false, autoRenew: false, file: '', auto: true });
+    out.push({ id: 'auto-' + e.id, no: AUTO_NO, customer: c.id, type: m.contractTypes[0] ?? DEFAULT_CONTRACT_TYPES[0], start: e.installed, end: addDays(addMonths(e.installed, it.warranty), -1), scope: [e.kind], equips: [e.id], methods: [], visits: `${e.name} 설치일 + 무상보증 ${it.warranty}개월`, consumables: false, autoRenew: false, file: '', auto: true, ...(isTemp(e) ? { check: 'temp' as const } : {}) });
   }
   return out;
 }

@@ -3,7 +3,7 @@ import { Fragment, useMemo, useState } from 'react';
 import { CircleAlert, SquarePlus, Table } from 'lucide-react';
 import { today } from '../lib/io';
 import { Badge, ChoiceGroup, ConfirmButton, Field, Modal, Notice, PageHead, Segmented, Tabs, Toggle } from '../shell/ui';
-import { type Data, type Item, type VersionLog } from '../domain/as';
+import { isTemp, type Data, type Item, type VersionLog } from '../domain/as';
 import { addItem, dupWhy, hasVer, itemInchLabel, itemLabel, itemPrefix, itemStats, nextCode, removeItem, resolveReview, sameItem, updateItem, withMasterDefaults } from '../domain/items';
 import { INCH_WHY, famLabel, inchIn, inchNum, inchesOfItem, itemByCustomer, itemStock, qtyText, sortItems, stockSheet, stockTable } from '../domain/stock';
 import { swGroups, swUse, type SwGroup } from '../domain/swver';
@@ -176,7 +176,7 @@ export function Equipment() {
             </tbody>
           </table>
         </div>
-        <p className="infoline">설치 고객사 수는 이 품목으로 등록된 설치장비(사용 중)의 고객사 수, 요청은 그 장비가 입력된 요청 건수입니다. 설치 수량은 사용 중인 H/W 만 더하고, 수량을 모르는 설치 위치는 ‘미확인’으로 따로 셉니다. 버전마다 품목이 있는 S/W 는 품명으로 묶어 버전별 고객사 수를 보여 줍니다. 임시는 버전을 확인하지 못하고 등록한 고객사입니다.</p>
+        <p className="infoline">설치 고객사 수는 이 품목으로 등록된 설치장비(사용 중)의 고객사 수, 요청은 그 장비가 입력된 요청 건수입니다. 설치 수량은 사용 중인 H/W 만 더하고, 수량을 모르는 설치 위치는 ‘미확인’으로 따로 셉니다. 버전마다 품목이 있는 S/W 는 품명으로 묶어 버전별 고객사 수를 보여 줍니다. 임시는 아직 확정되지 않은 고객사입니다. 임시 장비의 수량은 확정 수량에 더하지 않습니다.</p>
       </section>
       </>}
       {swOf && <SwModal data={data} code={swOf} onClose={() => setSwOf('')} />}
@@ -198,11 +198,11 @@ function SwModal({ data, code, onClose }: { data: Data; code: string; onClose: (
   const eqs = data.master.equips.filter((e) => e.item === code && e.active !== false).sort((a, b) => a.customer.localeCompare(b.customer));
   const idOf = (name: string) => data.master.customers.find((c) => c.name === name)?.id;
   return (
-    <Modal open onClose={onClose} title={`${itemLabel(it)} 사용 고객사`} lead={`${code} · ${use.customers.length}곳${use.temps.length ? ` · 버전 미확인(임시) ${use.temps.length}곳` : ''}`} footer={<><span /><button type="button" className="btn" onClick={onClose}>닫기</button></>}>
+    <Modal open onClose={onClose} title={`${itemLabel(it)} 사용 고객사`} lead={`${code} · ${use.customers.length}곳${use.temps.length ? ` · 임시 ${use.temps.length}곳` : ''}`} footer={<><span /><button type="button" className="btn" onClick={onClose}>닫기</button></>}>
       <div className="tablewrap tablewrap--tall">
         <table className="tbl" data-sw-table>
           <thead><tr><th className="l">고객사</th><th className="l">장비 이름</th><th className="l">설치일</th><th className="l">확인 상태</th></tr></thead>
-          <tbody>{eqs.map((e) => <tr key={e.id}><td className="l">{idOf(e.customer) ? <a href={`#/customers/${idOf(e.customer)}`}>{e.customer}</a> : e.customer}</td><td className="l">{e.name}</td><td className="l">{e.installed || '—'}</td><td className="l">{e.check === '임시' ? <Badge tone="warn">임시</Badge> : '—'}</td></tr>)}</tbody>
+          <tbody>{eqs.map((e) => <tr key={e.id}><td className="l">{idOf(e.customer) ? <a href={`#/customers/${idOf(e.customer)}`}>{e.customer}</a> : e.customer}</td><td className="l">{e.name}</td><td className="l">{e.installed || '—'}</td><td className="l">{isTemp(e) ? <Badge tone="warn">임시</Badge> : '—'}</td></tr>)}</tbody>
         </table>
       </div>
     </Modal>
@@ -213,7 +213,7 @@ function SwModal({ data, code, onClose }: { data: Data; code: string; onClose: (
 function QtyModal({ data, code, onClose }: { data: Data; code: string; onClose: () => void }) {
   const it = data.master.items.find((x) => x.code === code);
   const rows = itemByCustomer(data, code);
-  const total = rows.reduce((a, r) => ({ n: a.n + r.n, unknown: a.unknown + r.unknown }), { n: 0, unknown: 0 });
+  const total = rows.reduce((a, r) => ({ n: a.n + r.n, unknown: a.unknown + r.unknown, temp: a.temp + (r.temp ?? 0) }), { n: 0, unknown: 0, temp: 0 });
   const idOf = (name: string) => data.master.customers.find((c) => c.name === name)?.id;
   return (
     <Modal open onClose={onClose} title="고객사별 설치 수량" lead={`${code} ${it ? itemInchLabel(it) : ''} · 합계 ${qtyText(total)}`} footer={<><span /><button type="button" className="btn" onClick={onClose}>닫기</button></>}>
@@ -239,7 +239,7 @@ function StockView({ data }: { data: Data }) {
   const groups = t.cols.reduce<{ family: string; label: string; n: number }[]>((g, c) => { const last = g[g.length - 1]; if (last?.family === c.family) last.n++; else g.push({ family: c.family, label: c.label, n: 1 }); return g; }, []);
   const num = (n?: number) => (n ? n.toLocaleString('ko-KR') : '');
   const idOf = (name: string) => m.customers.find((c) => c.name === name)?.id;
-  const cells = (r: (typeof t)['sum']) => <>{t.cols.map((c) => <td key={c.key}>{num(r.cells[c.key])}</td>)}<td><strong>{num(r.total) || '0'}</strong></td><td>{r.unknown ? <Badge tone="warn">{r.unknown}</Badge> : ''}</td></>;
+  const cells = (r: (typeof t)['sum']) => <>{t.cols.map((c) => <td key={c.key}>{num(r.cells[c.key])}{!!r.temps?.[c.key] && <span className="eq__sub nobr">임시 {num(r.temps[c.key])}</span>}</td>)}<td><strong>{num(r.total) || '0'}</strong></td>{!!t.sum.temp && <td>{r.temp ? <Badge tone="warn">{num(r.temp)}</Badge> : ''}</td>}<td>{r.unknown ? <Badge tone="warn">{r.unknown}</Badge> : ''}</td></>;
   const excel = () => downloadBytes(`설치현황${fam ? `_${famLabel(m.families, fam)}` : ''}_${today()}.xlsx`, makeXlsx('설치 현황', stockSheet(t)), XLSX_TYPE);
   return (
     <>
@@ -252,12 +252,12 @@ function StockView({ data }: { data: Data }) {
         </div>
       </section>
       <section className="card" data-card="stock">
-        <div className="card__head"><h3>설치 현황 <span className="count">{t.rows.length}</span></h3><span className="hint">단위: 대</span></div>
+        <div className="card__head"><h3>설치 현황 <span className="count">{t.rows.length}</span></h3><span className="hint" data-stock-total>{t.rows.length > 0 && `합계 ${qtyText({ ...t.sum, n: t.sum.total })} · `}단위: 대</span></div>
         {t.rows.length ? (
           <div className="tablewrap" tabIndex={0} role="region" aria-label="고객사별 설치 현황">
             <table className="tbl tbl--stock">
               <thead>
-                <tr><th className="l" rowSpan={2}>고객사</th>{groups.map((g) => <th key={g.family} colSpan={g.n} className="tbl__group">{g.label}</th>)}<th rowSpan={2}>합계</th><th rowSpan={2}>수량 미확인</th></tr>
+                <tr><th className="l" rowSpan={2}>고객사</th>{groups.map((g) => <th key={g.family} colSpan={g.n} className="tbl__group">{g.label}</th>)}<th rowSpan={2}>{t.sum.temp ? '확정 합계' : '합계'}</th>{!!t.sum.temp && <th rowSpan={2}>임시</th>}<th rowSpan={2}>수량 미확인</th></tr>
                 <tr>{t.cols.map((c) => <th key={c.key}>{c.inch || '인치 없음'}</th>)}</tr>
               </thead>
               <tbody>
@@ -267,7 +267,7 @@ function StockView({ data }: { data: Data }) {
             </table>
           </div>
         ) : <p className="hint">{all.rows.length ? '조건에 맞는 고객사가 없습니다.' : '등록된 H/W 설치장비가 없습니다.'}</p>}
-        <p className="infoline">사용 중인 H/W 만 셉니다. 숫자 열의 제목은 인치이고, 수량이 있는 인치만 보입니다. 수량 미확인은 수량을 적지 않은 설치 위치의 수이며 합계에 넣지 않습니다. 엑셀은 지금 보이는 조건 그대로 받습니다.</p>
+        <p className="infoline">사용 중인 H/W 만 셉니다. 숫자 열의 제목은 인치이고, 수량이 있는 인치만 보입니다. 수량 미확인은 수량을 적지 않은 설치 위치의 수이며 합계에 넣지 않습니다. 임시는 확정 전 수량이라 확정 합계에 넣지 않고 따로 보입니다. 엑셀은 지금 보이는 조건 그대로 받습니다.</p>
       </section>
     </>
   );

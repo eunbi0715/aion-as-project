@@ -1,6 +1,6 @@
 // 버전마다 품목이 따로 있는 S/W — 품명 묶음 · 버전 확인 · 기존 대장 이름(다른 이름) 연결.
 // 품목 목록은 엑셀로 올린다. 여기에는 기존 대장에 적히던 이름만 둔다.
-import type { Data, Equip, Item, VerChange } from './as';
+import { isTemp, type Data, type Equip, type Item, type VerChange } from './as';
 import { byVer, hasVer, itemLabel, normKey } from './items';
 import { rename } from './master';
 
@@ -19,7 +19,7 @@ export type SwGroup = { name: string; versions: SwUse[] };
 export function swUse(data: Data, item: Item): SwUse {
   const eqs = data.master.equips.filter((e) => e.item === item.code && e.active !== false);
   const names = (l: Equip[]) => [...new Set(l.map((e) => e.customer))].sort((a, b) => a.localeCompare(b));
-  return { item, customers: names(eqs), temps: names(eqs.filter((e) => e.check === '임시')) };
+  return { item, customers: names(eqs), temps: names(eqs.filter((e) => isTemp(e))) };
 }
 /** 품명이 같은 S/W 묶음 — 모델명에 버전이 있는 품목만, 버전 순 */
 export function swGroups(data: Data, items: Item[]): SwGroup[] {
@@ -62,7 +62,7 @@ export function confirmSw(data: Data, equipId: string, toItem: string, at: strin
   const from = m.items.find((x) => x.code === e?.item);
   const to = m.items.find((x) => x.code === toItem);
   if (!e || !from || !to || e.kind !== 'sw' || to.kind !== 'sw') return { ok: false, why: '확인할 S/W를 찾을 수 없습니다.' };
-  if (e.check !== '임시') return { ok: false, why: '이미 버전을 확인한 장비입니다.' };
+  if (!isTemp(e)) return { ok: false, why: '이미 버전을 확인한 장비입니다.' };
   if (from.name !== to.name) return { ok: false, why: '같은 S/W의 버전만 선택할 수 있습니다.' };
   const log: VerChange = { at, from: itemLabel(from), to: itemLabel(to), note: note.trim() || '버전 확인' };
   const { check: _c, version: _v, ...rest } = e;

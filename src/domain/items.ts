@@ -1,6 +1,6 @@
 // 품목 마스터 · 품목코드 · 고객사 코드 · 고객사 병합(5판).
 // 원칙: 요청 기록의 장비 이름(hw · sw)과 AS대장에 나가는 값은 바꾸지 않는다. 설치장비가 품목코드를 ‘더’ 갖는 것이다.
-import { splitEquip, type Customer, type Data, type Equip, type Family, type Item, type MapReview, type Master, type Ticket, type VerChange } from './as';
+import { isTemp, splitEquip, type Customer, type Data, type Equip, type Family, type Item, type MapReview, type Master, type Ticket, type VerChange } from './as';
 import { joinSameEquip } from './places';
 
 /** 9판에서 더한 제품군 */
@@ -271,8 +271,8 @@ export function similarCustomers(name: string, customers: Customer[], exceptId =
   return customers.filter((c) => c.id !== exceptId && [c.name, ...c.aliases].some((x) => { const b = normCustomer(x); return b.length >= 2 && (a === b || a.includes(b) || b.includes(a)); }));
 }
 
-/** 병합할 때 같은 장비로 보는가 — 종류 · 이름 · 품목 · 사용여부가 같고 S/W 버전이 어긋나지 않는다 */
-const sameEquip = (a: Equip, b: Equip) => a.kind === b.kind && normKey(a.name) === normKey(b.name) && (!a.item || !b.item || a.item === b.item) && (a.active !== false) === (b.active !== false) && (!a.version || !b.version || a.version === b.version);
+/** 병합할 때 같은 장비로 보는가 — 종류 · 이름 · 품목 · 사용여부 · 확인 상태가 같고 S/W 버전이 어긋나지 않는다(임시 수량이 확정 수량에 섞이지 않게) */
+const sameEquip = (a: Equip, b: Equip) => a.kind === b.kind && normKey(a.name) === normKey(b.name) && (!a.item || !b.item || a.item === b.item) && (a.active !== false) === (b.active !== false) && (!a.version || !b.version || a.version === b.version) && isTemp(a) === isTemp(b);
 /** 병합 뒤 이름이 겹친 채 둘 다 남는 장비 이름 — 화면이 미리 알린다 */
 export function mergeClash(data: Data, repId: string, ids: string[]): string[] {
   const m = data.master;

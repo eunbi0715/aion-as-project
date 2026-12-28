@@ -4,7 +4,7 @@ import { CircleAlert } from 'lucide-react';
 import { today } from '../lib/io';
 import { uid } from '../lib/store';
 import { ChoiceGroup, Field, Modal, Notice } from '../shell/ui';
-import type { Data } from '../domain/as';
+import { isTemp, type Data } from '../domain/as';
 import { itemLabel, upgradeSw } from '../domain/items';
 import { usedBy } from '../domain/master';
 import { confirmSw, versionsOf } from '../domain/swver';
@@ -13,7 +13,7 @@ export function SwVersion({ data, id, onClose, apply }: { data: Data; id: string
   const m = data.master;
   const e = m.equips.find((x) => x.id === id);
   const cur = m.items.find((x) => x.code === e?.item);
-  const temp = e?.check === '임시';
+  const temp = isTemp(e);
   const [to, setTo] = useState(temp ? cur?.model ?? '' : '');
   const [at, setAt] = useState(today());
   const [memo, setMemo] = useState('');

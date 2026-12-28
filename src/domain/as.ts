@@ -110,6 +110,10 @@ export const DEALS = ['신규', '갱신'] as const;
 export const CYCLES = ['상시', '매월', '분기', '반기', '연 1회'] as const;
 export const PARTS = ['포함', '별도'] as const;
 export type Cycle = (typeof CYCLES)[number];
+/** 확인 상태 — temp = 임시(확정본 엑셀이 교체할 수 있다), done = 확정. 없으면 확정으로 본다 */
+export type Check = 'temp' | 'done';
+/** 임시인가 — ‘임시’는 이 칸을 처음 만든 날의 값이라 함께 읽는다 */
+export const isTemp = (x?: { check?: string }) => x?.check === 'temp' || x?.check === '임시';
 /** 유지보수 계약 — 고객사 1:N(customer = 고객사 id). 기간은 시작일 · 종료일을 모두 포함한다 */
 export type Contract = {
   id: string; no: string; customer: string; type: string; start: string; end: string;
@@ -133,6 +137,7 @@ export type Contract = {
   tasks?: string;                 // 과업 범위
   paidItems?: string;             // 별도 청구 항목
   note?: string;                  // 비고
+  check?: Check;                  // 확인 상태 — 없으면 확정
   auto?: boolean;                 // 설치일 + 품목 무상보증으로 계산한 ‘하자보수(자동)’(저장하지 않는다)
 };
 export const DEFAULT_CONTRACT_TYPES = ['무상 하자보수', '유상 유지보수', '건별 유상'];
@@ -148,7 +153,7 @@ export type Equip = {
   installed?: string;      // 설치일
   version?: string;        // 설치 버전(S/W)
   verLogs?: VerChange[];   // 설치 버전 변경 이력
-  check?: '임시';          // 확인 상태(선택) — ‘임시’ = S/W 버전을 확인하지 못하고 등록했다. 확인하면 뗀다
+  check?: Check;           // 확인 상태(선택) — 없으면 확정
   active?: boolean;        // false = 사용 안 함(접수 목록에서 숨긴다)
   site?: string;           // 사업장 id(6판, 선택)
 };
