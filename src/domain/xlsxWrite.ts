@@ -119,4 +119,28 @@ export function makeXlsx(sheet: string, rows: string[][], at: Date = new Date(),
   ], at);
 }
 
+/** 시트 여러 개짜리 엑셀 파일(통합 등록 양식). 한 장짜리 makeXlsx 의 바이트는 그대로 둔다 */
+export function makeXlsxBook(sheets: { name: string; rows: string[][] }[], at: Date = new Date()): Uint8Array {
+  const n = sheets.map((_, i) => i + 1);
+  const one = '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>';
+  const wb = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
+    + '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
+    + `<sheets>${sheets.map((s, i) => `<sheet name="${xmlText(sheetName(s.name))}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('')}</sheets>`
+    + '</workbook>';
+  const relType = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+  const wbRels = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
+    + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+    + n.map((i) => `<Relationship Id="rId${i}" Type="${relType}/worksheet" Target="worksheets/sheet${i}.xml"/>`).join('')
+    + `<Relationship Id="rId${n.length + 1}" Type="${relType}/styles" Target="styles.xml"/>`
+    + '</Relationships>';
+  return makeZip([
+    { name: '[Content_Types].xml', text: CONTENT_TYPES.replace(one, n.map((i) => one.replace('sheet1', `sheet${i}`)).join('')) },
+    { name: '_rels/.rels', text: ROOT_RELS },
+    { name: 'xl/workbook.xml', text: wb },
+    { name: 'xl/_rels/workbook.xml.rels', text: wbRels },
+    { name: 'xl/styles.xml', text: STYLES },
+    ...sheets.map((s, i) => ({ name: `xl/worksheets/sheet${i + 1}.xml`, text: sheetXml(s.rows, new Set()) })),
+  ], at);
+}
+
 export const XLSX_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';

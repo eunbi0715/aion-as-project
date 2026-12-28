@@ -712,6 +712,7 @@ fieldset:disabled .btn, fieldset:disabled .input, fieldset:disabled .toggle, fie
 .dropzone { display: grid; justify-items: center; gap: 8px; padding: 24px 16px; border: 1.5px dashed var(--line); border-radius: var(--radius-ctl); text-align: center; font-size: 13px; color: var(--sub); }
 .dropzone.is-over { border-color: var(--ink); background: var(--surface-2); }
 @media (max-width: 560px) { .tplrow { flex-wrap: wrap; } }
+[data-card="bulk4"] .seg { flex-wrap: wrap; }
 
 /* 고객사 목록 — 줄마다 편집 아이콘. 선택된 줄은 늘, 나머지는 올려 두거나 초점이 있을 때. 터치 기기는 늘 보인다 */
 .clist__edit { flex: none; width: 32px; min-height: 32px; margin-right: 6px; border: 0; background: none; color: var(--sub); opacity: 0; }

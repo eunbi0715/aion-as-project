@@ -15,7 +15,7 @@ import { fixDraft, looksLikeData, mapPriority, migrate } from '../src/domain/mig
 import { COMMA_WHY, addVersion, equipsFor, fixStray, rename, strays, usedBy } from '../src/domain/master';
 import { BULK_ORDER, applyBulk, normHead, planBulk } from '../src/domain/bulk';
 import { KEEP_YEARS, archiveHead, archiveName, archiveRows, archiveXlsx, closedOf, lastOldYear, markArchived, oldYears, prune } from '../src/domain/archive';
-import { colName, isPlainNumber, makeXlsx, sheetName, xmlText, ymdToSerial } from '../src/domain/xlsxWrite';
+import { colName, isPlainNumber, makeXlsx, makeXlsxBook, sheetName, xmlText, ymdToSerial } from '../src/domain/xlsxWrite';
 import { readZip } from '../src/domain/zip';
 import { autoFill, equipsIn, firstDomain } from '../src/domain/autofill';
 import { defaultSettings, emptyData, sampleData, shiftDays } from '../src/data/sample';
@@ -23,7 +23,7 @@ import { DEFAULT_FAMILIES, addItem, assignCodes, changeVersion, guessFamily, ite
 import { snap, SNAP_ON } from './snap/snap';
 import { AUTO_NO, CONTRACT_EXTRA, draftOf, addContract, addMonths, autoWarranties, blankContract, contractsOf, coverOf, custState, daysBetween, historyOf, overlapping, setSites, updateContract } from '../src/domain/contract';
 import { chosung, matchText } from '../src/domain/search';
-import { BULK_HEADS, apply4, dropHint, plan4, templateRows } from '../src/domain/bulk4';
+import { BULK_HEADS, BULK_LABEL, BULK_ORDER4, apply4, applyAll, dropHint, kindOfSheet, plan4, planAll, templateRows, type BulkKind, type BulkSheet } from '../src/domain/bulk4';
 import { JUDGE_COLS, byVerdict, contractWatch, expiringCustomers, expiryMessage, ledgerHeadJ, ledgerRowsJ, paidThisYear, weeklyJudgeText } from '../src/domain/notify';
 import { changeVerdict, equipsOfTicket, fillJudges, judge, judgeTicket, snapshotOf } from '../src/domain/judge';
 
@@ -2522,6 +2522,159 @@ ok('8판 판정 — 부품비 별도 계약: H/W 를 고르면 안내(extra)가 
   const t = { customer: '청담에듀학원', date: D28, type: '오류', hw: '가상 패널 A', sw: '' };
   assert.equal(snapshotOf(d, t, D28).extra, 'H/W 부품비 별도 · 배터리 연 20개');
   assert.equal('extra' in snapshotOf(d, { ...t, hw: '', sw: '가상 웹 1.0' }, D28), false);
+});
+
+// ── 8판 3단계 — 일괄 등록 새 열 · 통합 등록(가상 데이터) ──
+const bulkRow = (kind: BulkKind, v: Record<string, string>): string[] => {
+  const heads = BULK_HEADS[kind].map((h) => h.replace(/\*$/, ''));
+  for (const k of Object.keys(v)) assert.ok(heads.includes(k), '없는 열: ' + k);
+  return heads.map((h) => v[h] ?? '');
+};
+const bulkSheet = (kind: BulkKind, rows: Record<string, string>[], name = BULK_LABEL[kind]): BulkSheet => {
+  const all = [BULK_HEADS[kind], ...rows.map((r) => bulkRow(kind, r))];
+  return { kind, name, rows: all, lines: all.map((_, i) => (i ? i + 2 : 1)) };
+};
+const OLD_CONTRACT = ['고객사코드*', '유형*', '시작일*', '종료일*', '범위*', '지원방식', '포함 횟수 메모', '소모품 포함', '자동갱신', '첨부 파일명'];
+
+ok('8판 일괄 등록 — 기존 열은 그대로이고 새 열은 뒤에 붙는다(고객사 11열, 계약 27열)', () => {
+  assert.deepEqual(BULK_HEADS.customer, ['고객사명*', '다른 이름', '사업자번호', '영업담당', '고객 창구 부서', '고객 창구 직함', '메일 도메인', '사업장', '메모', '계약 창구 부서', '계약 창구 직함']);
+  assert.deepEqual(BULK_HEADS.contract, [...OLD_CONTRACT, '계약명', '계약구분', '이전 계약명', '계약 상대', '사업장', '대상 설치장비', 'S/W 점검 주기', 'S/W 점검 방식', 'H/W 점검 주기', 'H/W 점검 방식', '부품비', '무상 지원 한도', '장애 대응', '청구 방식', '과업 범위', '별도 청구 항목', '비고']);
+  assert.equal(BULK_HEADS.contract.length, 27);
+  assert.deepEqual(BULK_ORDER4, ['customer', 'item', 'install', 'contract']);
+  const d = sampleData(BASE);
+  const r = apply4(d, plan4('customer', [BULK_HEADS.customer, bulkRow('customer', { 고객사명: '가상 물산', '계약 창구 부서': '구매팀', '계약 창구 직함': '과장' })], d), uid);
+  const cu = r.data.master.customers.at(-1)!;
+  assert.deepEqual([r.n, cu.dealDept, cu.dealTitle, cu.contactDept], [1, '구매팀', '과장', undefined]);
+});
+
+ok('8판 일괄 등록 — 27열 계약 양식: 새 열이 모두 저장되고, 이전 계약은 같은 파일의 앞줄과 이어진다', () => {
+  const d = sampleData(BASE);
+  const full = { 고객사코드: 'C-0002', 유형: d.master.contractTypes[0], 범위: 'H/W, S/W' };
+  const table = [BULK_HEADS.contract,
+    bulkRow('contract', { ...full, 시작일: '2031-01-01', 종료일: '2031-12-31', 계약명: '가상 유지보수 31' }),
+    bulkRow('contract', { ...full, 시작일: '2032-01-01', 종료일: '2032-12-31', 계약명: '가상 유지보수 32', 계약구분: '갱신', '이전 계약명': '가상 유지보수 31', '계약 상대': '가상 총판', 사업장: '2센터', '대상 설치장비': 'ESL 게이트웨이 G-30', 'S/W 점검 주기': '매월', 'S/W 점검 방식': '원격', 'H/W 점검 주기': '분기', 'H/W 점검 방식': '방문', 부품비: '별도', '무상 지원 한도': '연 2회', '장애 대응': '다음 영업일', '청구 방식': '분기 후불', '과업 범위': '점검 · 장애 처리', '별도 청구 항목': '이전 설치', 비고: '메모' }),
+    bulkRow('contract', { ...full, 시작일: '2033-01-01', 종료일: '2033-12-31', '이전 계약명': '없는 계약' }),
+  ];
+  const p = plan4('contract', table, d);
+  assert.deepEqual(p.rows.map((r) => r.state), ['ok', 'ok', 'ok']);
+  assert.equal(p.rows[1].msg, '');
+  assert.match(p.rows[2].msg, /이전 계약을 찾지 못해.*없는 계약/);
+  const r = apply4(d, p, uid);
+  assert.deepEqual([r.n, r.missed.length, r.notes.map((x) => x.line)], [3, 0, [4]]);
+  const [a, b, c] = r.data.master.contracts.slice(-3);
+  assert.equal(b.prev, a.id);
+  const { id, no, customer, ...rest } = b;
+  assert.ok(id && no && customer);
+  assert.deepEqual(rest, { type: full.유형, start: '2032-01-01', end: '2032-12-31', scope: ['hw', 'sw'], equips: ['e4'], methods: [], visits: '', consumables: false, autoRenew: false, file: '',
+    title: '가상 유지보수 32', deal: '갱신', prev: a.id, party: '가상 총판', site: 's2b', swCycle: '매월', swWay: '원격', hwCycle: '분기', hwWay: '방문', parts: '별도', freeLimit: '연 2회', response: '다음 영업일', billing: '분기 후불', tasks: '점검 · 장애 처리', paidItems: '이전 설치', note: '메모' });
+  assert.ok(!('prev' in c) && !('title' in c));
+});
+
+ok('8판 일괄 등록 — 계약: 없는 사업장 · 장비 이름 · 정해진 값이 아닌 구분 · 주기 · 부품비는 오류', () => {
+  const d = sampleData(BASE);
+  const base = { 고객사코드: 'C-0002', 유형: d.master.contractTypes[0], 시작일: '2031-01-01', 종료일: '2031-12-31', 범위: 'H/W' };
+  const st = (v: Record<string, string>) => { const r = plan4('contract', [BULK_HEADS.contract, bulkRow('contract', { ...base, ...v })], d).rows[0]; return [r.state, r.msg]; };
+  assert.equal(st({})[0], 'ok');
+  for (const [h, v] of [['사업장', '9센터'], ['대상 설치장비', 'ESL 게이트웨이 G-30, 없는 장비'], ['계약구분', '연장'], ['S/W 점검 주기', '격월'], ['H/W 점검 주기', '2회'], ['부품비', '무료']]) {
+    const [s, m] = st({ [h]: v });
+    assert.equal(s, 'error', h);
+    assert.match(m, new RegExp(v.split(', ').at(-1)!), h);
+  }
+});
+
+ok('8판 일괄 등록 — 예전 10열 계약 양식도 읽히고, 필수 열이 하나라도 없으면 제목 행이 아니다', () => {
+  const d = sampleData(BASE);
+  const row = ['C-0002', d.master.contractTypes[0], '2031-01-01', '2031-12-31', 'S/W', '원격', '', 'N', 'Y', ''];
+  const p = plan4('contract', [['안내'], OLD_CONTRACT, row], d);
+  assert.deepEqual([p.headerFound, p.headerLine, p.rows.map((r) => r.state)], [true, 2, ['ok']]);
+  const r = apply4(d, p, uid);
+  const k = r.data.master.contracts.at(-1)!;
+  assert.deepEqual([r.n, k.autoRenew, k.scope, k.methods, 'title' in k, 'site' in k], [1, true, ['sw'], ['원격'], false, false]);
+  assert.equal(plan4('contract', [OLD_CONTRACT.filter((h) => h !== '범위*'), row], d).headerFound, false);
+  assert.equal(plan4('contract', [['고객사코드', '유형', '시작일', '종료일', '범위'], row.slice(0, 5)], d).rows[0].state, 'ok');
+});
+
+ok('8판 일괄 등록 — 설치장비의 품목코드 칸에 품목 이름: 하나면 연결, 둘 이상이면 품목코드로 적으라는 오류', () => {
+  const d = sampleData(BASE);
+  const inst = (x: typeof d, v: string) => plan4('install', [BULK_HEADS.install, bulkRow('install', { 고객사코드: '대성로지스', 품목코드: v, '장비 이름': '가상 키오스크 1호' })], x);
+  const p = inst(d, '좌석 예약 키오스크 K-200');
+  assert.equal(p.rows[0].state, 'ok');
+  const r = apply4(d, p, uid);
+  assert.deepEqual([r.n, r.data.master.equips.at(-1)!.item, r.data.master.equips.at(-1)!.customer], [1, 'H-KSK-001', '대성로지스']);
+  assert.equal(inst(d, 'h-ksk-001').rows[0].state, 'ok');
+  assert.equal(inst(d, '좌석 예약 키오스크').rows[0].state, 'error');       // 일부만 같으면 잇지 않는다
+  const src = d.master.items.find((x) => x.code === 'H-KSK-001')!;
+  const two = { ...d, master: { ...d.master, items: [...d.master.items, { ...src, code: 'H-KSK-099' }] } };
+  assert.equal(inst(two, '좌석 예약 키오스크 K-200').rows[0].state, 'error');
+  assert.match(inst(two, '좌석 예약 키오스크 K-200').rows[0].msg, /품목코드로 적어 주세요/);
+  assert.equal(inst(two, 'H-KSK-099').rows[0].state, 'ok');
+});
+
+const allSheets = (): BulkSheet[] => {
+  const d = sampleData(BASE);
+  // 일부러 등록 순서와 다르게 둔다
+  return [
+    bulkSheet('contract', [{ 고객사코드: '가상 물산', 유형: d.master.contractTypes[0], 시작일: '2031-01-01', 종료일: '2031-12-31', 범위: 'H/W', 계약명: '가상 계약', 사업장: '본관', '대상 설치장비': '가상 단말 Z-9' }]),
+    bulkSheet('install', [{ 고객사코드: '가상 물산', 품목코드: '가상 단말 Z-9', 사업장: '본관' }]),
+    bulkSheet('item', [{ 구분: 'H/W', 제품군코드: d.master.families[0].code, 품명: '가상 단말', 모델명: 'Z-9' }]),
+    bulkSheet('customer', [{ 고객사명: '가상 물산', 사업장: '본관' }]),
+  ];
+};
+
+ok('8판 통합 등록 — 고객사 → 품목 → 설치장비 → 계약 순서로, 뒤 시트는 앞 시트가 등록된 상태로 검사한다', () => {
+  const d = sampleData(BASE);
+  const before = JSON.stringify(d);
+  const sheets = allSheets();
+  assert.equal(plan4('contract', sheets[0].rows, d).rows[0].state, 'error');   // 계약만 올리면 고객사가 없다
+  const plans = planAll(sheets, d);
+  assert.deepEqual(plans.map((p) => [p.kind, p.rows.map((r) => r.state)]), [['customer', ['ok']], ['item', ['ok']], ['install', ['ok']], ['contract', ['ok']]]);
+  assert.equal(JSON.stringify(d), before);                                    // 미리보기는 데이터를 바꾸지 않는다
+  const out = applyAll(d, plans, uid);
+  assert.deepEqual(out.results.map((r) => [r.kind, r.n, r.missed.length]), [['customer', 1, 0], ['item', 1, 0], ['install', 1, 0], ['contract', 1, 0]]);
+  const m = out.data.master;
+  const cu = m.customers.at(-1)!, eq = m.equips.at(-1)!, k = m.contracts.at(-1)!;
+  assert.deepEqual([eq.customer, eq.site, eq.item, k.customer, k.site, k.equips], ['가상 물산', cu.sites![0].id, m.items.at(-1)!.code, cu.id, cu.sites![0].id, [eq.id]]);
+  assert.ok(!JSON.stringify(out.data).includes('plan-'));                     // 가정할 때 쓴 id 가 남지 않는다
+  assert.deepEqual(ledgerRows(out.data, BASE), ledgerRows(d, BASE));
+  assert.deepEqual(planAll(sheets, out.data).flatMap((p) => p.rows.map((r) => r.state)), ['skip', 'skip', 'skip', 'skip']);   // 다시 올리면 모두 건너뛴다
+});
+
+ok('8판 통합 등록 — 고객사가 중복 의심이면 뒤 시트는 오류, 함께 등록하기로 하면 풀린다', () => {
+  const d = sampleData(BASE);
+  const sheets = [
+    bulkSheet('customer', [{ 고객사명: '대성로지스 남부' }]),
+    bulkSheet('contract', [{ 고객사코드: '대성로지스 남부', 유형: d.master.contractTypes[0], 시작일: '2031-01-01', 종료일: '2031-12-31', 범위: 'S/W' }]),
+  ];
+  assert.deepEqual(planAll(sheets, d).map((p) => p.rows[0].state), ['dup', 'error']);
+  const dup = { customer: true };
+  const plans = planAll(sheets, d, dup);
+  assert.deepEqual(plans.map((p) => p.rows[0].state), ['dup', 'ok']);
+  assert.deepEqual(applyAll(d, plans, uid, dup).results.map((r) => r.n), [1, 1]);
+});
+
+ok('8판 일괄 등록 — 미리보기에서 등록이던 줄이 빠지면 줄 번호와 사유를 돌려준다', () => {
+  const d = sampleData(BASE);
+  const base = { 고객사코드: 'C-0002', 유형: d.master.contractTypes[0], 범위: 'S/W' };
+  const s = bulkSheet('contract', [{ ...base, 시작일: '2031-01-01', 종료일: '2031-12-31' }, { ...base, 시작일: '2031-06-01', 종료일: '2032-05-31', '이전 계약명': '없는 계약' }]);
+  const p = plan4('contract', s.rows, d, { lines: s.lines });
+  assert.deepEqual(p.rows.map((r) => [r.line, r.state]), [[3, 'ok'], [4, 'ok']]);
+  const r = apply4(d, p, uid);
+  assert.deepEqual([r.n, r.missed.length, r.missed[0].line], [1, 1, 4]);
+  assert.match(r.missed[0].why, /기간이 겹치는 계약/);
+  assert.doesNotMatch(r.missed[0].why, /등록합니다/);                          // 넣지 않은 줄에 ‘연결 없이 등록’ 안내를 붙이지 않는다
+  assert.equal(r.notes.length, 0);
+});
+
+await okA('8판 통합 등록 — 양식 파일: 시트 4개를 이 앱이 다시 읽고, 시트마다 어느 양식인지 안다', async () => {
+  const wb = await openXlsx(makeXlsxBook(BULK_ORDER4.map((k) => ({ name: BULK_LABEL[k], rows: templateRows(k) }))));
+  assert.deepEqual(wb.sheets.map((s) => s.name), ['고객사', '품목', '설치장비', '계약']);
+  for (const [i, k] of BULK_ORDER4.entries()) {
+    const rows = dropHint((await wb.read(i)).rows);
+    assert.deepEqual(rows, [BULK_HEADS[k]]);
+    assert.equal(kindOfSheet('Sheet' + i, rows), k);
+  }
+  assert.equal(kindOfSheet('고객사', [['안내'], ['아무 글']]), null);
+  assert.equal(kindOfSheet('옛 계약', [OLD_CONTRACT]), 'contract');
 });
 
 console.log(`시험 ${n}개 통과`);

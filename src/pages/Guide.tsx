@@ -28,7 +28,7 @@ export function Guide() {
         <section className="card">
           <h3>관리자</h3>
           <ol className="steps">
-            <li><span>아래 <strong>등록 순서</strong>대로 품목 · 고객사 · 계약 · 설치장비를 등록하고, 신규 고객사 · 장비 등록 요청을 처리합니다. 부서 · 담당자는 <strong>기준 정보</strong>, 요청 경로 · 구분 · 처리방법 · 계약 유형은 <strong>설정 &gt; 선택 항목</strong>에서 관리합니다.</span></li>
+            <li><span>아래 <strong>등록 순서</strong>대로 고객사 · 품목 · 설치장비 · 계약을 등록하고, 신규 고객사 · 장비 등록 요청을 처리합니다. 부서 · 담당자는 <strong>기준 정보</strong>, 요청 경로 · 구분 · 처리방법 · 계약 유형은 <strong>설정 &gt; 선택 항목</strong>에서 관리합니다.</span></li>
             <li><span><strong>대시보드</strong>에서 기한 초과 건 · 분기 KPI · <strong>계약 확인 필요</strong>(만료 임박 · 기간 외 접수 · 판정 보류 · 장비 등록 요청)를 확인합니다.</span></li>
             <li><span><strong>리포트 &gt; AS대장 내려받기</strong>에서 매주 올해 전체 엑셀 파일을 받아 회사 공유 폴더에 보관합니다.</span></li>
           </ol>
@@ -36,13 +36,13 @@ export function Guide() {
       </div>
 
       <section className="card" data-guide="register">
-        <h3>고객사 · 계약 · 품목 등록 순서</h3>
+        <h3>고객사 · 품목 · 설치장비 · 계약 등록 순서</h3>
         <ol className="steps">
-          <li><span><strong>장비 관리</strong>에서 품목(H/W · S/W)을 등록합니다. 품목코드는 자동으로 붙고 바꿀 수 없습니다. 제품군은 설정 &gt; 선택 항목에서 먼저 만듭니다.</span></li>
           <li><span><strong>고객사 관리</strong>에서 고객사를 추가합니다. 사업장이 여러 곳이면 사업장도 등록합니다. 고객사 코드는 자동으로 붙습니다.</span></li>
+          <li><span><strong>장비 관리</strong>에서 품목(H/W · S/W)을 등록합니다. 품목코드는 자동으로 붙고 바꿀 수 없습니다. 제품군은 설정 &gt; 선택 항목에서 먼저 만듭니다.</span></li>
           <li><span>고객사 상세 &gt; <strong>설치장비</strong>에 품목을 선택해 장비를 등록합니다(위치 · 사업장 · 설치일). 무상보증 개월이 있는 품목은 설치일로 하자보수(자동)가 계산됩니다.</span></li>
           <li><span>고객사 상세 &gt; <strong>유지보수 계약</strong>에 계약을 등록합니다(기간 · 범위 H/W · S/W · 대상 장비). 대상 장비를 비우면 범위 안 장비 전체입니다.</span></li>
-          <li><span>건수가 많으면 각 화면의 <strong>엑셀로 일괄 등록</strong>에서 고객사 → 품목 → 설치장비 → 계약 순서로 올립니다.</span></li>
+          <li><span>건수가 많으면 각 화면의 <strong>엑셀로 일괄 등록</strong>에서 고객사 → 품목 → 설치장비 → 계약 순서로 올립니다. <strong>통합 등록</strong>을 선택하면 네 시트가 든 파일 하나를 이 순서로 한 번에 등록합니다. 설치장비 · 계약 시트에는 코드 대신 고객사 이름 · 품목 이름을 적어도 됩니다.</span></li>
         </ol>
       </section>
 

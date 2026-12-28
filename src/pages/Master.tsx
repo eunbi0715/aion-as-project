@@ -85,7 +85,7 @@ export function Master() {
         </section>
       </div>
 
-      <Modal open={bulk} wide onClose={() => setBulk(false)} title="엑셀로 일괄 등록" lead="양식 4종(고객사 · 계약 · 품목 · 설치장비)을 받아 작성한 뒤 올리면, 확인 화면을 거쳐 등록합니다.">
+      <Modal open={bulk} wide onClose={() => setBulk(false)} title="엑셀로 일괄 등록" lead="양식 4종(고객사 · 품목 · 설치장비 · 계약)을 받아 작성한 뒤 올리면, 확인 화면을 거쳐 등록합니다.">
         <BulkUpload data={data} setData={setData} />
       </Modal>
       {nm && <NameModal key={`${nm.kind}-${nm.id ?? 'new'}`} data={data} edit={nm} onClose={() => setNm(null)} apply={(d) => setData(d)} />}
